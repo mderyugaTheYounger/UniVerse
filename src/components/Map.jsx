@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -67,6 +67,22 @@ function MapController({ radiusMiles, selectedSpot }) {
   }, [selectedSpot, map]);
 
   return null;
+}
+
+const TIER_DESCRIPTIONS = {
+  'Gold Standard': 'UNCC Gold Standard partner — meets top campus benchmarks for safety, management responsiveness, and student amenities.',
+  'Green Standard': 'UNCC Green Standard partner — verified off-campus community meeting core campus safety and quality standards.',
+  Standard: 'Standard off-campus option — not formally part of the UNCC partner tier program; verify lease terms directly.',
+};
+
+function DetailRow({ label, value }) {
+  if (!value) return null;
+  return (
+    <div style={{ marginBottom: '6px', fontSize: '0.85rem', lineHeight: 1.4 }}>
+      <span style={{ fontWeight: 600, color: '#1f2937' }}>{label}: </span>
+      <span style={{ color: '#374151' }}>{value}</span>
+    </div>
+  );
 }
 
 export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSignIn }) {
@@ -249,10 +265,12 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
 
           {selectedSpot ? (
             <div style={{ marginBottom: '16px' }}>
-              <h3 style={{ margin: '4px 0' }}>{selectedSpot.name}</h3>
+              <h3 style={{ margin: '4px 0 8px', fontSize: '1.15rem', color: '#0b3d2e' }}>
+                {selectedSpot.name}
+              </h3>
 
               {selectedSpot.category === 'housing' && (
-                <div style={{ margin: '6px 0 10px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 10px' }}>
                   <span
                     style={{
                       display: 'inline-block',
@@ -271,27 +289,39 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                   >
                     UNCC {selectedSpot.tier}
                   </span>
-                  {selectedSpot.walkable && (
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      fontSize: '0.75rem',
+                      fontWeight: 'bold',
+                      color: selectedSpot.walkable ? '#0b3d2e' : '#4b5563',
+                      background: selectedSpot.walkable ? '#e0ece4' : '#e5e7eb',
+                    }}
+                  >
+                    {selectedSpot.walkable ? 'Walkable to Class' : 'Transit / Drive'}
+                  </span>
+                  {selectedSpot.propertyType && (
                     <span
                       style={{
                         display: 'inline-block',
-                        marginLeft: '6px',
                         padding: '3px 8px',
                         borderRadius: '4px',
                         fontSize: '0.75rem',
-                        fontWeight: 'bold',
-                        color: '#0b3d2e',
-                        background: '#e0ece4',
+                        fontWeight: 600,
+                        color: '#1e3a8a',
+                        background: '#dbeafe',
                       }}
                     >
-                      Walkable to Class
+                      {selectedSpot.propertyType}
                     </span>
                   )}
                 </div>
               )}
 
               {selectedSpot.category === 'hub' && (
-                <div style={{ margin: '6px 0 10px' }}>
+                <div style={{ margin: '0 0 10px' }}>
                   <span
                     style={{
                       display: 'inline-block',
@@ -308,22 +338,122 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                 </div>
               )}
 
-              <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
-                <strong>Distance:</strong> {selectedSpot.distanceMiles.toFixed(2)} mi from campus
-              </p>
-              <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
-                <strong>Address:</strong> {selectedSpot.address}
-              </p>
+              {selectedSpot.category === 'food' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 10px' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      fontSize: '0.75rem',
+                      fontWeight: 'bold',
+                      color: '#fff',
+                      background: '#d97706',
+                    }}
+                  >
+                    Dining &amp; Takeout
+                  </span>
+                  {selectedSpot.price && (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        color: '#374151',
+                        background: '#e5e7eb',
+                      }}
+                    >
+                      Price: {selectedSpot.price}
+                    </span>
+                  )}
+                </div>
+              )}
 
-              {selectedSpot.summary && (
-                <p style={{ margin: '8px 0', fontSize: '0.85rem', color: '#444' }}>
-                  {selectedSpot.summary}
+              {(selectedSpot.summary || selectedSpot.description) && (
+                <p
+                  style={{
+                    margin: '0 0 12px',
+                    padding: '10px',
+                    background: '#fff',
+                    border: '1px solid #e5e7eb',
+                    borderRadius: '6px',
+                    fontSize: '0.86rem',
+                    lineHeight: 1.5,
+                    color: '#374151',
+                  }}
+                >
+                  {selectedSpot.summary || selectedSpot.description}
                 </p>
               )}
 
-              {selectedSpot.description && (
-                <p style={{ margin: '8px 0', fontSize: '0.85rem', color: '#444' }}>
-                  {selectedSpot.description}
+              <div
+                style={{
+                  background: '#fff',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: '6px',
+                  padding: '10px 12px',
+                  marginBottom: '12px',
+                }}
+              >
+                <DetailRow
+                  label="Distance"
+                  value={`${selectedSpot.distanceMiles.toFixed(2)} miles from UNC Charlotte`}
+                />
+                {selectedSpot.category === 'housing' && (
+                  <>
+                    <DetailRow label="Commute" value={selectedSpot.commuteInfo} />
+                    <DetailRow label="Floor Plans" value={selectedSpot.floorPlans} />
+                    <DetailRow label="Est. Rent" value={selectedSpot.estimatedRent} />
+                    <DetailRow label="Lease Type" value={selectedSpot.leaseType} />
+                  </>
+                )}
+                {selectedSpot.category === 'food' && (
+                  <DetailRow label="Cuisine" value={selectedSpot.cuisine} />
+                )}
+                <DetailRow label="Address" value={selectedSpot.address} />
+              </div>
+
+              {selectedSpot.category === 'housing' && selectedSpot.amenities?.length > 0 && (
+                <div style={{ marginBottom: '12px' }}>
+                  <h4 style={{ margin: '0 0 6px', fontSize: '0.88rem', color: '#111827' }}>
+                    Key Amenities &amp; Highlights
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {selectedSpot.amenities.map((amenity) => (
+                      <span
+                        key={amenity}
+                        style={{
+                          fontSize: '0.76rem',
+                          padding: '3px 8px',
+                          borderRadius: '999px',
+                          background: '#f3f4f6',
+                          border: '1px solid #d1d5db',
+                          color: '#374151',
+                        }}
+                      >
+                        {amenity}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedSpot.category === 'housing' && TIER_DESCRIPTIONS[selectedSpot.tier] && (
+                <p
+                  style={{
+                    margin: '0 0 12px',
+                    padding: '8px 10px',
+                    borderRadius: '6px',
+                    background: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.4,
+                    color: '#166534',
+                  }}
+                >
+                  {TIER_DESCRIPTIONS[selectedSpot.tier]}
                 </p>
               )}
 
@@ -345,18 +475,17 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                         }}
                       >
                         <strong>{tenant.name}</strong>
+                        {tenant.price && (
+                          <span style={{ float: 'right', color: '#6b7280', fontSize: '0.8rem' }}>
+                            {tenant.price}
+                          </span>
+                        )}
                         <br />
                         <span style={{ color: '#666' }}>{tenant.cuisine}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-              )}
-
-              {selectedSpot.category === 'food' && (
-                <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
-                  <strong>Cuisine:</strong> {selectedSpot.cuisine}
-                </p>
               )}
 
               <ReviewsPanel
