@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ProfilePictureEditor from './ProfilePictureEditor';
 
 export default function ProfilePage({
   currentUser,
@@ -57,14 +58,11 @@ export default function ProfilePage({
 
         <h1>Student Profile</h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', margin: '12px 0' }}>
-          {currentUser?.avatar_url && (
-            <img
-              src={currentUser.avatar_url}
-              alt={profileData.fullName}
-              referrerPolicy="no-referrer"
-              style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #005035' }}
-            />
-          )}
+          <ProfilePictureEditor
+            displayName={profileData.fullName}
+            googleAvatarUrl={currentUser?.avatar_url}
+            canEdit={Boolean(currentUser)}
+          />
           <div>
             <p style={{ margin: 0 }}>
               Viewing profile for: <strong>@{profileData.username}</strong> ({profileData.email})

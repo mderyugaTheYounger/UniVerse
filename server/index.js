@@ -3,7 +3,14 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
-import { createUserDB, findOrCreateGoogleUser, getUserWithProfile } from '../src/database/userDB.ts';
+import {
+  createUserDB,
+  findOrCreateGoogleUser,
+  getUserWithProfile,
+  up as migrateUserDB,
+} from '../src/database/userDB.ts';
+import { createS3Router } from './s3Routes.ts';
+import { createCourseRouter } from './courseRoutes.js';
 
 dotenv.config();
 
@@ -29,6 +36,19 @@ try {
   }
 } catch (err) {
   console.warn('[UniVerse Server] Notice: Could not initialize database pool, using in-memory store fallback:', err.message);
+}
+
+// Create the user tables if they don't exist yet (safe to run on every start).
+// If the database can't be reached, keep the in-memory fallback so the app still runs.
+if (db) {
+  try {
+    await migrateUserDB(db);
+    console.log('[UniVerse Server] User database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the user database, using in-memory store fallback:', err.message);
+    await db.destroy().catch(() => {});
+    db = null;
+  }
 }
 
 /**
@@ -201,10 +221,12 @@ function authenticateToken(req, res, next) {
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.userId;
+    let missingFromDb = false;
 
     if (db) {
       try {
         const user = await getUserWithProfile(db, userId);
+        missingFromDb = !user;
         if (user) {
           return res.json({
             user: {
@@ -230,6 +252,13 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
       });
     }
 
+    // The database is up but has no such user: the token is from before the
+    // database existed (or the user was deleted). Make the client sign in again,
+    // which creates the user, instead of restoring a session nothing can find.
+    if (missingFromDb) {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    }
+
     return res.json({
       user: {
         user_id: req.user.userId,
@@ -243,6 +272,29 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
     console.error('[UniVerse Server] /me retrieval failed:', err);
     return res.status(500).json({ error: 'Failed to retrieve authenticated user.' });
   }
+});
+
+// Course catalog and course plan (mock data, in-memory plans)
+app.use(createCourseRouter());
+
+// Profile pictures in S3 (presigned POST/GET + S3 event webhook). Needs the database.
+if (db) {
+  app.use(
+    createS3Router({
+      db,
+      authenticate: authenticateToken,
+      webhookSecret: process.env.S3_WEBHOOK_SECRET,
+    })
+  );
+} else {
+  console.warn('[UniVerse Server] USER_DATABASE_URL not set: profile picture routes are disabled.');
+}
+
+// Unexpected errors in async route handlers (Express 5 forwards rejections here)
+// eslint-disable-next-line no-unused-vars -- Express identifies error handlers by their 4 arguments
+app.use((err, req, res, _next) => {
+  console.error('[UniVerse Server] Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error.' });
 });
 
 app.listen(PORT, () => {

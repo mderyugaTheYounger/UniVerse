@@ -19,7 +19,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.{js,ts}', 'vite.config.js'],
+    files: ['server/**/*.js', 'vite.config.js'], // .ts files are checked by `tsc`
     languageOptions: {
       globals: {
         ...globals.node,
