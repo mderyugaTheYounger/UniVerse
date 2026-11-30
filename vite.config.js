@@ -21,7 +21,8 @@ function courseApiPlugin() {
           !req.url ||
           !req.url.startsWith('/api/') ||
           req.url.startsWith('/api/auth') ||
-          req.url.startsWith('/api/health')
+          req.url.startsWith('/api/health') ||
+          req.url.startsWith('/api/map-reviews')
         ) {
           return next();
         }
@@ -209,6 +210,10 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/api/health': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+      },
+      '/api/map-reviews': {
         target: 'http://localhost:5001',
         changeOrigin: true,
       },

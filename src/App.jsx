@@ -139,7 +139,7 @@ export default function App() {
       )}
 
       {currentView === 'map' && (
-        <HousingMap onNavigateBack={() => setCurrentView('landing')} />
+        <HousingMap onNavigateBack={() => setCurrentView('landing')} currentUser={currentUser} onNavigateToSignIn={() => setCurrentView('signin')} />
       )}
     </div>
   );

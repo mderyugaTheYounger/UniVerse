@@ -23,6 +23,7 @@ import {
   addCommentToPost,
   deleteComment,
 } from '../src/database/forumDB.ts';
+import { createReviewsRouter } from './routes/reviews.js';
 
 dotenv.config();
 
@@ -289,6 +290,9 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 // ============================================================================
 // FORUM ROUTES
 // ============================================================================
+
+// Map-place reviews (target_type = 'map_tack') – dedicated router
+app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken }));
 
 // ---------------------------------------------------------------------------
 // Reviews  –  POST /api/reviews  |  GET /api/reviews
