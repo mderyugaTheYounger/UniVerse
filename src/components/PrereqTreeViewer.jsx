@@ -1,5 +1,6 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { mockCourses, mockPrerequisites } from '../data/mockCourseData';
+import CourseReviewsPanel from './CourseReviewsPanel';
 import './PrereqTreeViewer.css';
 
 // ============================================================================
@@ -265,7 +266,12 @@ function Legend({ semKeys }) {
 // Main PrereqTreeViewer component
 // ============================================================================
 
-export default function PrereqTreeViewer({ planEntries, courseMap }) {
+export default function PrereqTreeViewer({
+  planEntries,
+  courseMap,
+  currentUser,
+  onNavigateToSignIn,
+}) {
   const svgRef = useRef(null);
   const [hoveredId, setHoveredId]     = useState(null);
   const [selectedId, setSelectedId]   = useState(null);
@@ -630,6 +636,12 @@ export default function PrereqTreeViewer({ planEntries, courseMap }) {
               </div>
             );
           })()}
+
+          <CourseReviewsPanel
+            course={selectedNode.course}
+            currentUser={currentUser}
+            onNavigateToSignIn={onNavigateToSignIn}
+          />
         </div>
       )}
 
