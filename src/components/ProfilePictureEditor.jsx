@@ -6,8 +6,6 @@ import {
   validatePicture,
 } from '../api/profilePicture';
 
-const SIZE = 96;
-
 function initialsOf(name) {
   return (name || '?')
     .split(/\s+/)
@@ -90,33 +88,20 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
-      <div
-        style={{
-          width: SIZE,
-          height: SIZE,
-          borderRadius: '50%',
-          border: '2px solid #005035',
-          overflow: 'hidden',
-          background: '#e8f5e9',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: busy ? 0.5 : 1,
-        }}
-      >
-        {src ? (
-          <img
-            src={src}
-            alt={`${displayName}'s profile picture`}
-            referrerPolicy="no-referrer"
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-          />
-        ) : (
-          <span style={{ fontSize: '2rem', fontWeight: 700, color: '#005035' }} aria-hidden="true">
-            {initialsOf(displayName)}
-          </span>
-        )}
-      </div>
+      {/* Uses the profile page's avatar styles (.profile-avatar / .profile-avatar-fallback) */}
+      {src ? (
+        <img
+          src={src}
+          alt={`${displayName}'s profile picture`}
+          referrerPolicy="no-referrer"
+          className="profile-avatar"
+          style={{ opacity: busy ? 0.5 : 1 }}
+        />
+      ) : (
+        <div className="profile-avatar-fallback" style={{ opacity: busy ? 0.5 : 1 }} aria-hidden="true">
+          {initialsOf(displayName)}
+        </div>
+      )}
 
       {canEdit && available && (
         <>

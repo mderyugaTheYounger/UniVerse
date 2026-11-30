@@ -8,6 +8,7 @@ import {
   getPlacesByCategory,
   allMockPlaces,
 } from '../data/mappingData';
+import ReviewsPanel from './ReviewsPanel';
 
 const METERS_PER_MILE = 1609.34;
 const MIN_MILES = 1;
@@ -68,7 +69,7 @@ function MapController({ radiusMiles, selectedSpot }) {
   return null;
 }
 
-export default function HousingMap({ onNavigateBack }) {
+export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSignIn }) {
   const [radiusMiles, setRadiusMiles] = useState(5);
   const [filterType, setFilterType] = useState('all');
   const [selectedSpot, setSelectedSpot] = useState(null);
@@ -112,7 +113,7 @@ export default function HousingMap({ onNavigateBack }) {
           &larr; Back to Home
         </button>
         <h1>UniVerse Campus, Housing &amp; Food Explorer</h1>
-        <p>Verified off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
+        <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
       </header>
 
       {/* Control Bar */}
@@ -357,6 +358,14 @@ export default function HousingMap({ onNavigateBack }) {
                   <strong>Cuisine:</strong> {selectedSpot.cuisine}
                 </p>
               )}
+
+              <ReviewsPanel
+                key={selectedSpot.id}
+                placeId={selectedSpot.id}
+                placeName={selectedSpot.name}
+                currentUser={currentUser}
+                onNavigateToSignIn={onNavigateToSignIn}
+              />
             </div>
           ) : (
             <p style={{ color: '#666', fontSize: '0.9rem' }}>
