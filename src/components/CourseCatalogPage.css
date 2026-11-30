@@ -1184,6 +1184,36 @@
   box-sizing: border-box;
 }
 
+.plan-chip-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 2px;
+  text-align: left;
+  font-family: var(--sans);
+  cursor: pointer;
+  color: inherit;
+  transition: background-color 0.12s;
+}
+
+.plan-chip-trigger:hover {
+  background-color: #EAF4EE;
+  border-color: transparent;
+  color: inherit;
+}
+
+.plan-chip-trigger:hover .plan-chip-title {
+  color: var(--niner-green);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .plan-chip-info {
   display: flex;
   align-items: center;
@@ -1419,6 +1449,23 @@
   padding: 24px;
 }
 
+.catalog-modal--wide {
+  max-width: 680px;
+}
+
+.catalog-modal-heading {
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.catalog-modal-title {
+  margin: 0;
+  font-size: 20px;
+  font-family: var(--heading);
+  color: var(--niner-green);
+  line-height: 1.3;
+}
+
 .catalog-modal-header {
   display: flex;
   justify-content: space-between;
@@ -1439,6 +1486,8 @@
 }
 
 .catalog-modal-close-btn:hover {
+  background: transparent;
+  border-color: transparent;
   color: var(--dark);
 }
 

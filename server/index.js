@@ -3,13 +3,22 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
-import { createUserDB, findOrCreateGoogleUser, getUserWithProfile } from '../src/database/userDB.ts';
+import {
+  createUserDB,
+  findOrCreateGoogleUser,
+  getUserWithProfile,
+  up as migrateUserDB,
+  getDisplayNamesByIds,
+} from '../src/database/userDB.ts';
+import { createS3Router } from './s3Routes.ts';
+import { createCourseRouter } from './courseRoutes.js';
 import { createRoommateDB } from '../src/database/roommateDB.ts';
 import {
   createForumDB,
   createReview,
   getReviewsByTarget,
   getReviewSummary,
+  getReviewById,
   updateReview,
   deleteReview,
   createPostedCoursePlan,
@@ -51,6 +60,19 @@ try {
   }
 } catch (err) {
   console.warn('[UniVerse Server] Notice: Could not initialize database pool, using in-memory store fallback:', err.message);
+}
+
+// Create the user tables if they don't exist yet (safe to run on every start).
+// If the database can't be reached, keep the in-memory fallback so the app still runs.
+if (db) {
+  try {
+    await migrateUserDB(db);
+    console.log('[UniVerse Server] User database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the user database, using in-memory store fallback:', err.message);
+    await db.destroy().catch(() => {});
+    db = null;
+  }
 }
 
 // Forum DB connection
@@ -255,10 +277,12 @@ function authenticateToken(req, res, next) {
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.userId;
+    let missingFromDb = false;
 
     if (db) {
       try {
         const user = await getUserWithProfile(db, userId);
+        missingFromDb = !user;
         if (user) {
           return res.json({
             user: {
@@ -282,6 +306,13 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
           fullName: inMem.display_name,
         },
       });
+    }
+
+    // The database is up but has no such user: the token is from before the
+    // database existed (or the user was deleted). Make the client sign in again,
+    // which creates the user, instead of restoring a session nothing can find.
+    if (missingFromDb) {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
     }
 
     return res.json({
@@ -312,31 +343,80 @@ app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authen
 // ---------------------------------------------------------------------------
 // Reviews  –  POST /api/reviews  |  GET /api/reviews
 // ---------------------------------------------------------------------------
+const MAX_REVIEW_TARGET_ID_LEN = 64;
+const MAX_REVIEW_TITLE_LEN = 150;
+const MAX_REVIEW_COMMENT_LEN = 2000;
+
+async function enrichReviewsWithNames(reviews) {
+  if (!reviews.length) return [];
+  const userIds = [...new Set(reviews.map((r) => r.user_id).filter((id) => typeof id === 'number'))];
+  let nameMap = new Map();
+
+  if (db && userIds.length > 0) {
+    try {
+      nameMap = await getDisplayNamesByIds(db, userIds);
+    } catch (err) {
+      console.warn('[UniVerse Forum] getDisplayNamesByIds failed, falling back:', err.message);
+    }
+  }
+
+  return reviews.map((r) => ({
+    ...r,
+    reviewerName:
+      nameMap.get(r.user_id) ??
+      inMemoryUsers.get(r.user_id)?.display_name ??
+      r.reviewerName ??
+      'Student',
+  }));
+}
+
 app.post('/api/reviews', authenticateToken, async (req, res) => {
   const { target_type, target_id, rating, title, comment } = req.body;
-  if (!target_type || !target_id || !rating || !comment) {
+  if (!target_type || !target_id || rating === undefined || !comment) {
     return res.status(400).json({ error: 'target_type, target_id, rating, and comment are required.' });
   }
   if (!VALID_TARGET_TYPES.includes(target_type)) {
     return res.status(400).json({ error: `target_type must be one of: ${VALID_TARGET_TYPES.join(', ')}` });
   }
-  if (typeof rating !== 'number' || rating < 1 || rating > 5) {
+  const normalizedTargetId = String(target_id).trim();
+  if (!normalizedTargetId || normalizedTargetId.length > MAX_REVIEW_TARGET_ID_LEN) {
+    return res.status(400).json({ error: `target_id must be 1 to ${MAX_REVIEW_TARGET_ID_LEN} characters.` });
+  }
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return res.status(400).json({ error: 'rating must be an integer between 1 and 5.' });
+  }
+  if (title !== undefined && title !== null) {
+    if (typeof title !== 'string') {
+      return res.status(400).json({ error: 'title must be a string.' });
+    }
+    if (title.trim().length > MAX_REVIEW_TITLE_LEN) {
+      return res.status(400).json({ error: `title must be at most ${MAX_REVIEW_TITLE_LEN} characters.` });
+    }
+  }
+  if (typeof comment !== 'string' || comment.trim().length === 0) {
+    return res.status(400).json({ error: 'comment is required.' });
+  }
+  if (comment.trim().length > MAX_REVIEW_COMMENT_LEN) {
+    return res.status(400).json({ error: `comment must be at most ${MAX_REVIEW_COMMENT_LEN} characters.` });
   }
 
   const payload = {
     user_id: req.user.userId,
     target_type,
-    target_id: String(target_id),
+    target_id: normalizedTargetId,
     rating,
-    title: title || null,
-    comment,
+    title: typeof title === 'string' && title.trim() ? title.trim() : null,
+    comment: comment.trim(),
   };
+
+  const fallbackName =
+    req.user.displayName || inMemoryUsers.get(req.user.userId)?.display_name || 'Student';
 
   if (forumDb) {
     try {
       const review = await createReview(forumDb, payload);
-      return res.status(201).json({ success: true, review });
+      const [enriched] = await enrichReviewsWithNames([{ ...review, reviewerName: fallbackName }]);
+      return res.status(201).json({ success: true, review: enriched });
     } catch (err) {
       if (err.message?.includes('uq_user_target_review') || err.code === '23505') {
         return res.status(409).json({ error: 'You have already reviewed this item.' });
@@ -351,7 +431,13 @@ app.post('/api/reviews', authenticateToken, async (req, res) => {
   );
   if (dup) return res.status(409).json({ error: 'You have already reviewed this item.' });
   const now = new Date().toISOString();
-  const review = { ...payload, review_id: inMemoryReviewIdSeq++, created_at: now, updated_at: now };
+  const review = {
+    ...payload,
+    review_id: inMemoryReviewIdSeq++,
+    reviewerName: fallbackName,
+    created_at: now,
+    updated_at: now,
+  };
   inMemoryReviews.push(review);
   return res.status(201).json({ success: true, review });
 });
@@ -361,21 +447,40 @@ app.get('/api/reviews', async (req, res) => {
   if (!target_type || !target_id) {
     return res.status(400).json({ error: 'target_type and target_id query params are required.' });
   }
+  if (!VALID_TARGET_TYPES.includes(target_type)) {
+    return res.status(400).json({ error: `target_type must be one of: ${VALID_TARGET_TYPES.join(', ')}` });
+  }
+  const normalizedTargetId = String(target_id).trim();
+  const lim = Math.max(1, Math.min(100, Number(limit) || 20));
+  const off = Math.max(0, Number(offset) || 0);
 
   if (forumDb) {
     try {
-      const result = await getReviewsByTarget(forumDb, target_type, String(target_id), Number(limit), Number(offset));
-      return res.json(result);
+      const result = await getReviewsByTarget(forumDb, target_type, normalizedTargetId, lim, off);
+      const summary = await getReviewSummary(forumDb, target_type, normalizedTargetId);
+      const enriched = await enrichReviewsWithNames(result.reviews);
+      return res.json({ reviews: enriched, total: result.total, summary });
     } catch (err) {
       console.warn('[UniVerse Forum] getReviewsByTarget DB error, using in-memory fallback:', err.message);
     }
   }
 
-  const filtered = inMemoryReviews.filter(
-    (r) => r.target_type === target_type && r.target_id === String(target_id)
-  );
-  const page = filtered.slice(Number(offset), Number(offset) + Number(limit));
-  return res.json({ reviews: page, total: filtered.length });
+  const filtered = inMemoryReviews
+    .filter((r) => r.target_type === target_type && r.target_id === normalizedTargetId)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const page = filtered.slice(off, off + lim);
+  const enriched = await enrichReviewsWithNames(page);
+  const avg = filtered.length ? filtered.reduce((s, r) => s + r.rating, 0) / filtered.length : 0;
+  return res.json({
+    reviews: enriched,
+    total: filtered.length,
+    summary: {
+      target_type,
+      target_id: normalizedTargetId,
+      avg_rating: Number(avg.toFixed(2)),
+      count: filtered.length,
+    },
+  });
 });
 
 app.get('/api/reviews/summary', async (req, res) => {
@@ -383,10 +488,14 @@ app.get('/api/reviews/summary', async (req, res) => {
   if (!target_type || !target_id) {
     return res.status(400).json({ error: 'target_type and target_id query params are required.' });
   }
+  if (!VALID_TARGET_TYPES.includes(target_type)) {
+    return res.status(400).json({ error: `target_type must be one of: ${VALID_TARGET_TYPES.join(', ')}` });
+  }
+  const normalizedTargetId = String(target_id).trim();
 
   if (forumDb) {
     try {
-      const summary = await getReviewSummary(forumDb, target_type, String(target_id));
+      const summary = await getReviewSummary(forumDb, target_type, normalizedTargetId);
       return res.json(summary);
     } catch (err) {
       console.warn('[UniVerse Forum] getReviewSummary DB error, using in-memory fallback:', err.message);
@@ -394,27 +503,55 @@ app.get('/api/reviews/summary', async (req, res) => {
   }
 
   const filtered = inMemoryReviews.filter(
-    (r) => r.target_type === target_type && r.target_id === String(target_id)
+    (r) => r.target_type === target_type && r.target_id === normalizedTargetId
   );
   const avg = filtered.length ? filtered.reduce((s, r) => s + r.rating, 0) / filtered.length : 0;
-  return res.json({ target_type, target_id, avg_rating: Number(avg.toFixed(2)), count: filtered.length });
+  return res.json({
+    target_type,
+    target_id: normalizedTargetId,
+    avg_rating: Number(avg.toFixed(2)),
+    count: filtered.length,
+  });
 });
 
 app.put('/api/reviews/:id', authenticateToken, async (req, res) => {
   const reviewId = Number(req.params.id);
+  if (!Number.isInteger(reviewId) || reviewId <= 0) {
+    return res.status(400).json({ error: 'Invalid review id.' });
+  }
   const { rating, title, comment } = req.body;
+  if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+    return res.status(400).json({ error: 'rating must be an integer between 1 and 5.' });
+  }
+  if (title !== undefined && title !== null) {
+    if (typeof title !== 'string') {
+      return res.status(400).json({ error: 'title must be a string.' });
+    }
+    if (title.trim().length > MAX_REVIEW_TITLE_LEN) {
+      return res.status(400).json({ error: `title must be at most ${MAX_REVIEW_TITLE_LEN} characters.` });
+    }
+  }
+  if (comment !== undefined) {
+    if (typeof comment !== 'string' || comment.trim().length === 0) {
+      return res.status(400).json({ error: 'comment must be a non-empty string.' });
+    }
+    if (comment.trim().length > MAX_REVIEW_COMMENT_LEN) {
+      return res.status(400).json({ error: `comment must be at most ${MAX_REVIEW_COMMENT_LEN} characters.` });
+    }
+  }
 
   if (forumDb) {
     try {
-      const existing = await forumDb.selectFrom('reviews').selectAll().where('review_id', '=', reviewId).executeTakeFirst();
+      const existing = await getReviewById(forumDb, reviewId);
       if (!existing) return res.status(404).json({ error: 'Review not found.' });
       if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
       const update = {};
       if (rating !== undefined) update.rating = rating;
-      if (title !== undefined) update.title = title;
-      if (comment !== undefined) update.comment = comment;
+      if (title !== undefined) update.title = typeof title === 'string' && title.trim() ? title.trim() : null;
+      if (comment !== undefined) update.comment = comment.trim();
       const review = await updateReview(forumDb, reviewId, update);
-      return res.json({ success: true, review });
+      const [enriched] = await enrichReviewsWithNames([review]);
+      return res.json({ success: true, review: enriched });
     } catch (err) {
       console.warn('[UniVerse Forum] updateReview DB error:', err.message);
       return res.status(500).json({ error: 'Failed to update review.' });
@@ -425,18 +562,22 @@ app.put('/api/reviews/:id', authenticateToken, async (req, res) => {
   if (idx === -1) return res.status(404).json({ error: 'Review not found.' });
   if (inMemoryReviews[idx].user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
   if (rating !== undefined) inMemoryReviews[idx].rating = rating;
-  if (title !== undefined) inMemoryReviews[idx].title = title;
-  if (comment !== undefined) inMemoryReviews[idx].comment = comment;
+  if (title !== undefined) inMemoryReviews[idx].title = typeof title === 'string' && title.trim() ? title.trim() : null;
+  if (comment !== undefined) inMemoryReviews[idx].comment = comment.trim();
   inMemoryReviews[idx].updated_at = new Date().toISOString();
-  return res.json({ success: true, review: inMemoryReviews[idx] });
+  const [enriched] = await enrichReviewsWithNames([inMemoryReviews[idx]]);
+  return res.json({ success: true, review: enriched });
 });
 
 app.delete('/api/reviews/:id', authenticateToken, async (req, res) => {
   const reviewId = Number(req.params.id);
+  if (!Number.isInteger(reviewId) || reviewId <= 0) {
+    return res.status(400).json({ error: 'Invalid review id.' });
+  }
 
   if (forumDb) {
     try {
-      const existing = await forumDb.selectFrom('reviews').selectAll().where('review_id', '=', reviewId).executeTakeFirst();
+      const existing = await getReviewById(forumDb, reviewId);
       if (!existing) return res.status(404).json({ error: 'Review not found.' });
       if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
       await deleteReview(forumDb, reviewId);
@@ -774,6 +915,29 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
   }
   inMemoryComments = inMemoryComments.filter((c) => !idsToRemove.has(c.comment_id));
   return res.json({ success: true, deleted_id: commentId });
+});
+
+// Course catalog and course plan (mock data, in-memory plans)
+app.use(createCourseRouter());
+
+// Profile pictures in S3 (presigned POST/GET + S3 event webhook). Needs the database.
+if (db) {
+  app.use(
+    createS3Router({
+      db,
+      authenticate: authenticateToken,
+      webhookSecret: process.env.S3_WEBHOOK_SECRET,
+    })
+  );
+} else {
+  console.warn('[UniVerse Server] USER_DATABASE_URL not set: profile picture routes are disabled.');
+}
+
+// Unexpected errors in async route handlers (Express 5 forwards rejections here)
+// eslint-disable-next-line no-unused-vars -- Express identifies error handlers by their 4 arguments
+app.use((err, req, res, _next) => {
+  console.error('[UniVerse Server] Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error.' });
 });
 
 app.listen(PORT, () => {

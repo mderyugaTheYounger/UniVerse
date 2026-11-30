@@ -71,6 +71,18 @@ UniVerse is actively developed under a milestone-based roadmap. The project is c
 - **Pre-signed Access & Cleanup**: Generates short-lived GET signed URLs for secure private bucket delivery and automated deletion upon avatar updates.
 - **MinIO / LocalStack Compatible**: Supports local S3-compatible endpoints for offline development.
 
+**Upload flow.** File bytes never pass through our server (see `src/s3.ts`, `server/s3Routes.ts`, `server/s3Events.ts`, and the browser helpers in `src/api/profilePicture.js`):
+
+1. **Sign in**: the user logs in with Google, which creates their `users` row (`upload_status = 'PENDING'`).
+2. **Request a presigned POST**: `POST /api/users/me/profile-picture` with `{ contentType }`. The server picks the object key, stores it with `upload_status = 'UPLOADING'`, deletes any replaced picture, and returns the presigned POST.
+3. **Upload**: the browser posts the file straight to S3 with that presigned POST (S3 enforces the 5 MB limit and content type).
+4. **S3 notification (CDC)**: S3 sends an `ObjectCreated` event to `POST /webhooks/s3` (header `Authorization: Bearer $S3_WEBHOOK_SECRET`), which sets `upload_status = 'UPLOADED'`.
+5. **Display**: `GET /api/users/:id/profile-picture` (`:id` may be `me`) returns a short-lived presigned GET URL once the picture is `UPLOADED` (409 before that).
+
+**Fallback without notifications.** S3 can't deliver notifications to `localhost`, so step 4 never happens in local dev. Instead, after uploading, the browser calls `POST /api/users/me/profile-picture/confirm`, and the server checks S3 itself (a `HeadObject` on the stored key) before marking the picture `UPLOADED`. If the browser never confirms (e.g. the tab closed), the next `GET .../profile-picture` runs the same check. The client's word is never trusted, and running this alongside the webhook is safe.
+
+**AWS setup:** set the `S3_*` variables in `.env` (without `S3_BUCKET` the picture routes return 503), add a CORS rule on the bucket allowing `POST` from the site's origin, and optionally configure an `s3:ObjectCreated:*` event notification for the `profile-pictures/` prefix that reaches the webhook (the confirm fallback works without it). `handleS3Event` is transport-agnostic, so it can also be called from a Lambda or SQS consumer.
+
 ---
 
 ## 🛠️ Tech Stack
@@ -114,9 +126,10 @@ UniVerse runs a unified full-stack development environment:
   - `POST /api/auth/google`: Verifies Google ID tokens, enforces campus domain rules, and issues session JWTs.
   - `GET /api/auth/me`: Restores user session data from Bearer JWT.
   - `GET /api/health`: Service health check.
+  - `POST /api/users/me/profile-picture`, `POST /api/users/me/profile-picture/confirm`, `GET /api/users/:id/profile-picture`, `POST /webhooks/s3`: Profile pictures in S3 (JWT required, except the webhook, which uses `S3_WEBHOOK_SECRET`).
+  - `/api/departments`, `/api/courses`, `/api/majors`, `/api/minors`, `/api/plan` (`server/courseRoutes.js`): Course catalog from mock data; degree plan entries are kept in memory and reset when the server restarts.
 - **Vite Dev Server (Port 5173)**:
-  - Proxies `/api/auth` and `/api/health` requests to Express on port 5001.
-  - Provides Vite middleware API for course catalog, majors, minors, and degree plan endpoints (`/api/departments`, `/api/courses`, `/api/majors`, `/api/minors`, `/api/plan`).
+  - Proxies every `/api` request to Express on port 5001.
 
 ---
 
@@ -210,7 +223,10 @@ UniVerse/
 │   ├── hero-campus.jpg                 # Landing page hero photography
 │   └── campus-panorama.jpg             # Campus panorama visual asset
 ├── server/
-│   └── index.js                        # Express server: Google OAuth verification & JWT sessions
+│   ├── index.js                        # Express server: Google OAuth verification & JWT sessions
+│   ├── courseRoutes.js                 # Course catalog & degree plan routes (mock data, in-memory plans)
+│   ├── s3Routes.ts                     # Profile picture routes (presigned POST/GET, S3 webhook)
+│   └── s3Events.ts                     # S3 ObjectCreated notification handler
 ├── src/
 │   ├── components/
 │   │   ├── LandingPage.jsx             # Public landing page with portal navigation
@@ -247,7 +263,7 @@ UniVerse/
 ├── index.html                          # HTML5 root template
 ├── package.json                        # Dependencies, scripts, and package metadata
 ├── tsconfig.json                       # TypeScript compiler options
-└── vite.config.js                      # Vite config with proxy & Course Catalog API plugin
+└── vite.config.js                      # Vite config: proxies /api to the Express server
 ```
 
 ---

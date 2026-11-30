@@ -204,18 +204,12 @@ function courseApiPlugin() {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), courseApiPlugin()],
+  plugins: [react()],
   server: {
+    // In dev, the Express server (npm run server) handles every /api route.
+    // In production, the Render static site rewrites /api/* to the backend.
     proxy: {
-      '/api/auth': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
-      '/api/health': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
-      '/api/map-reviews': {
+      '/api': {
         target: 'http://localhost:5001',
         changeOrigin: true,
       },
