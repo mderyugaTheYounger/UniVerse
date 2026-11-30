@@ -6,6 +6,8 @@ CREATE TABLE university (
   state         VARCHAR(50)
 );
 
+CREATE TYPE upload_status AS ENUM ('PENDING', 'UPLOADING', 'UPLOADED');
+
 CREATE TABLE users (
   user_id       SERIAL PRIMARY KEY,
   university_id INTEGER NOT NULL REFERENCES university(university_id),
@@ -15,6 +17,8 @@ CREATE TABLE users (
   google_id     VARCHAR(255) UNIQUE,
   avatar_url    TEXT,
   auth_provider VARCHAR(50) NOT NULL DEFAULT 'local',
+  s3_object_key VARCHAR(512) UNIQUE,
+  upload_status upload_status NOT NULL DEFAULT 'PENDING',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

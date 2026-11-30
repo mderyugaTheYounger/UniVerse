@@ -54,9 +54,22 @@ export interface UserTable {
   avatar_url?: string | null;
   /** Auth provider (e.g. 'local' | 'google') */
   auth_provider?: string;
+  /** S3 object key of the profile picture; null until an upload is requested */
+  s3_object_key: string | null;
+  /** Profile picture upload lifecycle (see UploadStatus) */
+  upload_status: Generated<UploadStatus>;
   /** Account creation timestamp */
   created_at: Generated<Date>;
 }
+
+/**
+ * Profile picture upload lifecycle:
+ * - PENDING:   no upload has been requested yet (default)
+ * - UPLOADING: a presigned POST was issued for `s3_object_key`; waiting for S3
+ * - UPLOADED:  S3 confirmed the object exists (via the S3 event notification)
+ */
+export const UPLOAD_STATUSES = ['PENDING', 'UPLOADING', 'UPLOADED'] as const;
+export type UploadStatus = (typeof UPLOAD_STATUSES)[number];
 
 /**
  * Profile table schema
@@ -143,6 +156,14 @@ export async function up(db: Kysely<any>): Promise<void> {
     .execute();
 
   // 2. Users table
+  // Enum type for profile picture upload status (CREATE TYPE has no IF NOT EXISTS)
+  await sql`
+    DO $$ BEGIN
+      CREATE TYPE upload_status AS ENUM ('PENDING', 'UPLOADING', 'UPLOADED');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
+  `.execute(db);
+
   await db.schema
     .createTable('users')
     .ifNotExists()
@@ -160,6 +181,10 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('google_id', 'varchar(255)', (col) => col.unique())
     .addColumn('avatar_url', 'text')
     .addColumn('auth_provider', 'varchar(50)', (col) => col.defaultTo('local').notNull())
+    .addColumn('s3_object_key', 'varchar(512)', (col) => col.unique())
+    .addColumn('upload_status', sql`upload_status`, (col) =>
+      col.defaultTo('PENDING').notNull()
+    )
     .addColumn('created_at', 'timestamptz', (col) =>
       col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull()
     )
@@ -226,6 +251,7 @@ export async function down(db: Kysely<any>): Promise<void> {
   await db.schema.dropTable('profiles').ifExists().cascade().execute();
   await db.schema.dropTable('users').ifExists().cascade().execute();
   await db.schema.dropTable('universities').ifExists().cascade().execute();
+  await sql`DROP TYPE IF EXISTS upload_status`.execute(db);
 }
 
 /** Alias functions for schema creation and teardown */
@@ -310,6 +336,8 @@ export async function getUserWithProfile(
       'avatar_url',
       'google_id',
       'auth_provider',
+      's3_object_key',
+      'upload_status',
       'created_at',
     ])
     .where('user_id', '=', userId)
@@ -358,6 +386,8 @@ export async function createUserWithProfile(
         'avatar_url',
         'google_id',
         'auth_provider',
+        's3_object_key',
+        'upload_status',
         'created_at',
       ])
       .executeTakeFirstOrThrow();
@@ -497,4 +527,74 @@ export async function findOrCreateGoogleUser(
       graduation_year: null,
     }
   );
+}
+
+// ============================================================================
+// Profile Picture (S3) Helpers
+// ============================================================================
+
+/** The profile picture columns of a user row */
+export type ProfilePictureState = Pick<User, 'user_id' | 's3_object_key' | 'upload_status'>;
+
+/** Reads a user's profile picture key and upload status. */
+export async function getProfilePictureState(
+  db: Kysely<UserDatabase>,
+  userId: number
+): Promise<ProfilePictureState | undefined> {
+  return await db
+    .selectFrom('users')
+    .select(['user_id', 's3_object_key', 'upload_status'])
+    .where('user_id', '=', userId)
+    .executeTakeFirst();
+}
+
+/**
+ * Records that a presigned POST was issued for `newKey`: sets the user's key
+ * and moves the status to UPLOADING. Returns the key it replaced (null if
+ * none), so the caller can delete the old object, or undefined if the user
+ * does not exist.
+ */
+export async function beginProfilePictureUpload(
+  db: Kysely<UserDatabase>,
+  userId: number,
+  newKey: string
+): Promise<{ previousKey: string | null } | undefined> {
+  return await db.transaction().execute(async (trx) => {
+    const current = await trx
+      .selectFrom('users')
+      .select('s3_object_key')
+      .where('user_id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!current) {
+      return undefined;
+    }
+
+    await trx
+      .updateTable('users')
+      .set({ s3_object_key: newKey, upload_status: 'UPLOADING' })
+      .where('user_id', '=', userId)
+      .execute();
+
+    return { previousKey: current.s3_object_key };
+  });
+}
+
+/**
+ * Called when S3 reports that `key` was created. Marks the owning user's
+ * picture as UPLOADED. Idempotent: S3 may deliver the same event more than
+ * once. Returns undefined when no user currently owns `key` (for example an
+ * upload to a key that has since been replaced), so the caller can clean up.
+ */
+export async function markProfilePictureUploaded(
+  db: Kysely<UserDatabase>,
+  key: string
+): Promise<{ user_id: number } | undefined> {
+  return await db
+    .updateTable('users')
+    .set({ upload_status: 'UPLOADED' })
+    .where('s3_object_key', '=', key)
+    .returning('user_id')
+    .executeTakeFirst();
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import './ProfilePage.css';
+import ProfilePictureEditor from './ProfilePictureEditor';
 import {
   loadUserProfile,
   saveUserProfile,
@@ -146,7 +147,7 @@ export default function ProfilePage({
     saveUserProfile(profile);
     setShowSaveSuccess(true);
     setTimeout(() => {
-      setShowSaveSuccess(false), 4500;
+      setShowSaveSuccess(false);
     }, 4500);
   };
 
@@ -154,15 +155,6 @@ export default function ProfilePage({
   const handleResetForm = () => {
     setProfile(loadUserProfile(currentUser));
   };
-
-  const initials = profile.base.displayName
-    ? profile.base.displayName
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()
-    : '49';
 
   return (
     <div className="profile-page">
@@ -203,16 +195,11 @@ export default function ProfilePage({
       <section className="profile-banner">
         <div className="profile-banner-inner">
           <div className="profile-identity">
-            {currentUser?.avatar_url ? (
-              <img
-                src={currentUser.avatar_url}
-                alt={profile.base.displayName || 'Student Profile'}
-                referrerPolicy="no-referrer"
-                className="profile-avatar"
-              />
-            ) : (
-              <div className="profile-avatar-fallback">{initials}</div>
-            )}
+            <ProfilePictureEditor
+              displayName={profile.base.displayName || 'Charlotte Student'}
+              googleAvatarUrl={currentUser?.avatar_url}
+              canEdit={Boolean(currentUser)}
+            />
             <div className="profile-titles">
               <h1>{profile.base.displayName || 'Charlotte Student'}</h1>
               <p className="profile-subline">
