@@ -449,6 +449,34 @@ export async function updateReview(
     .executeTakeFirst();
 }
 
+/** Fetch a single review by its primary key. Returns undefined if not found. */
+export async function getReviewById(
+  db: Kysely<ForumDatabase>,
+  reviewId: number
+): Promise<Review | undefined> {
+  return await db
+    .selectFrom('reviews')
+    .selectAll()
+    .where('review_id', '=', reviewId)
+    .executeTakeFirst();
+}
+
+/** Fetch the review a specific user left for a specific target. Returns undefined if none. */
+export async function getReviewByUserAndTarget(
+  db: Kysely<ForumDatabase>,
+  userId: number,
+  targetType: ReviewTargetType,
+  targetId: string
+): Promise<Review | undefined> {
+  return await db
+    .selectFrom('reviews')
+    .selectAll()
+    .where('user_id', '=', userId)
+    .where('target_type', '=', targetType)
+    .where('target_id', '=', targetId)
+    .executeTakeFirst();
+}
+
 /** Delete a review. Caller must verify ownership before calling. */
 export async function deleteReview(
   db: Kysely<ForumDatabase>,

@@ -387,6 +387,25 @@ export async function getUserByGoogleId(
 }
 
 /**
+ * Returns a Map of user_id → display_name for the given set of user IDs.
+ * Missing users are simply absent from the map (no error thrown).
+ */
+export async function getDisplayNamesByIds(
+  db: Kysely<UserDatabase>,
+  userIds: number[]
+): Promise<Map<number, string>> {
+  if (userIds.length === 0) return new Map();
+
+  const rows = await db
+    .selectFrom('users')
+    .select(['user_id', 'display_name'])
+    .where('user_id', 'in', userIds)
+    .execute();
+
+  return new Map(rows.map((r) => [r.user_id, r.display_name]));
+}
+
+/**
  * Finds an existing user by Google ID or email, or creates a new user and profile.
  * Automatically links google_id and avatar_url if the user previously existed by email.
  */
