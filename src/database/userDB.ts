@@ -435,6 +435,86 @@ export async function getDisplayNamesByIds(
   return new Map(rows.map((r) => [r.user_id, r.display_name]));
 }
 
+export interface PublicProfileSummary {
+  user_id: number;
+  display_name: string;
+  avatar_url: string | null;
+  bio: string | null;
+  interests: string | null;
+  graduation_year: number | null;
+}
+
+/**
+ * Returns a Map of user_id -> public user/profile fields (omits email and password_hash).
+ */
+export async function getPublicProfilesByIds(
+  db: Kysely<UserDatabase>,
+  userIds: number[]
+): Promise<Map<number, PublicProfileSummary>> {
+  if (userIds.length === 0) return new Map();
+
+  const rows = await db
+    .selectFrom('users')
+    .leftJoin('profiles', 'profiles.user_id', 'users.user_id')
+    .select([
+      'users.user_id as user_id',
+      'users.display_name as display_name',
+      'users.avatar_url as avatar_url',
+      'profiles.bio as bio',
+      'profiles.interests as interests',
+      'profiles.graduation_year as graduation_year',
+    ])
+    .where('users.user_id', 'in', userIds)
+    .execute();
+
+  return new Map(
+    rows.map((r) => [
+      r.user_id,
+      {
+        user_id: r.user_id,
+        display_name: r.display_name,
+        avatar_url: r.avatar_url ?? null,
+        bio: r.bio ?? null,
+        interests: r.interests ?? null,
+        graduation_year: r.graduation_year ?? null,
+      },
+    ])
+  );
+}
+
+/**
+ * Updates optional public profile fields (bio, interests, graduation_year) for an existing user.
+ */
+export async function upsertUserProfileFields(
+  db: Kysely<UserDatabase>,
+  userId: number,
+  fields: {
+    bio?: string | null;
+    interests?: string | null;
+    graduation_year?: number | null;
+  }
+): Promise<void> {
+  await db
+    .insertInto('profiles')
+    .values({
+      user_id: userId,
+      bio: fields.bio ?? null,
+      interests: fields.interests ?? null,
+      graduation_year: fields.graduation_year ?? null,
+    })
+    .onConflict((oc) =>
+      oc.column('user_id').doUpdateSet((eb) => ({
+        bio: fields.bio !== undefined ? fields.bio : eb.ref('excluded.bio'),
+        interests: fields.interests !== undefined ? fields.interests : eb.ref('excluded.interests'),
+        graduation_year:
+          fields.graduation_year !== undefined
+            ? fields.graduation_year
+            : eb.ref('excluded.graduation_year'),
+      }))
+    )
+    .execute();
+}
+
 /**
  * Finds an existing user by Google ID or email, or creates a new user and profile.
  * Automatically links google_id and avatar_url if the user previously existed by email.

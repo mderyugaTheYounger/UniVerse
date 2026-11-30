@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import './RoommateFinderPage.css';
 import {
   mockRoommates,
@@ -11,6 +11,19 @@ import {
   mapCleanlinessToDb,
   mapSleepScheduleToDb,
 } from '../types/profile';
+import {
+  buildRoommateSyncPayload,
+  fetchMyRoommatePreference,
+  fetchRoommateRequests,
+  fetchRoommates,
+  fetchSavedRoommates,
+  getAuthToken,
+  removeSavedRoommateProfile,
+  respondToRoommateRequest,
+  saveMyRoommatePreference,
+  saveRoommateProfile,
+  sendRoommateConnectRequest,
+} from '../api/roommates';
 
 /**
  * RoommateFinderPage Component
@@ -116,6 +129,10 @@ export default function RoommateFinderPage({
     setPrevUser(currentUser);
     setUserProfile(fresh);
     setMyPreferences(buildMyPreferences(fresh));
+    if (!currentUser) {
+      setSavedCandidatesList(null);
+      setRequestsState({ incoming: [], outgoing: [] });
+    }
   }
 
   // Re-sync profile and form when the profile is saved elsewhere
@@ -141,8 +158,15 @@ export default function RoommateFinderPage({
   // Filter State (reflects RoommateFilterOptions from roommateDB.ts)
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
 
-  // Saved / Bookmarked roommates
+  // Live API State (candidates, saved bookmarks, outreach requests)
+  const [apiCandidates, setApiCandidates] = useState(null);
+  const [totalCandidatePool, setTotalCandidatePool] = useState(mockRoommates.length);
+  const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
   const [savedUserIds, setSavedUserIds] = useState(() => new Set());
+  const [savedCandidatesList, setSavedCandidatesList] = useState(null);
+  const [requestsState, setRequestsState] = useState({ incoming: [], outgoing: [] });
+  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [apiErrorNotice, setApiErrorNotice] = useState(null);
 
   // Connect / Message Modal State
   const [messageTarget, setMessageTarget] = useState(null);
@@ -159,8 +183,117 @@ export default function RoommateFinderPage({
     };
   }, []);
 
-  // Other students (mock pool, excluding the current user)
-  const otherCandidates = useMemo(() => {
+  const showNotice = useCallback((msg) => {
+    setMessageSentNotice(msg);
+    clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setMessageSentNotice(null), 4500);
+  }, []);
+
+  // Hydrate caller's backend preference, saved bookmarks, and connection requests when signed in
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+
+    let cancelled = false;
+
+    fetchMyRoommatePreference()
+      .then((data) => {
+        if (cancelled || !data?.preference) return;
+        const p = data.preference;
+        setMyPreferences((prev) => ({
+          ...prev,
+          budget_max: p.budget_max ?? prev.budget_max,
+          sleep_schedule: p.sleep_schedule || prev.sleep_schedule,
+          cleanliness: p.cleanliness || prev.cleanliness,
+          pets_ok: typeof p.pets_ok === 'boolean' ? p.pets_ok : prev.pets_ok,
+          smoking_ok: typeof p.smoking_ok === 'boolean' ? p.smoking_ok : prev.smoking_ok,
+          preferred_move_in: p.move_in_term || prev.preferred_move_in,
+          housing_preference:
+            p.housing_preference ||
+            (Array.isArray(p.preferred_areas) && p.preferred_areas.length > 0
+              ? p.preferred_areas.join(', ')
+              : prev.housing_preference),
+          bio: p.bio || prev.bio,
+        }));
+      })
+      .catch(() => {
+        // Non-fatal: keep localStorage preferences
+      });
+
+    fetchSavedRoommates()
+      .then((data) => {
+        if (cancelled) return;
+        if (Array.isArray(data?.savedUserIds)) {
+          setSavedUserIds(new Set(data.savedUserIds));
+        }
+        if (Array.isArray(data?.candidates)) {
+          setSavedCandidatesList(data.candidates);
+        }
+      })
+      .catch(() => {
+        // Non-fatal
+      });
+
+    fetchRoommateRequests()
+      .then((data) => {
+        if (cancelled) return;
+        setRequestsState({
+          incoming: Array.isArray(data?.incoming) ? data.incoming : [],
+          outgoing: Array.isArray(data?.outgoing) ? data.outgoing : [],
+        });
+      })
+      .catch(() => {
+        // Non-fatal
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  // Fetch filtered candidates from /api/roommates (debounced for keyword input)
+  useEffect(() => {
+    let cancelled = false;
+    const delay = filters.searchQuery ? 200 : 0;
+
+    const timer = setTimeout(async () => {
+      setIsLoadingCandidates(true);
+      try {
+        const data = await fetchRoommates(filters);
+        if (cancelled) return;
+        if (Array.isArray(data?.candidates)) {
+          setApiCandidates(data.candidates);
+          // Track unfiltered pool size when no restrictive filters are active
+          const isUnfiltered =
+            !filters.searchQuery &&
+            filters.sleepSchedule === 'all' &&
+            filters.cleanliness === 'all' &&
+            !filters.petsOnly &&
+            !filters.nonSmokingOnly &&
+            filters.maxBudget >= 1200;
+          if (isUnfiltered || typeof data.total === 'number') {
+            setTotalCandidatePool((prev) => (isUnfiltered ? data.total : Math.max(prev, data.total)));
+          }
+          setApiErrorNotice(null);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        // Fall back to mock data if backend is unavailable
+        setApiCandidates(null);
+        setApiErrorNotice(err.message || 'Unable to reach roommate service; showing offline sample profiles.');
+      } finally {
+        if (!cancelled) setIsLoadingCandidates(false);
+      }
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [filters, currentUser]);
+
+  // Fallback mock pool (used only if backend request failed)
+  const fallbackCandidates = useMemo(() => {
     const userEmail = (userProfile?.base?.campusEmail || currentUser?.email || '')
       .toLowerCase()
       .trim();
@@ -184,7 +317,6 @@ export default function RoommateFinderPage({
       user_id: userId || 9999,
       preference_id: 9999,
       display_name: base?.displayName || currentUser?.fullName || 'Current Student',
-      email: base?.campusEmail || currentUser?.email || 'student@charlotte.edu',
       major: base?.major || 'Undergraduate Studies',
       graduation_year: base?.gradYear || '2027',
       bio: base?.bio || 'Charlotte student seeking off-campus roommates.',
@@ -206,11 +338,13 @@ export default function RoommateFinderPage({
     };
   }, [userProfile, currentUser, isUserSeeking]);
 
-  // Filtered other students
-  const matchingRoommates = useMemo(
-    () => filterRoommateCandidates(otherCandidates, filters),
-    [otherCandidates, filters]
-  );
+  // Filtered other students (prefer live API results; fall back to client filter if API unavailable)
+  const matchingRoommates = useMemo(() => {
+    if (Array.isArray(apiCandidates)) {
+      return apiCandidates;
+    }
+    return filterRoommateCandidates(fallbackCandidates, filters);
+  }, [apiCandidates, fallbackCandidates, filters]);
 
   // Your own card is always pinned first and is not affected by the filters
   const displayList = useMemo(
@@ -218,10 +352,17 @@ export default function RoommateFinderPage({
     [userCandidate, matchingRoommates]
   );
 
-  const savedRoommates = useMemo(
-    () => otherCandidates.filter((rm) => savedUserIds.has(rm.user_id)),
-    [otherCandidates, savedUserIds]
-  );
+  const savedRoommates = useMemo(() => {
+    if (Array.isArray(savedCandidatesList) && getAuthToken()) {
+      return savedCandidatesList.filter((rm) => savedUserIds.has(rm.user_id));
+    }
+    const pool = Array.isArray(apiCandidates) ? apiCandidates : fallbackCandidates;
+    return pool.filter((rm) => savedUserIds.has(rm.user_id));
+  }, [savedCandidatesList, apiCandidates, fallbackCandidates, savedUserIds]);
+
+  const otherCandidateCount = Array.isArray(apiCandidates)
+    ? Math.max(totalCandidatePool, matchingRoommates.length)
+    : fallbackCandidates.length;
 
   // Handlers
   const handleFilterChange = (field, value) => {
@@ -232,19 +373,46 @@ export default function RoommateFinderPage({
     setFilters(DEFAULT_FILTERS);
   };
 
-  const toggleSaveRoommate = (userId) => {
+  const toggleSaveRoommate = async (targetCandidateOrId) => {
+    const targetId =
+      typeof targetCandidateOrId === 'object' ? targetCandidateOrId.user_id : targetCandidateOrId;
+    const wasSaved = savedUserIds.has(targetId);
+
     setSavedUserIds((prev) => {
       const next = new Set(prev);
-      if (next.has(userId)) {
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
+      if (wasSaved) next.delete(targetId);
+      else next.add(targetId);
       return next;
     });
+
+    if (!wasSaved && typeof targetCandidateOrId === 'object') {
+      setSavedCandidatesList((prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        return list.some((c) => c.user_id === targetId) ? list : [targetCandidateOrId, ...list];
+      });
+    }
+
+    if (!getAuthToken()) return;
+
+    try {
+      if (wasSaved) {
+        await removeSavedRoommateProfile(targetId);
+      } else {
+        await saveRoommateProfile(targetId);
+      }
+    } catch (err) {
+      // Revert optimistic toggle on error
+      setSavedUserIds((prev) => {
+        const next = new Set(prev);
+        if (wasSaved) next.add(targetId);
+        else next.delete(targetId);
+        return next;
+      });
+      showNotice(`Could not update saved profile: ${err.message}`);
+    }
   };
 
-  const handleSaveMyPreferences = (e) => {
+  const handleSaveMyPreferences = async (e) => {
     e.preventDefault();
     const current = userProfile.preferences;
 
@@ -291,24 +459,66 @@ export default function RoommateFinderPage({
 
     saveUserProfile(updated);
     setUserProfile(updated);
+
+    if (getAuthToken()) {
+      try {
+        await saveMyRoommatePreference(buildRoommateSyncPayload(updated));
+      } catch (err) {
+        showNotice(`Saved locally, but server sync failed: ${err.message}`);
+      }
+    }
+
     setShowSaveSuccess(true);
     clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => setShowSaveSuccess(false), 4000);
   };
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!messageTarget) return;
 
-    // TODO: send `messageText` through the messaging API once the backend exists.
-    setMessageSentNotice(
-      `Demo only: your message to ${messageTarget.display_name} was not sent (messaging backend not connected yet).`
-    );
-    setMessageTarget(null);
-    setMessageText('');
+    if (!getAuthToken()) {
+      showNotice('Please sign in with your UNC Charlotte account to send outreach requests.');
+      setMessageTarget(null);
+      setMessageText('');
+      return;
+    }
 
-    clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setMessageSentNotice(null), 4500);
+    setIsSendingMessage(true);
+    try {
+      const data = await sendRoommateConnectRequest(messageTarget.user_id, messageText.trim());
+      if (data?.request) {
+        setRequestsState((prev) => ({
+          ...prev,
+          outgoing: [
+            { ...data.request, other_user_name: messageTarget.display_name },
+            ...prev.outgoing,
+          ],
+        }));
+      }
+      showNotice(`Connection request sent to ${messageTarget.display_name}.`);
+      setMessageTarget(null);
+      setMessageText('');
+    } catch (err) {
+      showNotice(`Failed to send request: ${err.message}`);
+    } finally {
+      setIsSendingMessage(false);
+    }
+  };
+
+  const handleRespondToRequest = async (requestId, status) => {
+    try {
+      const data = await respondToRoommateRequest(requestId, status);
+      setRequestsState((prev) => ({
+        ...prev,
+        incoming: prev.incoming.map((r) =>
+          r.request_id === requestId ? { ...r, status: data?.request?.status || status } : r
+        ),
+      }));
+      showNotice(`Request ${status}.`);
+    } catch (err) {
+      showNotice(`Could not update request: ${err.message}`);
+    }
   };
 
   return (
@@ -389,7 +599,7 @@ export default function RoommateFinderPage({
             className={`roommate-tab-btn ${activeTab === 'browse' ? 'active' : ''}`}
             onClick={() => setActiveTab('browse')}
           >
-            Browse Candidates ({otherCandidates.length})
+            Browse Candidates ({otherCandidateCount})
           </button>
           <button
             type="button"
@@ -405,19 +615,21 @@ export default function RoommateFinderPage({
           >
             Saved Profiles ({savedRoommates.length})
           </button>
+          <button
+            type="button"
+            className={`roommate-tab-btn ${activeTab === 'requests' ? 'active' : ''}`}
+            onClick={() => setActiveTab('requests')}
+          >
+            Requests ({requestsState.incoming.length + requestsState.outgoing.length})
+          </button>
         </div>
       </nav>
 
       {/* Main Content Area */}
       <main className="roommate-content">
-        {/* Architecture Note (development builds only) */}
-        {import.meta.env?.DEV && (
-          <aside className="roommate-integration-banner" aria-label="Developer Architecture Note">
-            <strong>Architecture Planning:</strong> This roommate skeleton mirrors entities in{' '}
-            <code>UniVerse/src/database/roommateDB.ts</code> (table: <code>roommate_preferences</code>,
-            query: <code>findRoommateMatches()</code>) and <code>userDB.ts</code> (table:{' '}
-            <code>profiles</code>). Backend integration hooks directly into these database functions
-            without schema changes.
+        {apiErrorNotice && (
+          <aside className="roommate-integration-banner" role="status">
+            <strong>Offline Fallback:</strong> {apiErrorNotice}
           </aside>
         )}
 
@@ -602,8 +814,14 @@ export default function RoommateFinderPage({
 
                   <div className="roommate-results-status">
                     <span>
-                      Showing <strong>{matchingRoommates.length}</strong> matching candidates out of{' '}
-                      <strong>{otherCandidates.length}</strong> profiles
+                      {isLoadingCandidates ? (
+                        'Loading matching candidates...'
+                      ) : (
+                        <>
+                          Showing <strong>{matchingRoommates.length}</strong> matching candidates out
+                          of <strong>{otherCandidateCount}</strong> profiles
+                        </>
+                      )}
                     </span>
                     <span>
                       Saved: <strong>{savedRoommates.length}</strong> roommates
@@ -751,7 +969,7 @@ export default function RoommateFinderPage({
                                 <button
                                   type="button"
                                   className="btn-secondary"
-                                  onClick={() => toggleSaveRoommate(candidate.user_id)}
+                                  onClick={() => toggleSaveRoommate(candidate)}
                                 >
                                   {isSaved ? '[Saved]' : 'Save Profile'}
                                 </button>
@@ -1015,13 +1233,122 @@ export default function RoommateFinderPage({
                       <button
                         type="button"
                         className="btn-secondary"
-                        onClick={() => toggleSaveRoommate(candidate.user_id)}
+                        onClick={() => toggleSaveRoommate(candidate)}
                       >
                         Remove from Saved
                       </button>
                     </div>
                   </article>
                 ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 4: CONNECTION REQUESTS */}
+        {activeTab === 'requests' && (
+          <section aria-label="Roommate Connection Requests">
+            <h2 style={{ color: 'var(--niner-green)', marginBottom: '16px' }}>
+              Roommate Connection Requests
+            </h2>
+
+            {!getAuthToken() ? (
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '40px',
+                  backgroundColor: 'var(--white)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '4px',
+                }}
+              >
+                <h3>Sign in to view your connection requests</h3>
+                <p style={{ color: 'var(--text-muted)', marginBottom: '16px' }}>
+                  Send and manage roommate introductions with your verified UNC Charlotte account.
+                </p>
+                {onNavigateToSignIn && (
+                  <button type="button" className="btn-primary" onClick={onNavigateToSignIn}>
+                    Sign In
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: '24px' }}>
+                <div>
+                  <h3 style={{ marginBottom: '12px', color: 'var(--niner-green)' }}>
+                    Incoming Requests ({requestsState.incoming.length})
+                  </h3>
+                  {requestsState.incoming.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)' }}>No incoming requests yet.</p>
+                  ) : (
+                    <div className="roommate-grid">
+                      {requestsState.incoming.map((reqItem) => (
+                        <article key={reqItem.request_id} className="roommate-card">
+                          <div>
+                            <div className="roommate-card-top">
+                              <div className="roommate-card-identity">
+                                <h3>{reqItem.other_user_name || 'UNCC Student'}</h3>
+                              </div>
+                              <span className="habit-badge habit-badge-schedule">
+                                {reqItem.status}
+                              </span>
+                            </div>
+                            <p className="roommate-bio-text">{reqItem.message}</p>
+                          </div>
+                          {reqItem.status === 'pending' && (
+                            <div className="roommate-card-actions">
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                onClick={() =>
+                                  handleRespondToRequest(reqItem.request_id, 'accepted')
+                                }
+                              >
+                                Accept
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                onClick={() =>
+                                  handleRespondToRequest(reqItem.request_id, 'declined')
+                                }
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3 style={{ marginBottom: '12px', color: 'var(--niner-green)' }}>
+                    Sent Requests ({requestsState.outgoing.length})
+                  </h3>
+                  {requestsState.outgoing.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)' }}>No sent requests yet.</p>
+                  ) : (
+                    <div className="roommate-grid">
+                      {requestsState.outgoing.map((reqItem) => (
+                        <article key={reqItem.request_id} className="roommate-card">
+                          <div>
+                            <div className="roommate-card-top">
+                              <div className="roommate-card-identity">
+                                <h3>To: {reqItem.other_user_name || 'UNCC Student'}</h3>
+                              </div>
+                              <span className="habit-badge habit-badge-budget">
+                                {reqItem.status}
+                              </span>
+                            </div>
+                            <p className="roommate-bio-text">{reqItem.message}</p>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </section>
@@ -1077,11 +1404,12 @@ export default function RoommateFinderPage({
                   type="button"
                   className="btn-secondary"
                   onClick={() => setMessageTarget(null)}
+                  disabled={isSendingMessage}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary">
-                  Send Outreach Request
+                <button type="submit" className="btn-primary" disabled={isSendingMessage}>
+                  {isSendingMessage ? 'Sending...' : 'Send Outreach Request'}
                 </button>
               </div>
             </form>

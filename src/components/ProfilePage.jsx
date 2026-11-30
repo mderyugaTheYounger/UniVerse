@@ -2,6 +2,11 @@ import { useState } from 'react';
 import './ProfilePage.css';
 import ProfilePictureEditor from './ProfilePictureEditor';
 import {
+  buildRoommateSyncPayload,
+  getAuthToken,
+  saveMyRoommatePreference,
+} from '../api/roommates';
+import {
   loadUserProfile,
   saveUserProfile,
   DEGREE_LEVEL_OPTIONS,
@@ -97,6 +102,11 @@ export default function ProfilePage({
     setProfile(updated);
     // Persist immediately to localStorage and dispatch profileUpdated event for instant navbar sync
     saveUserProfile(updated);
+    if (getAuthToken()) {
+      saveMyRoommatePreference(buildRoommateSyncPayload(updated)).catch((err) => {
+        console.warn('[ProfilePage] Background roommate sync failed:', err.message);
+      });
+    }
   };
 
   const handlePreferenceChange = (field, value) => {
@@ -145,6 +155,11 @@ export default function ProfilePage({
   const handleSaveProfile = (e) => {
     e.preventDefault();
     saveUserProfile(profile);
+    if (getAuthToken()) {
+      saveMyRoommatePreference(buildRoommateSyncPayload(profile)).catch((err) => {
+        console.warn('[ProfilePage] Roommate preference API sync failed:', err.message);
+      });
+    }
     setShowSaveSuccess(true);
     setTimeout(() => {
       setShowSaveSuccess(false);
