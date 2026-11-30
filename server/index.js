@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { createUserDB, findOrCreateGoogleUser, getUserWithProfile } from '../src/database/userDB.ts';
+import { createRoommateDB } from '../src/database/roommateDB.ts';
 import {
   createForumDB,
   createReview,
@@ -24,6 +25,7 @@ import {
   deleteComment,
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
+import { createRoommatesRouter } from './routes/roommates.js';
 
 dotenv.config();
 
@@ -59,6 +61,16 @@ try {
   }
 } catch (err) {
   console.warn('[UniVerse Server] Notice: Could not initialize forum database pool, using in-memory fallback:', err.message);
+}
+
+// Roommate DB connection
+let roommateDb = null;
+try {
+  if (process.env.ROOMMATE_DATABASE_URL) {
+    roommateDb = createRoommateDB(process.env.ROOMMATE_DATABASE_URL);
+  }
+} catch (err) {
+  console.warn('[UniVerse Server] Notice: Could not initialize roommate database pool, using in-memory fallback:', err.message);
 }
 
 // In-memory forum fallback stores
@@ -293,6 +305,9 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 
 // Map-place reviews (target_type = 'map_tack') – dedicated router
 app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken }));
+
+// Roommate matching, saved bookmarks, and connection requests – dedicated router
+app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authenticateToken, jwtSecret: JWT_SECRET }));
 
 // ---------------------------------------------------------------------------
 // Reviews  –  POST /api/reviews  |  GET /api/reviews

@@ -22,7 +22,9 @@ function courseApiPlugin() {
           !req.url.startsWith('/api/') ||
           req.url.startsWith('/api/auth') ||
           req.url.startsWith('/api/health') ||
-          req.url.startsWith('/api/map-reviews')
+          req.url.startsWith('/api/map-reviews') ||
+          req.url.startsWith('/api/roommates') ||
+          req.url.startsWith('/api/forum')
         ) {
           return next();
         }
@@ -214,6 +216,14 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/api/map-reviews': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+      },
+      '/api/roommates': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+      },
+      '/api/forum': {
         target: 'http://localhost:5001',
         changeOrigin: true,
       },

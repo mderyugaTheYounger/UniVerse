@@ -39,7 +39,7 @@ services:
       - "5435:5432"
     volumes:
       - roommate_db_data:/var/lib/postgresql/data
-      - ./db/roommate/init:/docker-entrypoint-initdb.d:ro
+      - ./init/003_roommate_schema.sql:/docker-entrypoint-initdb.d/003_roommate_schema.sql:ro
 
   map-tack-db:
     image: postgres:16
