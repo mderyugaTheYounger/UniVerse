@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
+import CourseReviewsPanel from './CourseReviewsPanel';
 import {
   mockDepartments,
   mockCourses,
@@ -279,7 +280,7 @@ function SkeletonRows({ count = 6 }) {
 // ============================================================================
 // Sub-component: CourseListRow — single expandable course row
 // ============================================================================
-function CourseListRow({ course, isInPlan, onAddToPlan }) {
+function CourseListRow({ course, isInPlan, onAddToPlan, currentUser, onNavigateToSignIn }) {
   const [expanded, setExpanded] = useState(false);
   const [prereqs, setPrereqs] = useState(null); // null = not yet fetched
   const [loadingPrereqs, setLoadingPrereqs] = useState(false);
@@ -373,6 +374,12 @@ function CourseListRow({ course, isInPlan, onAddToPlan }) {
               {isInPlan ? 'Added to Plan' : 'Add to Plan'}
             </button>
           </div>
+
+          <CourseReviewsPanel
+            course={course}
+            currentUser={currentUser}
+            onNavigateToSignIn={onNavigateToSignIn}
+          />
         </div>
       )}
     </article>
@@ -876,6 +883,8 @@ export default function CourseCatalogPage({
                       course={course}
                       isInPlan={planEntries.some((e) => e.course_id === course.course_id)}
                       onAddToPlan={handleAddToPlan}
+                      currentUser={currentUser}
+                      onNavigateToSignIn={onNavigateToSignIn}
                     />
                   ))}
                 </>
@@ -1143,25 +1152,135 @@ function LoginPromptModal({ course, onSignIn, onDismiss }) {
 }
 
 // ============================================================================
+// Sub-component: CourseDetailModal
+// Displays full course details and student reviews when a course is clicked
+// inside the Saved Plans planning window.
+// ============================================================================
+function CourseDetailModal({ course, currentUser, onNavigateToSignIn, onDismiss }) {
+  const [prereqs, setPrereqs] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetchPrerequisites(course.course_id).then((data) => {
+      if (active) setPrereqs(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [course.course_id]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onDismiss();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onDismiss]);
+
+  return (
+    <div
+      className="catalog-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="course-detail-modal-title"
+      onClick={onDismiss}
+    >
+      <div
+        className="catalog-modal catalog-modal--wide"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="catalog-modal-header">
+          <div className="catalog-modal-heading">
+            <span className="course-code-badge" style={{ marginBottom: '6px', display: 'inline-block' }}>
+              {course.alpha_code} {course.numeric_code}
+            </span>
+            <h3 id="course-detail-modal-title" className="catalog-modal-title">
+              {course.title}
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="catalog-modal-close-btn"
+            onClick={onDismiss}
+            aria-label="Close course details"
+          >
+            &times;
+          </button>
+        </div>
+
+        <p className="course-detail-desc">{course.description}</p>
+
+        <div className="course-detail-meta">
+          <div className="course-detail-meta-item">
+            <span className="course-meta-label">Credit Hours</span>
+            <span>{course.credit_hours}</span>
+          </div>
+          <div className="course-detail-meta-item">
+            <span className="course-meta-label">Department</span>
+            <span>{course.alpha_code}</span>
+          </div>
+          <div className="course-detail-meta-item">
+            <span className="course-meta-label">Course Code</span>
+            <span>{course.numeric_code}</span>
+          </div>
+        </div>
+
+        <div className="course-detail-prereqs">
+          <span className="course-meta-label">Prerequisites</span>
+          {prereqs === null ? (
+            <div className="prereq-loading">Loading prerequisites...</div>
+          ) : prereqs.length === 0 ? (
+            <span className="course-none-tag">None — open to all eligible undergraduates</span>
+          ) : (
+            <div className="course-tag-group">
+              {prereqs.map((pr) => (
+                <span key={pr.course_id} className="course-prereq-tag">
+                  {pr.alpha_code} {pr.numeric_code}: {pr.title}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <CourseReviewsPanel
+          course={course}
+          currentUser={currentUser}
+          onNavigateToSignIn={() => {
+            onDismiss();
+            onNavigateToSignIn?.();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
 // Sub-component: PlanCourseChip
-// A draggable course chip shown inside plan semester slots or the unassigned bucket.
+// A clickable course chip shown inside plan semester slots or the unassigned bucket.
 // ============================================================================
 const SEMESTERS = ['fall', 'spring', 'summer'];
 
-function PlanCourseChip({ entry, course, onMove, onRemove, planYears }) {
+function PlanCourseChip({ entry, course, onMove, onRemove, onSelectCourse, planYears }) {
   const [showMover, setShowMover] = useState(false);
 
   if (!course) return null;
 
   return (
     <div className="plan-chip">
-      <div className="plan-chip-info">
+      <button
+        type="button"
+        className="plan-chip-trigger"
+        onClick={() => onSelectCourse?.(course)}
+        title={`View details and reviews for ${course.alpha_code} ${course.numeric_code}`}
+        aria-label={`View details and reviews for ${course.alpha_code} ${course.numeric_code}: ${course.title}`}
+      >
         <span className="course-code-badge plan-chip-badge">
           {course.alpha_code} {course.numeric_code}
         </span>
         <span className="plan-chip-title">{course.title}</span>
         <span className="plan-chip-cr">{course.credit_hours} cr</span>
-      </div>
+      </button>
       <div className="plan-chip-actions">
         <button
           type="button"
@@ -1230,6 +1349,8 @@ function SavedPlansView({
   loginPromptCourse,
   onDismissLoginPrompt,
 }) {
+  const [selectedCourse, setSelectedCourse] = useState(null);
+
   // If not logged in, show a gate
   if (!currentUser) {
     return (
@@ -1276,7 +1397,7 @@ function SavedPlansView({
           <h2 className="plan-title">My Course Plan</h2>
           <p className="plan-subtitle">
             {planEntries.length} course{planEntries.length !== 1 ? 's' : ''} saved &bull;{' '}
-            {totalCredits} total credit hours
+            {totalCredits} total credit hours &bull; Click any course to view details and student reviews
           </p>
         </div>
         <div className="plan-header-controls">
@@ -1310,8 +1431,8 @@ function SavedPlansView({
           </span>
         </div>
         <p className="plan-section-desc">
-          Courses saved to your plan but not yet placed in a semester. Use the{' '}
-          <strong>Move</strong> button on each course to assign it to a year and semester.
+          Courses saved to your plan but not yet placed in a semester. Click any course to inspect
+          details and student reviews, or use <strong>Move</strong> to assign it to a year and semester.
         </p>
         <div className="plan-chip-list">
           {unassigned.length === 0 ? (
@@ -1324,6 +1445,7 @@ function SavedPlansView({
                 course={entry._course ?? courseMap[entry.course_id]}
                 onMove={onMove}
                 onRemove={onRemove}
+                onSelectCourse={setSelectedCourse}
                 planYears={planYears}
               />
             ))
@@ -1373,6 +1495,7 @@ function SavedPlansView({
                               course={entry._course ?? courseMap[entry.course_id]}
                               onMove={onMove}
                               onRemove={onRemove}
+                              onSelectCourse={setSelectedCourse}
                               planYears={planYears}
                             />
                           ))
@@ -1398,10 +1521,25 @@ function SavedPlansView({
         <p className="plan-section-desc">
           Visual map of every course in your plan and its prerequisite chain. Courses shown with a
           dashed border are required prerequisites that are not yet in your plan. Click any node
-          to inspect it; scroll and drag to navigate.
+          to inspect its prerequisites and student reviews; scroll and drag to navigate.
         </p>
-        <PrereqTreeViewer planEntries={planEntries} courseMap={courseMap} />
+        <PrereqTreeViewer
+          planEntries={planEntries}
+          courseMap={courseMap}
+          currentUser={currentUser}
+          onNavigateToSignIn={onNavigateToSignIn}
+        />
       </div>
+
+      {selectedCourse && (
+        <CourseDetailModal
+          key={selectedCourse.course_id}
+          course={selectedCourse}
+          currentUser={currentUser}
+          onNavigateToSignIn={onNavigateToSignIn}
+          onDismiss={() => setSelectedCourse(null)}
+        />
+      )}
     </section>
   );
 }
