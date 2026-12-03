@@ -39,12 +39,37 @@ import { applySecurity } from './security.js';
 
 dotenv.config();
 
+function validateEnv() {
+  const jwtSecret = process.env.JWT_SECRET?.trim();
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (!jwtSecret) {
+    console.error('[UniVerse Server] JWT_SECRET is required. Set it before starting the server.');
+    process.exit(1);
+  }
+
+  if (isProduction && jwtSecret.length < 32) {
+    console.error('[UniVerse Server] JWT_SECRET must be at least 32 characters in production.');
+    process.exit(1);
+  }
+
+  if (!googleClientId) {
+    if (isProduction) {
+      console.error('[UniVerse Server] GOOGLE_CLIENT_ID is required in production.');
+      process.exit(1);
+    }
+    console.warn('[UniVerse Server] GOOGLE_CLIENT_ID is missing. Google sign-in is disabled.');
+  }
+
+  return { jwtSecret, googleClientId };
+}
+
+const { jwtSecret: JWT_SECRET, googleClientId: GOOGLE_CLIENT_ID } = validateEnv();
 const app = express();
 const PORT = process.env.PORT || 5001;
-const JWT_SECRET = process.env.JWT_SECRET || 'universe_dev_jwt_secret_key_2026';
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '811059952520-7468aljdk728mcksjlqr0jhtq4c8588p.apps.googleusercontent.com';
 
-const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
 applySecurity(app);
 
@@ -152,6 +177,10 @@ function isCampusEmail(email) {
  * provisions or links the student in the database, and returns a signed session token.
  */
 app.post('/api/auth/google', async (req, res) => {
+  if (!googleClient) {
+    return res.status(503).json({ error: 'Google sign-in is not configured.' });
+  }
+
   const { credential } = req.body;
 
   if (!credential) {
@@ -267,7 +296,7 @@ app.post('/api/auth/google', async (req, res) => {
   } catch (err) {
     console.error('[UniVerse Server] Error verifying Google OAuth token:', err);
     return res.status(401).json({
-      error: 'Google authentication failed: ' + (err.message || 'Token verification error'),
+      error: 'Google authentication failed.',
     });
   }
 });
