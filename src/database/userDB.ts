@@ -144,6 +144,50 @@ export interface UserWithProfile extends PublicUser {
  * Migration up: creates PostgreSQL tables, constraints, indexes, and views for the User domain.
  */
 export async function up(db: Kysely<any>): Promise<void> {
+  // 0. Legacy schema upgrade: detect singular BASE TABLEs ('university', 'profile')
+  await db.transaction().execute(async (trx) => {
+    const existingBaseTables = await sql<{ table_name: string }>`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = current_schema()
+        AND table_type = 'BASE TABLE'
+        AND table_name IN ('university', 'universities', 'profile', 'profiles')
+    `.execute(trx);
+
+    const baseSet = new Set(existingBaseTables.rows.map((r) => r.table_name));
+
+    if (baseSet.has('university') && baseSet.has('universities')) {
+      throw new Error(
+        'Both legacy "university" and "universities" base tables exist. Resolve manually before migrating.'
+      );
+    }
+    if (baseSet.has('profile') && baseSet.has('profiles')) {
+      throw new Error(
+        'Both legacy "profile" and "profiles" base tables exist. Resolve manually before migrating.'
+      );
+    }
+
+    if (baseSet.has('university') && !baseSet.has('universities')) {
+      await sql`ALTER TABLE university RENAME TO universities`.execute(trx);
+      await sql`UPDATE universities SET city = 'Unknown' WHERE city IS NULL`.execute(trx);
+      await sql`UPDATE universities SET state = 'NA' WHERE state IS NULL`.execute(trx);
+      await sql`ALTER TABLE universities ALTER COLUMN city SET NOT NULL`.execute(trx);
+      await sql`ALTER TABLE universities ALTER COLUMN state SET NOT NULL`.execute(trx);
+    }
+
+    if (baseSet.has('profile') && !baseSet.has('profiles')) {
+      await sql`ALTER TABLE profile RENAME TO profiles`.execute(trx);
+      await sql`
+        DO $$ BEGIN
+          ALTER TABLE profiles
+            ADD CONSTRAINT chk_profile_valid_graduation_year
+            CHECK (graduation_year IS NULL OR (graduation_year >= 1900 AND graduation_year <= 2200));
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+      `.execute(trx);
+    }
+  });
+
   // 1. Universities table
   await db.schema
     .createTable('universities')
@@ -237,6 +281,15 @@ export async function up(db: Kysely<any>): Promise<void> {
     .orReplace()
     .as(db.selectFrom('profiles').selectAll())
     .execute();
+
+  // Seed UNC Charlotte domains idempotently
+  await sql`
+    INSERT INTO universities (name, email_domain, city, state)
+    VALUES
+      ('University of North Carolina at Charlotte', 'charlotte.edu', 'Charlotte', 'NC'),
+      ('University of North Carolina at Charlotte (Alt)', 'uncc.edu', 'Charlotte', 'NC')
+    ON CONFLICT (email_domain) DO NOTHING
+  `.execute(db);
 }
 
 /**
@@ -294,8 +347,16 @@ export function createUserDB(config?: PoolConfig | string | Pool): Kysely<UserDa
     pool = config;
   } else if (typeof config === 'string') {
     pool = new Pool({ connectionString: config, ssl });
-  } else {
+  } else if (config) {
     pool = new Pool({ ssl, ...config });
+  } else {
+    const connectionString = process.env.USER_DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        'USER_DATABASE_URL is not set. Provide a connection string or set it in .env.'
+      );
+    }
+    pool = new Pool({ connectionString, ssl });
   }
 
   return new Kysely<UserDatabase>({

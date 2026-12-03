@@ -340,8 +340,16 @@ export function createMapTackDB(config?: PoolConfig | string | Pool): Kysely<Map
     pool = config;
   } else if (typeof config === 'string') {
     pool = new Pool({ connectionString: config, ssl });
-  } else {
+  } else if (config) {
     pool = new Pool({ ssl, ...config });
+  } else {
+    const connectionString = process.env.MAP_TACK_DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        'MAP_TACK_DATABASE_URL is not set. Provide a connection string or set it in .env.'
+      );
+    }
+    pool = new Pool({ connectionString, ssl });
   }
 
   return new Kysely<MapTackDatabase>({

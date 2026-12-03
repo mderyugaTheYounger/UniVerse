@@ -392,8 +392,16 @@ export function createCourseDB(config?: PoolConfig | string | Pool): Kysely<Cour
     pool = config;
   } else if (typeof config === 'string') {
     pool = new Pool({ connectionString: config, ssl });
-  } else {
+  } else if (config) {
     pool = new Pool({ ssl, ...config });
+  } else {
+    const connectionString = process.env.COURSE_DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        'COURSE_DATABASE_URL is not set. Provide a connection string or set it in .env.'
+      );
+    }
+    pool = new Pool({ connectionString, ssl });
   }
 
   return new Kysely<CourseDatabase>({
