@@ -167,44 +167,46 @@ async function apiFetchMinorsWithCourses() {
   }
 }
 
+function getPlanAuthHeaders(extra = {}) {
+  const token =
+    typeof localStorage !== 'undefined' ? localStorage.getItem('universe_auth_token') : null;
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 /**
- * Fetches saved course plan entries for the current user.
+ * Fetches saved course plan entries for the authenticated user.
  * Mirrors: course_plan_entries table in coursePlanDB.ts
  *
- * @param {number} userId
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry[]>}
  */
-async function apiFetchPlan(userId) {
-  try {
-    const res = await fetch(`/api/plan?user_id=${encodeURIComponent(userId)}`);
-    if (!res.ok) throw new Error('Failed to load plan');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiFetchPlan failed, using fallback:', err);
-    return [];
-  }
+async function apiFetchPlan() {
+  const res = await fetch('/api/plan', {
+    headers: getPlanAuthHeaders(),
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Failed to load plan');
+  return await res.json();
 }
 
 /**
  * Saves a course plan entry (adds course to a semester slot or the unassigned bucket).
  * Mirrors: INSERT INTO course_plan_entries in coursePlanDB.ts
  *
- * @param {{ user_id: number, course_id: string, plan_year: number, plan_semester: string, notes?: string|null }} entry
+ * @param {{ course_id: string, plan_year: number, plan_semester: string, notes?: string|null }} entry
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiSavePlanEntry(entry) {
-  try {
-    const res = await fetch('/api/plan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(entry),
-    });
-    if (!res.ok) throw new Error('Failed to save plan entry');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiSavePlanEntry failed, using fallback:', err);
-    return { ...entry, entry_id: Date.now(), created_at: new Date().toISOString() };
-  }
+  const res = await fetch('/api/plan', {
+    method: 'POST',
+    headers: getPlanAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify(entry),
+  });
+  if (!res.ok) throw new Error('Failed to save plan entry');
+  return await res.json();
 }
 
 /**
@@ -216,18 +218,14 @@ async function apiSavePlanEntry(entry) {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiMovePlanEntry(entryId, update) {
-  try {
-    const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(update),
-    });
-    if (!res.ok) throw new Error('Failed to move plan entry');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiMovePlanEntry failed, using fallback:', err);
-    return { entry_id: entryId, ...update };
-  }
+  const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+    method: 'PUT',
+    headers: getPlanAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify(update),
+  });
+  if (!res.ok) throw new Error('Failed to move plan entry');
+  return await res.json();
 }
 
 /**
@@ -238,12 +236,12 @@ async function apiMovePlanEntry(entryId, update) {
  * @returns {Promise<void>}
  */
 async function apiDeletePlanEntry(entryId) {
-  try {
-    const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Failed to delete plan entry');
-  } catch (err) {
-    console.warn('apiDeletePlanEntry failed, using fallback:', err);
-  }
+  const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+    method: 'DELETE',
+    headers: getPlanAuthHeaders(),
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Failed to delete plan entry');
 }
 
 // ============================================================================
@@ -484,19 +482,26 @@ export default function CourseCatalogPage({
       .finally(() => setLoadingMinors(false));
   }, [activeTab, minorsData.length]);
 
-  // Load saved plan when that tab becomes active
+  // Load saved plan when authenticated and that tab becomes active
   useEffect(() => {
-    if (activeTab !== 'plans') return;
-    const userId = currentUser ? (currentUser.user_id ?? currentUser.id ?? 1) : 1;
+    if (!currentUser || activeTab !== 'plans') return;
+    let cancelled = false;
+
     if (planEntries.length === 0) {
       setPlanLoading(true);
     }
-    apiFetchPlan(userId)
+    apiFetchPlan()
       .then((serverEntries) => {
-        if (!Array.isArray(serverEntries)) return;
+        if (cancelled || !Array.isArray(serverEntries)) return;
+        const activeUserId = currentUser.user_id ?? currentUser.id;
         setPlanEntries((prev) => {
           const serverMap = new Map(serverEntries.map((e) => [e.course_id, e]));
-          const localOnly = prev.filter((e) => !serverMap.has(e.course_id));
+          const pendingLocal = prev.filter(
+            (e) =>
+              String(e.entry_id).startsWith('tmp-') &&
+              e.user_id === activeUserId &&
+              !serverMap.has(e.course_id)
+          );
           const merged = serverEntries.map((e) => {
             const existing = prev.find((p) => p.course_id === e.course_id);
             return {
@@ -504,11 +509,17 @@ export default function CourseCatalogPage({
               _course: existing?._course ?? courseMap[e.course_id],
             };
           });
-          return [...merged, ...localOnly];
+          return [...merged, ...pendingLocal];
         });
       })
       .catch((err) => console.warn('Failed to load plan entries:', err))
-      .finally(() => setPlanLoading(false));
+      .finally(() => {
+        if (!cancelled) setPlanLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, currentUser]);
 
   const handleResetFilters = () => {
@@ -520,14 +531,22 @@ export default function CourseCatalogPage({
 
   /**
    * Called from the course list "Add to Plan" button.
-   * Saves course to the unassigned bucket and switches to the plans tab.
+   * Prompts guests to sign in; for authenticated users, saves to the unassigned bucket
+   * and switches to the plans tab.
    */
   const handleAddToPlan = useCallback(
     (course) => {
-      // Check for duplicate
-      if (planEntries.some((e) => e.course_id === course.course_id)) return;
+      if (!currentUser) {
+        setLoginPromptCourse(course);
+        return;
+      }
 
-      const userId = currentUser ? (currentUser.user_id ?? currentUser.id ?? 1) : 1;
+      const userId = currentUser.user_id ?? currentUser.id;
+
+      // Check for duplicate for the active user
+      if (planEntries.some((e) => e.course_id === course.course_id && e.user_id === userId)) {
+        return;
+      }
       const optimistic = {
         entry_id: `tmp-${Date.now()}`,
         user_id: userId,
@@ -535,13 +554,12 @@ export default function CourseCatalogPage({
         plan_year: 0,
         plan_semester: 'unassigned',
         notes: null,
-        _course: course,  // local denormalized ref for display
+        _course: course, // local denormalized ref for display
       };
 
       setPlanEntries((prev) => [...prev, optimistic]);
 
       apiSavePlanEntry({
-        user_id: optimistic.user_id,
         course_id: course.course_id,
         plan_year: 0,
         plan_semester: 'unassigned',
@@ -561,7 +579,10 @@ export default function CourseCatalogPage({
             return prev;
           });
         })
-        .catch((err) => console.error('Failed to save plan entry to API:', err));
+        .catch((err) => {
+          console.error('Failed to save plan entry to API:', err);
+          setPlanEntries((prev) => prev.filter((e) => e.entry_id !== optimistic.entry_id));
+        });
 
       // Switch to plans tab so user can see the result
       setActiveTab('plans');
@@ -572,20 +593,38 @@ export default function CourseCatalogPage({
   /**
    * Move a plan entry to a different year/semester (or back to unassigned).
    */
-  const handleMovePlanEntry = useCallback((entryId, plan_year, plan_semester) => {
-    setPlanEntries((prev) =>
-      prev.map((e) => (e.entry_id === entryId ? { ...e, plan_year, plan_semester } : e))
-    );
-    apiMovePlanEntry(entryId, { plan_year, plan_semester });
-  }, []);
+  const handleMovePlanEntry = useCallback(
+    (entryId, plan_year, plan_semester) => {
+      if (!currentUser) return;
+      setPlanEntries((prev) =>
+        prev.map((e) => (e.entry_id === entryId ? { ...e, plan_year, plan_semester } : e))
+      );
+      apiMovePlanEntry(entryId, { plan_year, plan_semester }).catch((err) =>
+        console.error('Failed to move plan entry:', err)
+      );
+    },
+    [currentUser]
+  );
 
   /**
    * Remove a course from the plan entirely.
    */
-  const handleRemovePlanEntry = useCallback((entryId) => {
-    setPlanEntries((prev) => prev.filter((e) => e.entry_id !== entryId));
-    apiDeletePlanEntry(entryId);
-  }, []);
+  const handleRemovePlanEntry = useCallback(
+    (entryId) => {
+      if (!currentUser) return;
+      setPlanEntries((prev) => prev.filter((e) => e.entry_id !== entryId));
+      apiDeletePlanEntry(entryId).catch((err) =>
+        console.error('Failed to delete plan entry:', err)
+      );
+    },
+    [currentUser]
+  );
+
+  const activeUserId = currentUser ? (currentUser.user_id ?? currentUser.id) : null;
+  const visiblePlanEntries = useMemo(
+    () => (activeUserId === null ? [] : planEntries.filter((e) => e.user_id === activeUserId)),
+    [activeUserId, planEntries]
+  );
 
   // Credit hour options derived from loaded courses
   const creditOptions = useMemo(() => {
@@ -718,8 +757,8 @@ export default function CourseCatalogPage({
             onClick={() => setActiveTab('plans')}
           >
             Saved Plans
-            {planEntries.length > 0 && (
-              <span className="tab-count">{planEntries.length}</span>
+            {visiblePlanEntries.length > 0 && (
+              <span className="tab-count">{visiblePlanEntries.length}</span>
             )}
           </button>
         </div>
@@ -1020,7 +1059,7 @@ export default function CourseCatalogPage({
         {activeTab === 'plans' && (
           <SavedPlansView
             currentUser={currentUser}
-            planEntries={planEntries}
+            planEntries={visiblePlanEntries}
             planYears={planYears}
             setPlanYears={setPlanYears}
             planLoading={planLoading}
