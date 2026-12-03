@@ -8,10 +8,10 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: user_db
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - user_db_data:/var/lib/postgresql/data
-      - ./db/user/init:/docker-entrypoint-initdb.d:ro
+      - ./init/001_user_schema.sql:/docker-entrypoint-initdb.d/001_user_schema.sql:ro
 
   course-db:
     image: postgres:16
@@ -22,10 +22,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: course_db
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - course_db_data:/var/lib/postgresql/data
-      - ./db/course/init:/docker-entrypoint-initdb.d:ro
 
   roommate-db:
     image: postgres:16
@@ -36,7 +35,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: roommate_db
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - roommate_db_data:/var/lib/postgresql/data
       - ./init/003_roommate_schema.sql:/docker-entrypoint-initdb.d/003_roommate_schema.sql:ro
@@ -50,10 +49,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: map_tack_db
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
     volumes:
       - map_tack_db_data:/var/lib/postgresql/data
-      - ./db/map_tack/init:/docker-entrypoint-initdb.d:ro
 
   forum-db:
     image: postgres:16
@@ -64,10 +62,23 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: forum_db
     ports:
-      - "5437:5432"
+      - "127.0.0.1:5437:5432"
     volumes:
       - forum_db_data:/var/lib/postgresql/data
       - ./init/002_forum_schema.sql:/docker-entrypoint-initdb.d/002_forum_schema.sql:ro
+
+  course-plan-db:
+    image: postgres:16
+    container_name: course-plan-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: course_plan_db
+    ports:
+      - "127.0.0.1:5438:5432"
+    volumes:
+      - course_plan_db_data:/var/lib/postgresql/data
 
 volumes:
   user_db_data:
@@ -75,3 +86,4 @@ volumes:
   roommate_db_data:
   map_tack_db_data:
   forum_db_data:
+  course_plan_db_data:

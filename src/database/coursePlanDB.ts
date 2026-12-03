@@ -85,12 +85,18 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('created_at', 'timestamptz', (col) =>
       col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull()
     )
-    .addCheckConstraint('chk_course_plan_valid_year', sql`plan_year >= 1`)
+    .addCheckConstraint('chk_course_plan_valid_year', sql`plan_year >= 0`)
     .addCheckConstraint(
       'chk_course_plan_valid_semester',
-      sql`plan_semester IN ('fall', 'spring', 'summer')`
+      sql`plan_semester IN ('unassigned', 'fall', 'spring', 'summer')`
     )
     .execute();
+
+  // Upgrade existing databases in place so old constraints are replaced idempotently
+  await sql`ALTER TABLE course_plan_entries DROP CONSTRAINT IF EXISTS chk_course_plan_valid_year`.execute(db);
+  await sql`ALTER TABLE course_plan_entries ADD CONSTRAINT chk_course_plan_valid_year CHECK (plan_year >= 0)`.execute(db);
+  await sql`ALTER TABLE course_plan_entries DROP CONSTRAINT IF EXISTS chk_course_plan_valid_semester`.execute(db);
+  await sql`ALTER TABLE course_plan_entries ADD CONSTRAINT chk_course_plan_valid_semester CHECK (plan_semester IN ('unassigned', 'fall', 'spring', 'summer'))`.execute(db);
 
   // Index on user_id for per-user plan lookups
   await db.schema
@@ -163,19 +169,26 @@ export const coursePlanMigration: Migration = {
  * ```
  */
 export function createCoursePlanDB(config?: PoolConfig | string | Pool): Kysely<CoursePlanDatabase> {
+  const ssl =
+    process.env.DB_SSL === 'true'
+      ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      : undefined;
+
   let pool: Pool;
   if (config instanceof Pool) {
     pool = config;
   } else if (typeof config === 'string') {
-    pool = new Pool({ connectionString: config });
+    pool = new Pool({ connectionString: config, ssl });
   } else if (config) {
-    pool = new Pool(config);
+    pool = new Pool({ ssl, ...config });
   } else {
-    pool = new Pool({
-      connectionString:
-        process.env.COURSE_PLAN_DATABASE_URL ||
-        'postgres://app_user:change-me@localhost:5435/course_plan_db',
-    });
+    const connectionString = process.env.COURSE_PLAN_DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        'COURSE_PLAN_DATABASE_URL is not set. Provide a connection string or set it in .env.'
+      );
+    }
+    pool = new Pool({ connectionString, ssl });
   }
 
   return new Kysely<CoursePlanDatabase>({
