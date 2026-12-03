@@ -1,12 +1,10 @@
 # UniVerse 🎓
 
-[![Version](https://img.shields.io/badge/version-v0.3.0-blue.svg)](https://github.com/mderyugaTheYounger/UniVerse/releases/tag/v0.3.0)
 [![React](https://img.shields.io/badge/React-19-61dafb.svg?logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Express](https://img.shields.io/badge/Express-5-000000.svg?logo=express&logoColor=white)](https://expressjs.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![AWS S3](https://img.shields.io/badge/AWS-S3-569A31.svg?logo=amazons3&logoColor=white)](https://aws.amazon.com/s3/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > **UniVerse** is an all-in-one student portal platform engineered to simplify college life by uniting academic degree planning, housing discovery, roommate matching, and verified campus community into a single cohesive experience.
 
@@ -14,30 +12,20 @@ While architected from the ground up to support multiple universities, UniVerse'
 
 ---
 
-## 📌 Project Status (Release `v0.3.0`)
+## Project Status
 
-UniVerse is actively developed under a milestone-based roadmap. The project is currently at **v0.3.0**, featuring completed functional skeletons and core modules across authentication, course planning, interactive mapping, roommate matching, and cloud storage:
+The `main` branch includes Google-only authentication, owner-scoped degree plan APIs, HTTP security middleware, and migration tooling for six PostgreSQL databases. Students can browse the campus map and course catalog, leave reviews, build degree plans, and send roommate connection requests.
 
-- [x] **Institutional Authentication**: Google OAuth 2.0 with institutional email verification (`@charlotte.edu`, `@uncc.edu`) and JWT session management.
-- [x] **Interactive Leaflet Campus Map**: Dynamic campus map with custom pins for housing, dining, and food plazas, featuring Charlotte Gold/Green standards, distance radius slider, and sidebar navigation.
-- [x] **Academic Course Catalog**: Full catalog exploration with filtering by department, course level, credits, and search query.
-- [x] **Prerequisite Dependency Tree Viewer**: Interactive visual prerequisite and corequisite hierarchy tree for academic courses.
-- [x] **4-Year Degree Planner**: Multi-year, semester-by-semester course plan builder with notes and credit tracking.
-- [x] **Roommate Matching System**: Compatibility scoring, lifestyle habit questionnaires, filterable candidate matching, and bookmarking.
-- [x] **AWS S3 Cloud Avatar Storage**: Secure pre-signed direct upload and retrieval pipeline for student profile pictures.
-- [x] **Modular Database Architecture**: Typed Kysely schemas, DDL migrations, and Docker Compose configurations for four isolated domain databases with in-memory fallbacks.
-- [ ] **Live Database Integration Across All Services**: Transitioning mock data stores to live PostgreSQL instances in production.
-- [ ] **Direct Student Messaging**: Real-time peer-to-peer messaging for roommate connections.
-- [ ] **Verified Student Reviews**: Community rating submissions for housing, dining, and academic tracks.
+The catalog and campus map still use bundled data. Personal degree plans live in server memory and reset on restart. Roommate connections support requests and responses. Direct messaging remains planned.
 
 ---
 
 ## ✨ Key Features
 
 ### 🔒 Campus Domain & Google OAuth 2.0 Authentication
-- **Institutional Login**: One-click sign-in via Google Identity Services (`@react-oauth/google`, `google-auth-library`).
+- **Institutional Login**: Google Identity Services handles both sign-in and account creation. With no browser OAuth client ID, the app still opens and the sign-in page displays a configuration notice.
 - **Domain Gatekeeping**: Restricts access exclusively to verified UNC Charlotte student emails (`@charlotte.edu` and `@uncc.edu`).
-- **Session Security**: Issues signed JSON Web Tokens (JWT) for authenticated API sessions, with persistent login restoration (`/api/auth/me`).
+- **Session Security**: Issues signed JSON Web Tokens (JWT) for authenticated API sessions, and restores signed-in users through `GET /api/auth/me`. The browser stores the token in local storage and sends it as a Bearer token.
 - **In-Memory Development Fallback**: Allows full authentication and profile testing even when local PostgreSQL instances are offline.
 
 ### 🗺️ Interactive Campus, Housing & Dining Explorer
@@ -52,12 +40,12 @@ UniVerse is actively developed under a milestone-based roadmap. The project is c
 
 ### 📚 Academic Course Catalog & Degree Planning
 - **Catalog Search & Filtering**: Instant lookup across departments (ITSC, ITIS, ITCS, MATH, etc.), level (1000–4000), credit count, and keywords.
-- **Prerequisite Tree Visualizer (`PrereqTreeViewer`)**: Interactive component visualizing prerequisite dependency chains and corequisites to prevent circular or invalid schedules.
+- **Prerequisite Tree Visualizer (`PrereqTreeViewer`)**: Interactive component showing prerequisite and corequisite relationships.
 - **Major & Minor Requirement Tracks**: View courses grouped by degree requirements (e.g., Computer Science BS, AI Concentration, Software Engineering).
 - **4-Year Degree Planner**:
   - Organize courses across academic years (Freshman, Sophomore, Junior, Senior) and terms (Fall, Spring, Summer).
   - Add custom notes per course, calculate semester credit hours, and adjust schedules.
-  - Backed by typed `coursePlanDB.ts` schema and dedicated REST API endpoints.
+  - The API requires a valid session and scopes reads and writes to the signed-in student. Plan entries are stored in memory.
 
 ### 🤝 Roommate Matching & Lifestyle Compatibility
 - **Lifestyle Matching Algorithm**: Matches candidates based on budget limits, sleep schedules (Early bird, Night owl, Flexible), cleanliness standards, pet friendliness, and smoking preferences.
@@ -76,12 +64,12 @@ UniVerse is actively developed under a milestone-based roadmap. The project is c
 1. **Sign in**: the user logs in with Google, which creates their `users` row (`upload_status = 'PENDING'`).
 2. **Request a presigned POST**: `POST /api/users/me/profile-picture` with `{ contentType }`. The server picks the object key, stores it with `upload_status = 'UPLOADING'`, deletes any replaced picture, and returns the presigned POST.
 3. **Upload**: the browser posts the file straight to S3 with that presigned POST (S3 enforces the 5 MB limit and content type).
-4. **S3 notification (CDC)**: S3 sends an `ObjectCreated` event to `POST /webhooks/s3` (header `Authorization: Bearer $S3_WEBHOOK_SECRET`), which sets `upload_status = 'UPLOADED'`.
+4. **S3 notification (CDC)**: An event relay can forward S3 `ObjectCreated` events to `POST /webhooks/s3` with `Authorization: Bearer $S3_WEBHOOK_SECRET`. The handler sets `upload_status = 'UPLOADED'`.
 5. **Display**: `GET /api/users/:id/profile-picture` (`:id` may be `me`) returns a short-lived presigned GET URL once the picture is `UPLOADED` (409 before that).
 
 **Fallback without notifications.** S3 can't deliver notifications to `localhost`, so step 4 never happens in local dev. Instead, after uploading, the browser calls `POST /api/users/me/profile-picture/confirm`, and the server checks S3 itself (a `HeadObject` on the stored key) before marking the picture `UPLOADED`. If the browser never confirms (e.g. the tab closed), the next `GET .../profile-picture` runs the same check. The client's word is never trusted, and running this alongside the webhook is safe.
 
-**AWS setup:** set the `S3_*` variables in `.env` (without `S3_BUCKET` the picture routes return 503), add a CORS rule on the bucket allowing `POST` from the site's origin, and optionally configure an `s3:ObjectCreated:*` event notification for the `profile-pictures/` prefix that reaches the webhook (the confirm fallback works without it). `handleS3Event` is transport-agnostic, so it can also be called from a Lambda or SQS consumer.
+**AWS setup:** configure a working user database and set the `S3_*` variables in `.env`. The picture routes are mounted only when the user database is available and return 503 when S3 is unconfigured. For uploads, add a CORS rule on the bucket allowing `POST` from the site's origin, and optionally relay `s3:ObjectCreated:*` events for the `profile-pictures/` prefix to the webhook (the confirm fallback works without it). `handleS3Event` is transport-agnostic, so it can also be called from a Lambda or SQS consumer.
 
 ---
 
@@ -102,34 +90,32 @@ UniVerse is actively developed under a milestone-based roadmap. The project is c
 
 ### Multi-Database Topology
 
-The database architecture is designed with isolated domain schemas documented in [`docs/ERD.md`](docs/ERD.md). Each domain is maintained as a typed Kysely client with migration scripts:
+Docker Compose runs six PostgreSQL 16 services on localhost. The domain schemas are described in [the ERD](docs/ERD.md).
 
-```
-UniVerse Multi-Database Services
-├── user-db       (Port 5433) → Users, Profiles, University Domains, Google OAuth IDs
-├── course-db     (Port 5434) → Departments, Courses, Prerequisites, Majors, Minors
-├── roommate-db   (Port 5435) → Roommate Preferences, Lifestyle Attributes, Candidate Matches
-└── map-tack-db   (Port 5436) → Universities, Housing, Food Places, Geo Coordinates & Badges
-```
+| Compose service | Local port | Connection variable |
+| --- | --- | --- |
+| `user-db` | 5433 | `USER_DATABASE_URL` |
+| `course-db` | 5434 | `COURSE_DATABASE_URL` |
+| `roommate-db` | 5435 | `ROOMMATE_DATABASE_URL` |
+| `map-tack-db` | 5436 | `MAP_TACK_DATABASE_URL` |
+| `forum-db` | 5437 | `FORUM_DATABASE_URL` |
+| `course-plan-db` | 5438 | `COURSE_PLAN_DATABASE_URL` |
 
-- **`src/database/userDB.ts`**: User credentials, Google OAuth linkage, student profiles. Initialized via `src/database/init/001_user_schema.sql`.
-- **`src/database/courseDB.ts`**: Academic departments, course offerings, major and minor degree requirements, and prerequisite dependency graphs.
-- **`src/database/coursePlanDB.ts`**: Planned course schedules, semester-by-semester assignments, and student notes.
-- **`src/database/roommateDB.ts`**: Student living preferences, budget ranges, sleep schedules, cleanliness ratings, and matching queries.
-- **`src/database/mapTackDB.ts`**: Geo-tagged housing complexes, dining hubs, coordinates, and bounding box queries.
-- **`src/database/docker-compose.yaml`**: Pre-configured multi-container PostgreSQL 16 environment.
+Express runs migrations for configured user, roommate, and forum databases at startup. Those features have in-memory fallbacks when the corresponding database is unavailable. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or switch the map and personal planner to PostgreSQL.
 
 ### Backend API & Dev Server Integration
 
-UniVerse runs a unified full-stack development environment:
-- **Express Backend (`server/index.js` on Port 5001)**:
-  - `POST /api/auth/google`: Verifies Google ID tokens, enforces campus domain rules, and issues session JWTs.
-  - `GET /api/auth/me`: Restores user session data from Bearer JWT.
-  - `GET /api/health`: Service health check.
-  - `POST /api/users/me/profile-picture`, `POST /api/users/me/profile-picture/confirm`, `GET /api/users/:id/profile-picture`, `POST /webhooks/s3`: Profile pictures in S3 (JWT required, except the webhook, which uses `S3_WEBHOOK_SECRET`).
-  - `/api/departments`, `/api/courses`, `/api/majors`, `/api/minors`, `/api/plan` (`server/courseRoutes.js`): Course catalog from mock data; degree plan entries are kept in memory and reset when the server restarts.
-- **Vite Dev Server (Port 5173)**:
-  - Proxies every `/api` request to Express on port 5001.
+| Routes | Purpose |
+| --- | --- |
+| `GET /api/health` | Express service health |
+| `POST /api/auth/google`, `GET /api/auth/me` | Google sign-in and session restoration |
+| `/api/departments`, `/api/courses`, `/api/majors`, `/api/minors` | Catalog and degree requirements from bundled data |
+| `/api/plan` | Authenticated management of the current student's in-memory plan |
+| `/api/reviews`, `/api/map-reviews` | Academic and campus map reviews |
+| `/api/roommates` | Candidate discovery, preferences, bookmarks, and connection requests |
+| `/api/course-plans/posts`, `/api/forum/roommates` | Published course plans and roommate forum posts |
+
+Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body limit, and rate limits for Google sign-in, failed S3 webhook requests, and selected API writes. Vite proxies `/api` to Express on port 5001 during development.
 
 ---
 
@@ -137,64 +123,47 @@ UniVerse runs a unified full-stack development environment:
 
 ### Prerequisites
 
-- **Node.js** (v18.x or v20.x+)
-- **npm** (v9.x+)
-- **Docker & Docker Compose** *(optional, for running local PostgreSQL databases)*
+- Node.js 24 and npm
+- Docker with Compose for optional local PostgreSQL services
+- A Google OAuth web client for campus sign-in
 
 ### Installation
 
-1. **Clone the repository:**
+1. Clone the repository and install the locked dependencies.
+
    ```bash
    git clone https://github.com/mderyugaTheYounger/UniVerse.git
    cd UniVerse
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Configure Environment Variables:**
-   Copy the example environment configuration:
-   ```bash
+   npm ci
    cp .env.example .env
    ```
 
-   Configure the variables inside `.env`:
-   ```env
-   # Google OAuth 2.0 Credentials
-   VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
-   GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
+2. Generate a signing secret and paste the output as the value of `JWT_SECRET` in the root `.env`. Express refuses to start with a missing or blank secret. It trims surrounding whitespace before using the secret for signing and verification.
 
-   # Express Server Configuration
-   PORT=5001
-   JWT_SECRET=your-secure-jwt-secret-here
-
-   # Database URL (Optional: defaults to in-memory store if DB is offline)
-   USER_DATABASE_URL=postgres://app_user:change-me@localhost:5433/user_db
-
-   # AWS S3 Configuration (Optional: for cloud profile picture uploads)
-   S3_BUCKET=your-bucket-name
-   S3_REGION=us-east-1
-   AWS_ACCESS_KEY_ID=your-access-key-id
-   AWS_SECRET_ACCESS_KEY=your-secret-access-key
-   ```
-
-4. **(Optional) Start Local Database Containers:**
-   To spin up the 4 PostgreSQL micro-databases:
    ```bash
-   docker compose -f src/database/docker-compose.yaml up -d
+   openssl rand -hex 32
    ```
-   > *Note:* If you do not have Docker running, UniVerse will automatically fall back to its internal in-memory stores and mock datasets so you can still develop and test the full UI without database errors.
 
-5. **Start the Development Server:**
+3. Set `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` to the same Google OAuth web client ID. Add `http://localhost:5173` to the client's authorized JavaScript origins. When developing without Google sign-in, clear both template values. Clear the example `S3_BUCKET` as well if you are skipping profile picture uploads.
+
+4. To use local PostgreSQL, copy `src/database/.env.example`, choose local database credentials, and update the connection URLs to match. Put the URLs for the databases you want to use in the **root** `.env` so Express and the migration CLI can read them. If you skip PostgreSQL, clear the database URLs in the root `.env`.
+
    ```bash
-   npm run dev
+   cp src/database/.env.example src/database/.env
+   docker compose --env-file src/database/.env -f src/database/docker-compose.yaml up -d
+   npm run db:migrate
    ```
-   This command uses `concurrently` to boot both the Express auth server (port `5001`) and the Vite client application (port `5173`).
 
-6. **Open the Application:**
-   Navigate to [http://localhost:5173](http://localhost:5173) in your browser.
+   The CLI skips databases with no configured URL. Run it once the containers are ready to accept connections.
+
+5. Start Express and Vite with `npm run dev`, then open [http://localhost:5173](http://localhost:5173).
+
+### Production configuration
+
+- Set `NODE_ENV=production` on the Express service. This enables the required `GOOGLE_CLIENT_ID` check and the 32-character minimum for `JWT_SECRET`.
+- Set the matching `VITE_GOOGLE_CLIENT_ID` **before** running `npm run build`. Add your deployed frontend origin to the OAuth client's authorized JavaScript origins.
+- Configure the static host or reverse proxy to forward `/api/*` to Express. Set `ALLOWED_ORIGINS` to the comma-separated browser origins permitted to call Express across origins. Set `TRUST_PROXY` to the number of trusted proxy hops if applicable.
+- Configure the PostgreSQL URLs for persistent account, forum, and roommate data. Set S3 configuration and credentials if enabling profile picture uploads.
 
 ---
 
@@ -207,6 +176,8 @@ UniVerse runs a unified full-stack development environment:
 | `npm run server` | Starts only the Express backend authentication server (port `5001`) via `tsx`. |
 | `npm run build` | Compiles and bundles production assets into `dist/`. |
 | `npm run preview` | Locally serves and previews the production build from `dist/`. |
+| `npm run db:migrate` | Applies migrations for configured PostgreSQL databases. |
+| `node --test server/courseRoutes.test.js` | Runs the degree plan API integration tests. |
 | `npm run lint` | Runs ESLint across the codebase to check syntax and code quality. |
 
 ---
@@ -223,8 +194,11 @@ UniVerse/
 │   ├── hero-campus.jpg                 # Landing page hero photography
 │   └── campus-panorama.jpg             # Campus panorama visual asset
 ├── server/
-│   ├── index.js                        # Express server: Google OAuth verification & JWT sessions
+│   ├── index.js                        # Express API, Google OAuth, and startup checks
 │   ├── courseRoutes.js                 # Course catalog & degree plan routes (mock data, in-memory plans)
+│   ├── courseRoutes.test.js            # Degree plan API integration tests
+│   ├── security.js                     # CORS, security headers, and API rate limits
+│   ├── routes/                         # Map reviews and roommate routers
 │   ├── s3Routes.ts                     # Profile picture routes (presigned POST/GET, S3 webhook)
 │   └── s3Events.ts                     # S3 ObjectCreated notification handler
 ├── src/
@@ -240,10 +214,11 @@ UniVerse/
 │   │   ├── RoommateFinderPage.jsx      # Roommate finder & lifestyle compatibility matching
 │   │   └── RoommateFinderPage.css      # Roommate page styling
 │   ├── database/
-│   │   ├── docker-compose.yaml         # Multi-database container orchestration (ports 5433-5436)
+│   │   ├── docker-compose.yaml         # Multi-database container orchestration (ports 5433–5438)
 │   │   ├── .env.example                # Database connection strings template
-│   │   ├── init/
-│   │   │   └── 001_user_schema.sql     # PostgreSQL user and profile initialization schema
+│   │   ├── init/                      # User, forum, and roommate initialization SQL
+│   │   ├── migrate.ts                 # Migration CLI for all six database schemas
+│   │   ├── forumDB.ts                 # Reviews and community posts
 │   │   ├── userDB.ts                   # User, profile, and university schema & Kysely helpers
 │   │   ├── courseDB.ts                 # Departments, courses, prerequisites, majors schema
 │   │   ├── coursePlanDB.ts             # Course plan entries schema & planner helpers
