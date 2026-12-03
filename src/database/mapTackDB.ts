@@ -330,13 +330,18 @@ export const mapTackMigration: Migration = {
  * ```
  */
 export function createMapTackDB(config?: PoolConfig | string | Pool): Kysely<MapTackDatabase> {
+  const ssl =
+    process.env.DB_SSL === 'true'
+      ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      : undefined;
+
   let pool: Pool;
   if (config instanceof Pool) {
     pool = config;
   } else if (typeof config === 'string') {
-    pool = new Pool({ connectionString: config });
+    pool = new Pool({ connectionString: config, ssl });
   } else {
-    pool = new Pool(config);
+    pool = new Pool({ ssl, ...config });
   }
 
   return new Kysely<MapTackDatabase>({

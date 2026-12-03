@@ -341,19 +341,26 @@ export const forumMigration: Migration = { up, down };
  * @returns Fully typed Kysely<ForumDatabase> instance.
  */
 export function createForumDB(config?: PoolConfig | string | Pool): Kysely<ForumDatabase> {
+  const ssl =
+    process.env.DB_SSL === 'true'
+      ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      : undefined;
+
   let pool: Pool;
   if (config instanceof Pool) {
     pool = config;
   } else if (typeof config === 'string') {
-    pool = new Pool({ connectionString: config });
+    pool = new Pool({ connectionString: config, ssl });
   } else if (config) {
-    pool = new Pool(config);
+    pool = new Pool({ ssl, ...config });
   } else {
-    pool = new Pool({
-      connectionString:
-        process.env.FORUM_DATABASE_URL ||
-        'postgres://app_user:change-me@localhost:5437/forum_db',
-    });
+    const connectionString = process.env.FORUM_DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        'FORUM_DATABASE_URL is not set. Provide a connection string or set it in .env.'
+      );
+    }
+    pool = new Pool({ connectionString, ssl });
   }
 
   return new Kysely<ForumDatabase>({
