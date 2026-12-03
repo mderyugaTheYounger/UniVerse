@@ -18,6 +18,8 @@ const WRITE_LIMITED_PATHS = [
   '/api/roommates',
   '/api/course-plans',
   '/api/forum',
+  '/api/plan',
+  '/api/users/me/profile-picture',
 ];
 
 /** Origins allowed to call the API from a browser (comma-separated ALLOWED_ORIGINS). */
@@ -35,11 +37,24 @@ function allowedOrigins() {
   return [DEV_ORIGIN];
 }
 
+/** Origin of an http(s) URL, or null (with a warning) if it isn't one. */
+function endpointOrigin(endpoint) {
+  // "localhost:9000" parses without error, as a URL whose scheme is "localhost:"
+  try {
+    const { protocol, origin } = new URL(endpoint);
+    if (protocol === 'http:' || protocol === 'https:') return origin;
+  } catch {
+    // not a URL at all: fall through to the warning
+  }
+  console.warn('[UniVerse Server] S3_ENDPOINT must start with http:// or https://; leaving it out of the CSP.');
+  return null;
+}
+
 /** Where the browser uploads and downloads profile pictures, if S3 is set up. */
 function s3Origin() {
   const { S3_ENDPOINT, S3_BUCKET, S3_REGION } = process.env;
-  if (S3_ENDPOINT) return new URL(S3_ENDPOINT).origin;
-  if (S3_BUCKET) return `https://${S3_BUCKET}.s3.${S3_REGION ?? 'us-east-1'}.amazonaws.com`;
+  if (S3_ENDPOINT) return endpointOrigin(S3_ENDPOINT);
+  if (S3_BUCKET) return `https://${S3_BUCKET}.s3.${S3_REGION || 'us-east-1'}.amazonaws.com`;
   return null;
 }
 
@@ -48,6 +63,9 @@ function securityHeaders() {
   const withS3 = (sources) => (s3 ? [...sources, s3] : sources);
 
   return helmet({
+    // Google sign-in popups need to talk to the page that opened them, should
+    // this server ever serve the web pages too.
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],

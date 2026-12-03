@@ -936,9 +936,10 @@ if (db) {
 // eslint-disable-next-line no-unused-vars -- Express identifies error handlers by their 4 arguments
 app.use((err, req, res, _next) => {
   // Bad requests rejected by the body parser (too large, malformed JSON)
-  if (err.status >= 400 && err.status < 500) {
-    const error = err.status === 413 ? 'Request body is too large.' : 'Invalid request.';
-    return res.status(err.status).json({ error });
+  const status = err?.status ?? err?.statusCode;
+  if (status >= 400 && status < 500) {
+    const error = status === 413 ? 'Request body is too large.' : 'Invalid request.';
+    return res.status(status).json({ error });
   }
   console.error('[UniVerse Server] Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error.' });
