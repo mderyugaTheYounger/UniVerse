@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
@@ -35,6 +34,7 @@ import {
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
 import { createRoommatesRouter } from './routes/roommates.js';
+import { applySecurity } from './security.js';
 
 dotenv.config();
 
@@ -45,8 +45,7 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '811059952520-7468aljdk
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
-app.use(cors());
-app.use(express.json());
+applySecurity(app);
 
 // In-memory fallback cache when PostgreSQL is not running locally
 const inMemoryUsers = new Map();
@@ -936,6 +935,11 @@ if (db) {
 // Unexpected errors in async route handlers (Express 5 forwards rejections here)
 // eslint-disable-next-line no-unused-vars -- Express identifies error handlers by their 4 arguments
 app.use((err, req, res, _next) => {
+  // Bad requests rejected by the body parser (too large, malformed JSON)
+  if (err.status >= 400 && err.status < 500) {
+    const error = err.status === 413 ? 'Request body is too large.' : 'Invalid request.';
+    return res.status(err.status).json({ error });
+  }
   console.error('[UniVerse Server] Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error.' });
 });
