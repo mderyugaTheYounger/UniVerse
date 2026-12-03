@@ -85,12 +85,18 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('created_at', 'timestamptz', (col) =>
       col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull()
     )
-    .addCheckConstraint('chk_course_plan_valid_year', sql`plan_year >= 1`)
+    .addCheckConstraint('chk_course_plan_valid_year', sql`plan_year >= 0`)
     .addCheckConstraint(
       'chk_course_plan_valid_semester',
-      sql`plan_semester IN ('fall', 'spring', 'summer')`
+      sql`plan_semester IN ('unassigned', 'fall', 'spring', 'summer')`
     )
     .execute();
+
+  // Upgrade existing databases in place so old constraints are replaced idempotently
+  await sql`ALTER TABLE course_plan_entries DROP CONSTRAINT IF EXISTS chk_course_plan_valid_year`.execute(db);
+  await sql`ALTER TABLE course_plan_entries ADD CONSTRAINT chk_course_plan_valid_year CHECK (plan_year >= 0)`.execute(db);
+  await sql`ALTER TABLE course_plan_entries DROP CONSTRAINT IF EXISTS chk_course_plan_valid_semester`.execute(db);
+  await sql`ALTER TABLE course_plan_entries ADD CONSTRAINT chk_course_plan_valid_semester CHECK (plan_semester IN ('unassigned', 'fall', 'spring', 'summer'))`.execute(db);
 
   // Index on user_id for per-user plan lookups
   await db.schema

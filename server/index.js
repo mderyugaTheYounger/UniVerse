@@ -12,9 +12,10 @@ import {
 } from '../src/database/userDB.ts';
 import { createS3Router } from './s3Routes.ts';
 import { createCourseRouter } from './courseRoutes.js';
-import { createRoommateDB } from '../src/database/roommateDB.ts';
+import { createRoommateDB, up as migrateRoommateDB } from '../src/database/roommateDB.ts';
 import {
   createForumDB,
+  up as migrateForumDB,
   createReview,
   getReviewsByTarget,
   getReviewSummary,
@@ -85,6 +86,17 @@ try {
   console.warn('[UniVerse Server] Notice: Could not initialize forum database pool, using in-memory fallback:', err.message);
 }
 
+if (forumDb) {
+  try {
+    await migrateForumDB(forumDb);
+    console.log('[UniVerse Server] Forum database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the forum database, using in-memory fallback:', err.message);
+    await forumDb.destroy().catch(() => {});
+    forumDb = null;
+  }
+}
+
 // Roommate DB connection
 let roommateDb = null;
 try {
@@ -93,6 +105,17 @@ try {
   }
 } catch (err) {
   console.warn('[UniVerse Server] Notice: Could not initialize roommate database pool, using in-memory fallback:', err.message);
+}
+
+if (roommateDb) {
+  try {
+    await migrateRoommateDB(roommateDb);
+    console.log('[UniVerse Server] Roommate database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the roommate database, using in-memory fallback:', err.message);
+    await roommateDb.destroy().catch(() => {});
+    roommateDb = null;
+  }
 }
 
 // In-memory forum fallback stores
