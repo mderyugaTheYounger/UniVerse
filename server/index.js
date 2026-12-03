@@ -918,7 +918,7 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
 });
 
 // Course catalog and course plan (mock data, in-memory plans)
-app.use(createCourseRouter());
+app.use(createCourseRouter({ authenticateToken }));
 
 // Profile pictures in S3 (presigned POST/GET + S3 event webhook). Needs the database.
 if (db) {
