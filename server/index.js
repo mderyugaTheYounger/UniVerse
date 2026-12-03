@@ -39,16 +39,16 @@ import { createRoommatesRouter } from './routes/roommates.js';
 dotenv.config();
 
 function validateEnv() {
-  const jwtSecret = process.env.JWT_SECRET;
+  const jwtSecret = process.env.JWT_SECRET?.trim();
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const isProduction = process.env.NODE_ENV === 'production';
 
-  if (!jwtSecret?.trim()) {
+  if (!jwtSecret) {
     console.error('[UniVerse Server] JWT_SECRET is required. Set it before starting the server.');
     process.exit(1);
   }
 
-  if (isProduction && jwtSecret.trim().length < 32) {
+  if (isProduction && jwtSecret.length < 32) {
     console.error('[UniVerse Server] JWT_SECRET must be at least 32 characters in production.');
     process.exit(1);
   }
