@@ -363,6 +363,13 @@ export function createForumDB(config?: PoolConfig | string | Pool): Kysely<Forum
     pool = new Pool({ connectionString, ssl });
   }
 
+  // A dropped idle connection (database restart, network blip) arrives as a pool
+  // 'error' event, which stops the process if nothing listens. The pool opens a
+  // new connection on the next query.
+  pool.on('error', (err) => {
+    console.error('[forum-db] Database connection lost:', err.message);
+  });
+
   return new Kysely<ForumDatabase>({
     dialect: new PostgresDialect({ pool }),
   });

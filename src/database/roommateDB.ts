@@ -344,6 +344,13 @@ export function createRoommateDB(config?: PoolConfig | string | Pool): Kysely<Ro
     pool = new Pool({ connectionString, ssl });
   }
 
+  // A dropped idle connection (database restart, network blip) arrives as a pool
+  // 'error' event, which stops the process if nothing listens. The pool opens a
+  // new connection on the next query.
+  pool.on('error', (err) => {
+    console.error('[roommate-db] Database connection lost:', err.message);
+  });
+
   return new Kysely<RoommateDatabase>({
     dialect: new PostgresDialect({
       pool,

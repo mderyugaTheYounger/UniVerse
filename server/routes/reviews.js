@@ -84,7 +84,7 @@ function validateReviewBody(body) {
 }
 
 // ---------------------------------------------------------------------------
-// In-memory fallback store (mirrors structure in server/index.js)
+// In-memory store, used only without a database (see ../storage.js)
 // ---------------------------------------------------------------------------
 
 let inMemoryReviews = [];
@@ -127,33 +127,29 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
     const tid = targetId.trim();
 
     if (forumDb) {
-      try {
-        const { reviews, total } = await getReviewsByTarget(forumDb, TARGET_TYPE, tid, lim, off);
-        const summary = await getReviewSummary(forumDb, TARGET_TYPE, tid);
+      const { reviews, total } = await getReviewsByTarget(forumDb, TARGET_TYPE, tid, lim, off);
+      const summary = await getReviewSummary(forumDb, TARGET_TYPE, tid);
 
-        // Enrich with reviewer display names
-        const userIds = [...new Set(reviews.map((r) => r.user_id))];
-        let nameMap = new Map();
-        if (userDb && userIds.length > 0) {
-          try {
-            nameMap = await getDisplayNamesByIds(userDb, userIds);
-          } catch (nameErr) {
-            console.warn('[map-reviews] getDisplayNamesByIds failed, falling back to "Student":', nameErr.message);
-          }
+      // Enrich with reviewer display names
+      const userIds = [...new Set(reviews.map((r) => r.user_id))];
+      let nameMap = new Map();
+      if (userDb && userIds.length > 0) {
+        try {
+          nameMap = await getDisplayNamesByIds(userDb, userIds);
+        } catch (nameErr) {
+          console.warn('[map-reviews] getDisplayNamesByIds failed, falling back to "Student":', nameErr.message);
         }
-
-        const enriched = reviews.map((r) => ({
-          ...r,
-          reviewerName: nameMap.get(r.user_id) ?? 'Student',
-        }));
-
-        return res.json({ reviews: enriched, total, summary });
-      } catch (err) {
-        console.warn('[map-reviews] GET DB error, using in-memory fallback:', err.message);
       }
+
+      const enriched = reviews.map((r) => ({
+        ...r,
+        reviewerName: nameMap.get(r.user_id) ?? 'Student',
+      }));
+
+      return res.json({ reviews: enriched, total, summary });
     }
 
-    // In-memory fallback
+    // In-memory development mode
     const filtered = inMemoryReviews.filter(
       (r) => r.target_type === TARGET_TYPE && r.target_id === tid
     );
@@ -197,11 +193,11 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
             error: 'You have already reviewed this place. Use PUT /api/map-reviews/:id to update it.',
           });
         }
-        console.warn('[map-reviews] POST DB error, using in-memory fallback:', err.message);
+        throw err;
       }
     }
 
-    // In-memory fallback
+    // In-memory development mode
     const dup = inMemoryReviews.find(
       (r) =>
         r.user_id === userId &&
@@ -276,7 +272,7 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
       }
     }
 
-    // In-memory fallback
+    // In-memory development mode
     const idx = inMemoryReviews.findIndex((r) => r.review_id === reviewId);
     if (idx === -1) return res.status(404).json({ error: 'Review not found.' });
     if (inMemoryReviews[idx].user_id !== userId) {
@@ -323,7 +319,7 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
       }
     }
 
-    // In-memory fallback
+    // In-memory development mode
     const idx = inMemoryReviews.findIndex((r) => r.review_id === reviewId);
     if (idx === -1) return res.status(404).json({ error: 'Review not found.' });
     if (inMemoryReviews[idx].user_id !== userId) {
