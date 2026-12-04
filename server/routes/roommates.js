@@ -19,6 +19,7 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
+import { readSessionToken } from '../lib/session.js';
 import {
   getRoommatePreferenceByUserId,
   getRoommatePreferencesByUserIds,
@@ -337,9 +338,7 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
 
   /** Attaches req.user when a valid Bearer token is present, without failing anonymous reads. */
   function optionalAuth(req, _res, next) {
-    const authHeader = req.headers['authorization'];
-    const bearerToken = authHeader && authHeader.split(' ')[1];
-    const token = req.cookies?.universe_session || bearerToken;
+    const token = readSessionToken(req);
     if (!token) return next();
     jwt.verify(token, jwtSecret, (err, user) => {
       if (!err && user) req.user = user;

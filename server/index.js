@@ -38,6 +38,7 @@ import {
 import { createReviewsRouter } from './routes/reviews.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { applySecurity } from './security.js';
+import { SESSION_COOKIE_NAME, readSessionToken } from './lib/session.js';
 import { openDatabase, requireStore } from './storage.js';
 
 dotenv.config();
@@ -74,7 +75,6 @@ const PORT = process.env.PORT || 5001;
 
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
-const SESSION_COOKIE_NAME = 'universe_session';
 const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
@@ -284,9 +284,7 @@ app.post('/api/auth/logout', (req, res) => {
  * Middleware: Verify JWT from HttpOnly cookie (or Bearer header fallback)
  */
 function authenticateToken(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const bearerToken = authHeader && authHeader.split(' ')[1];
-  const token = req.cookies?.[SESSION_COOKIE_NAME] || bearerToken;
+  const token = readSessionToken(req);
 
   if (!token) {
     return res.status(401).json({ error: 'No authorization token provided.' });

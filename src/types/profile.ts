@@ -202,7 +202,15 @@ export function loadUserProfile(currentUser?: any): UserProfile {
 
   if (storageKey && typeof localStorage !== 'undefined') {
     try {
-      const raw = localStorage.getItem(storageKey);
+      let raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        const legacyRaw = localStorage.getItem(USER_PROFILE_STORAGE_KEY);
+        if (legacyRaw) {
+          localStorage.setItem(storageKey, legacyRaw);
+          localStorage.removeItem(USER_PROFILE_STORAGE_KEY);
+          raw = legacyRaw;
+        }
+      }
       if (raw) {
         saved = JSON.parse(raw);
       }
