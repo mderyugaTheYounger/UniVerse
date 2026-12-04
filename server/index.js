@@ -7,6 +7,7 @@ import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../src/auth/campusEmail.js
 import {
   createUserDB,
   findOrCreateGoogleUser,
+  GoogleAccountConflictError,
   getUserWithProfile,
   up as migrateUserDB,
   getDisplayNamesByIds,
@@ -168,7 +169,12 @@ app.post('/api/auth/google', async (req, res) => {
       name: displayName,
       picture: avatarUrl,
       email_verified: emailVerified,
+      hd: hostedDomain,
     } = payload;
+
+    if (typeof googleId !== 'string' || !googleId) {
+      return res.status(401).json({ error: 'Invalid Google token payload.' });
+    }
 
     const normalizedEmail = (email || '').toLowerCase().trim();
 
@@ -184,6 +190,11 @@ app.post('/api/auth/google', async (req, res) => {
       return res.status(403).json({ error: 'Google account email is not verified.' });
     }
 
+    if (hostedDomain !== undefined &&
+        !['charlotte.edu', 'uncc.edu'].includes(hostedDomain?.toLowerCase())) {
+      return res.status(403).json({ error: CAMPUS_EMAIL_REQUIRED });
+    }
+
     // 3. User Resolution / Database Upsert
     let userRecord = null;
 
@@ -197,6 +208,7 @@ app.post('/api/auth/google', async (req, res) => {
           avatarUrl: avatarUrl || null,
         });
       } catch (dbErr) {
+        if (dbErr instanceof GoogleAccountConflictError) throw dbErr;
         console.error('[UniVerse Server] Sign-in database error:', dbErr);
         if (dbErr.code === '23505') {
           return res.status(409).json({ error: 'This account could not be linked. Please try again.' });
@@ -205,12 +217,15 @@ app.post('/api/auth/google', async (req, res) => {
       }
     } else {
       // In-memory development mode
-      let existing = Array.from(inMemoryUsers.values()).find(
-        (u) => u.google_id === googleId || u.email === normalizedEmail
-      );
+      const users = Array.from(inMemoryUsers.values());
+      const existing = users.find((u) => u.google_id === googleId) ??
+        users.find((u) => u.email === normalizedEmail);
 
       if (existing) {
-        existing.google_id = googleId;
+        if (existing.google_id != null && existing.google_id !== googleId) {
+          throw new GoogleAccountConflictError();
+        }
+        existing.google_id ??= googleId;
         existing.avatar_url = avatarUrl || existing.avatar_url;
         existing.display_name = existing.display_name || displayName;
         userRecord = existing;
@@ -264,6 +279,9 @@ app.post('/api/auth/google', async (req, res) => {
       },
     });
   } catch (err) {
+    if (err instanceof GoogleAccountConflictError) {
+      return res.status(409).json({ error: err.message });
+    }
     console.error('[UniVerse Server] Error verifying Google OAuth token:', err);
     return res.status(401).json({
       error: 'Google authentication failed.',

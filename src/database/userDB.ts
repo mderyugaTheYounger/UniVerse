@@ -588,10 +588,14 @@ export async function upsertUserProfileFields(
     .execute();
 }
 
-/**
- * Finds an existing user by Google ID or email, or creates a new user and profile.
- * Automatically links google_id and avatar_url if the user previously existed by email.
- */
+export class GoogleAccountConflictError extends Error {
+  constructor() {
+    super('This email is already linked to a different Google account.');
+    this.name = 'GoogleAccountConflictError';
+  }
+}
+
+/** Finds a user by Google ID, links an unlinked email match, or creates a user. */
 export async function findOrCreateGoogleUser(
   db: Kysely<UserDatabase>,
   userInfo: {
@@ -609,8 +613,10 @@ export async function findOrCreateGoogleUser(
   // 2. If not found, try finding by email (account linking)
   if (!existingUser) {
     existingUser = await getUserByEmail(db, normalizedEmail);
-    if (existingUser) {
-      await db
+    if (existingUser && existingUser.google_id !== userInfo.googleId) {
+      if (existingUser.google_id != null) throw new GoogleAccountConflictError();
+
+      const linked = await db
         .updateTable('users')
         .set({
           google_id: userInfo.googleId,
@@ -618,7 +624,15 @@ export async function findOrCreateGoogleUser(
           display_name: existingUser.display_name || userInfo.displayName,
         })
         .where('user_id', '=', existingUser.user_id)
-        .execute();
+        .where('google_id', 'is', null)
+        .returning('google_id')
+        .executeTakeFirst();
+
+      if (!linked) {
+        // Another sign-in linked this row first. Only the same subject may continue.
+        const current = await getUserByGoogleId(db, userInfo.googleId);
+        if (current?.user_id !== existingUser.user_id) throw new GoogleAccountConflictError();
+      }
     }
   }
 

@@ -2,6 +2,5 @@ export const CAMPUS_EMAIL_REQUIRED = 'You must sign in with a @charlotte.edu or 
 
 export function isCampusEmail(email) {
   if (typeof email !== 'string') return false;
-  const normalized = email.toLowerCase().trim();
-  return normalized.endsWith('@charlotte.edu') || normalized.endsWith('@uncc.edu');
+  return /^[a-z0-9._%+-]+@(charlotte\.edu|uncc\.edu)$/.test(email.trim().toLowerCase());
 }
