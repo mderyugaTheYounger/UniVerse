@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import './ReviewsPanel.css';
+import { apiFetch } from '../api/http';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -12,29 +13,6 @@ const MAX_COMMENT = 2000;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Reads the JWT from localStorage and returns the raw string, or null. */
-function getToken() {
-  return localStorage.getItem('universe_auth_token') || null;
-}
-
-/**
- * Decode the JWT payload (Base64Url) for display-only purposes.
- * Returns null on any parse failure. Never used for server-side auth.
- */
-function decodeJwtUserId() {
-  try {
-    const token = getToken();
-    if (!token) return null;
-    const payloadB64 = token.split('.')[1];
-    if (!payloadB64) return null;
-    const json = atob(payloadB64.replace(/-/g, '+').replace(/_/g, '/'));
-    const payload = JSON.parse(json);
-    return typeof payload.userId === 'number' ? payload.userId : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Renders 1-5 filled/empty star spans. Pure display. */
 function StarDisplay({ rating }) {
@@ -136,12 +114,6 @@ function ReviewForm({ placeId, initialValues, onSuccess, onCancel, submitLabel }
       return;
     }
 
-    const token = getToken();
-    if (!token) {
-      setFormError('Please sign in again to submit a review.');
-      return;
-    }
-
     setSubmitting(true);
     try {
       const isEdit = !!initialValues?.review_id;
@@ -152,11 +124,10 @@ function ReviewForm({ placeId, initialValues, onSuccess, onCancel, submitLabel }
         ? { rating, title: title.trim() || null, comment: comment.trim() }
         : { targetType: 'map_tack', targetId: placeId, rating, title: title.trim() || null, comment: comment.trim() };
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
       });
@@ -268,10 +239,9 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
   // Track which place we last fetched for so switching clears stale data
   const fetchedForRef = useRef(null);
 
-  // Current user id: prefer object prop, fall back to JWT decode (display only)
-  const currentUserId = currentUser?.user_id ?? currentUser?.id ?? decodeJwtUserId();
-  const token = getToken();
-  const isSignedIn = Boolean(token);
+  // Current user id from app's user object
+  const currentUserId = currentUser?.user_id ?? currentUser?.id ?? null;
+  const isSignedIn = Boolean(currentUser);
 
   // ── Fetch reviews ──────────────────────────────────────────────────────
   const fetchReviews = useCallback(async (pid, offset = 0, append = false) => {
@@ -282,7 +252,7 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
 
     try {
       const url = `${API_BASE}?targetType=map_tack&targetId=${encodeURIComponent(pid)}&limit=${PAGE_SIZE}&offset=${offset}`;
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       if (!res.ok) {
         setFetchError(`Failed to load reviews (${res.status}).`);
         return;
@@ -335,9 +305,8 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
     setDeletingId(review.review_id);
 
     try {
-      const res = await fetch(`${API_BASE}/${review.review_id}`, {
+      const res = await apiFetch(`${API_BASE}/${review.review_id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         setActionError(await extractErrorMessage(res));

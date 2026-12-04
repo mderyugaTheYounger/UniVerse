@@ -17,7 +17,6 @@ import {
   fetchRoommateRequests,
   fetchRoommates,
   fetchSavedRoommates,
-  getAuthToken,
   removeSavedRoommateProfile,
   respondToRoommateRequest,
   saveMyRoommatePreference,
@@ -191,8 +190,7 @@ export default function RoommateFinderPage({
 
   // Hydrate caller's backend preference, saved bookmarks, and connection requests when signed in
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) return;
+    if (!currentUser) return;
 
     let cancelled = false;
 
@@ -353,12 +351,12 @@ export default function RoommateFinderPage({
   );
 
   const savedRoommates = useMemo(() => {
-    if (Array.isArray(savedCandidatesList) && getAuthToken()) {
+    if (Array.isArray(savedCandidatesList) && currentUser) {
       return savedCandidatesList.filter((rm) => savedUserIds.has(rm.user_id));
     }
     const pool = Array.isArray(apiCandidates) ? apiCandidates : fallbackCandidates;
     return pool.filter((rm) => savedUserIds.has(rm.user_id));
-  }, [savedCandidatesList, apiCandidates, fallbackCandidates, savedUserIds]);
+  }, [savedCandidatesList, apiCandidates, fallbackCandidates, savedUserIds, currentUser]);
 
   const otherCandidateCount = Array.isArray(apiCandidates)
     ? Math.max(totalCandidatePool, matchingRoommates.length)
@@ -392,7 +390,7 @@ export default function RoommateFinderPage({
       });
     }
 
-    if (!getAuthToken()) return;
+    if (!currentUser) return;
 
     try {
       if (wasSaved) {
@@ -457,10 +455,10 @@ export default function RoommateFinderPage({
       },
     };
 
-    saveUserProfile(updated);
+    saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
     setUserProfile(updated);
 
-    if (getAuthToken()) {
+    if (currentUser) {
       try {
         await saveMyRoommatePreference(buildRoommateSyncPayload(updated));
       } catch (err) {
@@ -477,7 +475,7 @@ export default function RoommateFinderPage({
     e.preventDefault();
     if (!messageTarget) return;
 
-    if (!getAuthToken()) {
+    if (!currentUser) {
       showNotice('Please sign in with your UNC Charlotte account to send outreach requests.');
       setMessageTarget(null);
       setMessageText('');
@@ -1252,7 +1250,7 @@ export default function RoommateFinderPage({
               Roommate Connection Requests
             </h2>
 
-            {!getAuthToken() ? (
+            {!currentUser ? (
               <div
                 style={{
                   textAlign: 'center',

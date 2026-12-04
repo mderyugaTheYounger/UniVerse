@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail.js';
+import { apiFetch } from '../api/http.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
 
@@ -43,7 +44,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         return;
       }
 
-      const res = await fetch('/api/auth/google', {
+      const res = await apiFetch('/api/auth/google', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -58,11 +59,9 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         return;
       }
 
-      if (!data?.token || !data.user) {
+      if (!data?.user) {
         throw new Error('Google authentication failed.');
       }
-
-      localStorage.setItem('universe_auth_token', data.token);
 
       if (onAuthSuccess) {
         onAuthSuccess(data.user);

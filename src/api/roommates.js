@@ -1,27 +1,7 @@
 import { mapCleanlinessToDb, mapSleepScheduleToDb } from '../types/profile';
+import { apiJson } from './http.js';
 
 const API_BASE = '/api/roommates';
-
-export function getAuthToken() {
-  if (typeof localStorage === 'undefined') return null;
-  return localStorage.getItem('universe_auth_token') || null;
-}
-
-function authHeaders(extra = {}) {
-  const token = getAuthToken();
-  return {
-    ...extra,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
-async function parseJsonOrThrow(res) {
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
-  }
-  return data;
-}
 
 /**
  * Converts a client UserProfile ({ base, preferences }) into the /api/roommates/me payload.
@@ -70,66 +50,50 @@ export async function fetchRoommates(filters = {}) {
   if (filters.nonSmokingOnly) params.set('smokingOk', 'false');
 
   const qs = params.toString();
-  const res = await fetch(`${API_BASE}${qs ? `?${qs}` : ''}`, {
-    headers: authHeaders(),
-  });
-  return parseJsonOrThrow(res);
+  return apiJson(`${API_BASE}${qs ? `?${qs}` : ''}`);
 }
 
 export async function fetchMyRoommatePreference() {
-  const res = await fetch(`${API_BASE}/me`, { headers: authHeaders() });
-  return parseJsonOrThrow(res);
+  return apiJson(`${API_BASE}/me`);
 }
 
 export async function saveMyRoommatePreference(payload) {
-  const res = await fetch(`${API_BASE}/me`, {
+  return apiJson(`${API_BASE}/me`, {
     method: 'PUT',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
-  return parseJsonOrThrow(res);
 }
 
 export async function fetchSavedRoommates() {
-  const res = await fetch(`${API_BASE}/saved`, { headers: authHeaders() });
-  return parseJsonOrThrow(res);
+  return apiJson(`${API_BASE}/saved`);
 }
 
 export async function saveRoommateProfile(targetUserId) {
-  const res = await fetch(`${API_BASE}/saved/${encodeURIComponent(targetUserId)}`, {
+  return apiJson(`${API_BASE}/saved/${encodeURIComponent(targetUserId)}`, {
     method: 'POST',
-    headers: authHeaders(),
   });
-  return parseJsonOrThrow(res);
 }
 
 export async function removeSavedRoommateProfile(targetUserId) {
-  const res = await fetch(`${API_BASE}/saved/${encodeURIComponent(targetUserId)}`, {
+  return apiJson(`${API_BASE}/saved/${encodeURIComponent(targetUserId)}`, {
     method: 'DELETE',
-    headers: authHeaders(),
   });
-  return parseJsonOrThrow(res);
 }
 
 export async function sendRoommateConnectRequest(targetUserId, message) {
-  const res = await fetch(`${API_BASE}/${encodeURIComponent(targetUserId)}/connect`, {
+  return apiJson(`${API_BASE}/${encodeURIComponent(targetUserId)}/connect`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ message }),
   });
-  return parseJsonOrThrow(res);
 }
 
 export async function fetchRoommateRequests() {
-  const res = await fetch(`${API_BASE}/requests`, { headers: authHeaders() });
-  return parseJsonOrThrow(res);
+  return apiJson(`${API_BASE}/requests`);
 }
 
 export async function respondToRoommateRequest(requestId, status) {
-  const res = await fetch(`${API_BASE}/requests/${encodeURIComponent(requestId)}`, {
+  return apiJson(`${API_BASE}/requests/${encodeURIComponent(requestId)}`, {
     method: 'PATCH',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ status }),
   });
-  return parseJsonOrThrow(res);
 }
