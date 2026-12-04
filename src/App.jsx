@@ -54,13 +54,8 @@ export default function App() {
           setCurrentUser(data.user);
         }
       })
-<<<<<<< HEAD
-      .catch(() => {
-        setCurrentUser(null);
-=======
       .catch((err) => {
         console.warn('Could not restore the session:', err.message);
->>>>>>> origin/main
       });
   }, []);
 
