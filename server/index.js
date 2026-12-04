@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
+import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../src/auth/campusEmail.js';
 import {
   createUserDB,
   findOrCreateGoogleUser,
@@ -122,15 +123,6 @@ app.get('/api/health', (req, res) => {
 });
 
 /**
- * Validates whether an email belongs to authorized UNC Charlotte campus domains
- */
-function isCampusEmail(email) {
-  if (!email || typeof email !== 'string') return false;
-  const normalized = email.toLowerCase().trim();
-  return normalized.endsWith('@charlotte.edu') || normalized.endsWith('@uncc.edu');
-}
-
-/**
  * POST /api/auth/google
  * Receives the Google OIDC ID token ('credential') from Google Identity Services,
  * verifies its cryptographic signature & claims with Google, validates campus domain,
@@ -170,15 +162,15 @@ app.post('/api/auth/google', async (req, res) => {
     const normalizedEmail = (email || '').toLowerCase().trim();
 
     // 2. Strict Campus Domain Enforcement
-    if (!emailVerified) {
-      return res.status(403).json({ error: 'Google account email is not verified.' });
-    }
-
     if (!isCampusEmail(normalizedEmail)) {
       return res.status(403).json({
-        error: 'Access restricted: Only verified UNC Charlotte student emails (@charlotte.edu or @uncc.edu) are permitted.',
+        error: CAMPUS_EMAIL_REQUIRED,
         email: normalizedEmail,
       });
+    }
+
+    if (!emailVerified) {
+      return res.status(403).json({ error: 'Google account email is not verified.' });
     }
 
     // 3. User Resolution / Database Upsert
