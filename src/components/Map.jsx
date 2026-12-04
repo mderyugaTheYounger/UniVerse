@@ -3,12 +3,13 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
-import {
-  CAMPUS_CENTER,
-  getPlacesByCategory,
-  allMockPlaces,
-} from '../data/mappingData';
 import ReviewsPanel from './ReviewsPanel';
+
+const DEFAULT_CAMPUS_CENTER = {
+  name: 'UNC Charlotte Main Campus',
+  lat: 35.3071,
+  lng: -80.7352,
+};
 
 const METERS_PER_MILE = 1609.34;
 const MIN_MILES = 1;
@@ -33,30 +34,38 @@ function makeIcon(place, selected) {
   }
 
   const size = selected ? 38 : 30;
+  const el = document.createElement('div');
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.borderRadius = '50%';
+  el.style.background = color;
+  el.style.border = `2px solid ${selected ? '#000' : '#fff'}`;
+  el.style.boxShadow = '0 2px 6px rgba(0,0,0,.45)';
+  el.style.display = 'flex';
+  el.style.alignItems = 'center';
+  el.style.justifyContent = 'center';
+  el.style.fontSize = `${selected ? 18 : 14}px`;
+  el.textContent = emoji;
+
   return L.divIcon({
     className: '',
-    html: `<div style="
-      width:${size}px;height:${size}px;border-radius:50%;
-      background:${color};border:2px solid ${selected ? '#000' : '#fff'};
-      box-shadow:0 2px 6px rgba(0,0,0,.45);
-      display:flex;align-items:center;justify-content:center;
-      font-size:${selected ? 18 : 14}px;">${emoji}</div>`,
+    html: el,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
   });
 }
 
-function MapController({ radiusMiles, selectedSpot }) {
+function MapController({ center, radiusMiles, selectedSpot }) {
   const map = useMap();
 
   useEffect(() => {
     // Fits strictly within the boundary circle to avoid out-of-bounds pins
-    const bounds = L.latLng(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng).toBounds(
+    const bounds = L.latLng(center.lat, center.lng).toBounds(
       radiusMiles * METERS_PER_MILE * 2
     );
     map.fitBounds(bounds, { animate: true, padding: [20, 20] });
-  }, [radiusMiles, map]);
+  }, [center.lat, center.lng, radiusMiles, map]);
 
   useEffect(() => {
     if (selectedSpot) {
@@ -89,17 +98,54 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
   const [radiusMiles, setRadiusMiles] = useState(5);
   const [filterType, setFilterType] = useState('all');
   const [selectedSpot, setSelectedSpot] = useState(null);
+  const [allPlaces, setAllPlaces] = useState([]);
+  const [campusCenter, setCampusCenter] = useState(DEFAULT_CAMPUS_CENTER);
+  const [mapLoadError, setMapLoadError] = useState('');
 
-  // Instant local data retrieval via mappingData helper
+  useEffect(() => {
+    let active = true;
+    fetch('/api/map-tacks')
+      .then(async (res) => {
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          throw new Error(payload.error || 'Failed to load map locations.');
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        if (data?.center && typeof data.center.lat === 'number' && typeof data.center.lng === 'number') {
+          setCampusCenter(data.center);
+        }
+        setAllPlaces(Array.isArray(data?.places) ? data.places : []);
+        setMapLoadError('');
+      })
+      .catch((err) => {
+        if (active) setMapLoadError(err.message || 'Failed to load map locations.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const places = useMemo(() => {
-    return getPlacesByCategory(filterType, radiusMiles).sort(
-      (a, b) => a.distanceMiles - b.distanceMiles
-    );
-  }, [filterType, radiusMiles]);
+    const inRadius = allPlaces.filter((p) => p.distanceMiles <= radiusMiles);
+    let filtered = inRadius;
+    if (filterType === 'gold') {
+      filtered = inRadius.filter((p) => p.category === 'housing' && p.tier === 'Gold Standard');
+    } else if (filterType === 'green') {
+      filtered = inRadius.filter((p) => p.category === 'housing' && p.tier === 'Green Standard');
+    } else if (filterType === 'housing') {
+      filtered = inRadius.filter((p) => p.category === 'housing');
+    } else if (filterType === 'food') {
+      filtered = inRadius.filter((p) => p.category === 'hub' || p.category === 'food');
+    }
+    return [...filtered].sort((a, b) => a.distanceMiles - b.distanceMiles);
+  }, [allPlaces, filterType, radiusMiles]);
 
   // Aggregate badge counts across the active radius
   const counts = useMemo(() => {
-    const inRadius = allMockPlaces.filter((p) => p.distanceMiles <= radiusMiles);
+    const inRadius = allPlaces.filter((p) => p.distanceMiles <= radiusMiles);
     return {
       all: inRadius.length,
       gold: inRadius.filter((p) => p.category === 'housing' && p.tier === 'Gold Standard').length,
@@ -107,7 +153,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
       housing: inRadius.filter((p) => p.category === 'housing').length,
       food: inRadius.filter((p) => p.category === 'hub' || p.category === 'food').length,
     };
-  }, [radiusMiles]);
+  }, [allPlaces, radiusMiles]);
 
   // Clear selection if filtered out of view
   useEffect(() => {
@@ -194,6 +240,12 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
         </span>
       </section>
 
+      {mapLoadError && (
+        <p role="alert" style={{ color: '#b91c1c', margin: '0 0 12px', fontSize: '0.9rem' }}>
+          {mapLoadError}
+        </p>
+      )}
+
       {/* Map & Inspector Layout */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: '16px', height: '620px' }}>
         <div
@@ -206,7 +258,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
           }}
         >
           <MapContainer
-            center={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}
+            center={[campusCenter.lat, campusCenter.lng]}
             zoom={13}
             scrollWheelZoom
             style={{ height: '100%', width: '100%' }}
@@ -216,15 +268,15 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
               maxZoom={19}
             />
-            <MapController radiusMiles={radiusMiles} selectedSpot={selectedSpot} />
+            <MapController center={campusCenter} radiusMiles={radiusMiles} selectedSpot={selectedSpot} />
 
             <Circle
-              center={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}
+              center={[campusCenter.lat, campusCenter.lng]}
               radius={radiusMiles * METERS_PER_MILE}
               pathOptions={{ color: '#0b3d2e', fillColor: '#0b3d2e', fillOpacity: 0.05 }}
             />
 
-            <Marker position={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}>
+            <Marker position={[campusCenter.lat, campusCenter.lng]}>
               <Popup>UNC Charlotte Main Campus (Student Union)</Popup>
             </Marker>
 

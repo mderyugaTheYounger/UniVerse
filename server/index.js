@@ -12,6 +12,9 @@ import {
 import { createS3Router } from './s3Routes.ts';
 import { createCourseRouter } from './courseRoutes.js';
 import { createRoommateDB, up as migrateRoommateDB } from '../src/database/roommateDB.ts';
+import { createCourseDB, up as migrateCourseDB } from '../src/database/courseDB.ts';
+import { createCoursePlanDB, up as migrateCoursePlanDB } from '../src/database/coursePlanDB.ts';
+import { createMapTackDB, up as migrateMapTackDB } from '../src/database/mapTackDB.ts';
 import {
   createForumDB,
   up as migrateForumDB,
@@ -34,6 +37,7 @@ import {
   deleteComment,
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
+import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { applySecurity } from './security.js';
 
@@ -139,6 +143,69 @@ if (roommateDb) {
     console.warn('[UniVerse Server] Notice: Could not prepare the roommate database, using in-memory fallback:', err.message);
     await roommateDb.destroy().catch(() => {});
     roommateDb = null;
+  }
+}
+
+// Course DB connection (STORY-17)
+let courseDb = null;
+try {
+  if (process.env.COURSE_DATABASE_URL) {
+    courseDb = createCourseDB(process.env.COURSE_DATABASE_URL);
+  }
+} catch (err) {
+  console.warn('[UniVerse Server] Notice: Could not initialize course database pool, using mock catalog fallback:', err.message);
+}
+
+if (courseDb) {
+  try {
+    await migrateCourseDB(courseDb);
+    console.log('[UniVerse Server] Course database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the course database, using mock catalog fallback:', err.message);
+    await courseDb.destroy().catch(() => {});
+    courseDb = null;
+  }
+}
+
+// Course plan DB connection (STORY-17)
+let coursePlanDb = null;
+try {
+  if (process.env.COURSE_PLAN_DATABASE_URL) {
+    coursePlanDb = createCoursePlanDB(process.env.COURSE_PLAN_DATABASE_URL);
+  }
+} catch (err) {
+  console.warn('[UniVerse Server] Notice: Could not initialize course plan database pool, using in-memory fallback:', err.message);
+}
+
+if (coursePlanDb) {
+  try {
+    await migrateCoursePlanDB(coursePlanDb);
+    console.log('[UniVerse Server] Course plan database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the course plan database, using in-memory fallback:', err.message);
+    await coursePlanDb.destroy().catch(() => {});
+    coursePlanDb = null;
+  }
+}
+
+// Map tack DB connection (STORY-17)
+let mapTackDb = null;
+try {
+  if (process.env.MAP_TACK_DATABASE_URL) {
+    mapTackDb = createMapTackDB(process.env.MAP_TACK_DATABASE_URL);
+  }
+} catch (err) {
+  console.warn('[UniVerse Server] Notice: Could not initialize map tack database pool, using mock place fallback:', err.message);
+}
+
+if (mapTackDb) {
+  try {
+    await migrateMapTackDB(mapTackDb);
+    console.log('[UniVerse Server] Map tack database ready.');
+  } catch (err) {
+    console.warn('[UniVerse Server] Notice: Could not prepare the map tack database, using mock place fallback:', err.message);
+    await mapTackDb.destroy().catch(() => {});
+    mapTackDb = null;
   }
 }
 
@@ -968,8 +1035,11 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
   return res.json({ success: true, deleted_id: commentId });
 });
 
-// Course catalog and course plan (mock data, in-memory plans)
-app.use(createCourseRouter({ authenticateToken }));
+// Map place pins (STORY-17): PostgreSQL-backed with mock fallback when unconfigured
+app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb }));
+
+// Course catalog and course plan: real DBs when configured, mock/in-memory otherwise
+app.use(createCourseRouter({ courseDb, coursePlanDb, authenticateToken }));
 
 // Profile pictures in S3 (presigned POST/GET + S3 event webhook). Needs the database.
 if (db) {

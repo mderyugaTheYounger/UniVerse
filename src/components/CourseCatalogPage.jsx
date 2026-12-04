@@ -7,7 +7,6 @@ import {
   mockCourses,
   mockMajors,
   mockMinors,
-  getPrerequisiteCourses,
   getCoursesForMajor,
   getCoursesForMinor,
 } from '../data/mockCourseData';
@@ -107,8 +106,24 @@ async function apiFetchPrerequisites(courseId) {
     if (!res.ok) throw new Error('Failed to fetch prerequisites');
     return await res.json();
   } catch (err) {
-    console.warn('apiFetchPrerequisites failed, using fallback:', err);
-    return getPrerequisiteCourses(courseId);
+    console.warn('apiFetchPrerequisites failed:', err);
+    return [];
+  }
+}
+
+/**
+ * Fetches all prerequisite edges ({ course_id, required_course_id }) in one batch.
+ * @returns {Promise<Array<{ course_id: string, required_course_id: string }>>}
+ */
+async function apiFetchAllPrerequisites() {
+  try {
+    const res = await fetch('/api/courses/prerequisites');
+    if (!res.ok) throw new Error('Failed to fetch prerequisite graph');
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.warn('apiFetchAllPrerequisites failed:', err);
+    return [];
   }
 }
 
@@ -424,6 +439,8 @@ export default function CourseCatalogPage({
   // ---- API data state ----
   const [departments, setDepartments] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [allCatalogCourses, setAllCatalogCourses] = useState([]);
+  const [prerequisiteEdges, setPrerequisiteEdges] = useState([]);
   const [majorsData, setMajorsData] = useState([]);
   const [minorsData, setMinorsData] = useState([]);
   const [loadingDepts, setLoadingDepts] = useState(false);
@@ -440,12 +457,14 @@ export default function CourseCatalogPage({
   const [planLoading, setPlanLoading] = useState(false);
   const [loginPromptCourse, setLoginPromptCourse] = useState(null); // course awaiting auth
 
-  // Load departments once on mount
+  // Load departments, full course lookup, and prerequisite edges once on mount
   useEffect(() => {
     setLoadingDepts(true);
     apiFetchDepartments()
       .then(setDepartments)
       .finally(() => setLoadingDepts(false));
+    apiFetchCourses().then(setAllCatalogCourses);
+    apiFetchAllPrerequisites().then(setPrerequisiteEdges);
   }, []);
 
   // Load courses whenever filters change (debounced query)
@@ -643,6 +662,7 @@ export default function CourseCatalogPage({
   const courseMap = useMemo(() => {
     const map = {};
     mockCourses.forEach((c) => { map[c.course_id] = c; });
+    allCatalogCourses.forEach((c) => { map[c.course_id] = c; });
     courses.forEach((c) => { map[c.course_id] = c; });
     planEntries.forEach((e) => {
       if (e._course && e._course.course_id) {
@@ -650,7 +670,18 @@ export default function CourseCatalogPage({
       }
     });
     return map;
-  }, [courses, planEntries]);
+  }, [allCatalogCourses, courses, planEntries]);
+
+  const prereqCoursesById = useMemo(() => {
+    const grouped = {};
+    for (const edge of prerequisiteEdges) {
+      const reqCourse = courseMap[edge.required_course_id];
+      if (!reqCourse) continue;
+      if (!grouped[edge.course_id]) grouped[edge.course_id] = [];
+      grouped[edge.course_id].push(reqCourse);
+    }
+    return grouped;
+  }, [prerequisiteEdges, courseMap]);
 
   return (
     <div className="catalog-page">
@@ -981,7 +1012,7 @@ export default function CourseCatalogPage({
                         </thead>
                         <tbody>
                           {reqCourses.map((rc) => {
-                            const prereqs = getPrerequisiteCourses(rc.course_id);
+                            const prereqs = prereqCoursesById[rc.course_id] ?? [];
                             return (
                               <tr key={rc.course_id}>
                                 <td>
@@ -1064,6 +1095,7 @@ export default function CourseCatalogPage({
             setPlanYears={setPlanYears}
             planLoading={planLoading}
             courseMap={courseMap}
+            prerequisiteEdges={prerequisiteEdges}
             onMove={handleMovePlanEntry}
             onRemove={handleRemovePlanEntry}
             onNavigateToSignIn={onNavigateToSignIn}
@@ -1382,6 +1414,7 @@ function SavedPlansView({
   setPlanYears,
   planLoading,
   courseMap,
+  prerequisiteEdges,
   onMove,
   onRemove,
   onNavigateToSignIn,
@@ -1565,6 +1598,7 @@ function SavedPlansView({
         <PrereqTreeViewer
           planEntries={planEntries}
           courseMap={courseMap}
+          prerequisites={prerequisiteEdges}
           currentUser={currentUser}
           onNavigateToSignIn={onNavigateToSignIn}
         />
