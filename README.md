@@ -62,12 +62,12 @@ The catalog and campus map still use bundled data. Personal degree plans live in
 **Upload flow.** File bytes never pass through our server (see `src/s3.ts`, `server/s3Routes.ts`, `server/s3Events.ts`, and the browser helpers in `src/api/profilePicture.js`):
 
 1. **Sign in**: the user logs in with Google, which creates their `users` row (`upload_status = 'PENDING'`).
-2. **Request a presigned POST**: `POST /api/users/me/profile-picture` with `{ contentType }`. The server picks the object key, stores it with `upload_status = 'UPLOADING'`, deletes any replaced picture, and returns the presigned POST.
+2. **Request a presigned POST**: `POST /api/users/me/profile-picture` with `{ contentType }`. The server picks the object key, stores it as the pending key with `upload_status = 'UPLOADING'`, and returns the presigned POST. The current picture is kept until the new one is verified, then deleted.
 3. **Upload**: the browser posts the file straight to S3 with that presigned POST (S3 enforces the 5 MB limit and content type).
 4. **S3 notification (CDC)**: An event relay can forward S3 `ObjectCreated` events to `POST /webhooks/s3` with `Authorization: Bearer $S3_WEBHOOK_SECRET`. The handler sets `upload_status = 'UPLOADED'`.
-5. **Display**: `GET /api/users/:id/profile-picture` (`:id` may be `me`) returns a short-lived presigned GET URL once the picture is `UPLOADED` (409 before that).
+5. **Display**: `GET /api/users/:id/profile-picture` (`:id` may be `me`) returns a short-lived presigned GET URL for the latest verified picture (409 if there is none). Users can view their own, and those of people looking for roommates.
 
-**Fallback without notifications.** S3 can't deliver notifications to `localhost`, so step 4 never happens in local dev. Instead, after uploading, the browser calls `POST /api/users/me/profile-picture/confirm`, and the server checks S3 itself (a `HeadObject` on the stored key) before marking the picture `UPLOADED`. If the browser never confirms (e.g. the tab closed), the next `GET .../profile-picture` runs the same check. The client's word is never trusted, and running this alongside the webhook is safe.
+**Fallback without notifications.** S3 can't deliver notifications to `localhost`, so step 4 never happens in local dev. Instead, after uploading, the browser calls `POST /api/users/me/profile-picture/confirm`, and the server checks S3 itself (the file's size and its first bytes, which must be JPEG, PNG or WebP) before marking the picture `UPLOADED`. The webhook runs the same check, and a file that fails it is deleted. If the browser never confirms (e.g. the tab closed), the next `GET .../profile-picture` runs the same check. The client's word is never trusted, and running this alongside the webhook is safe.
 
 **AWS setup:** configure a working user database and set the `S3_*` variables in `.env`. The picture routes are mounted only when the user database is available and return 503 when S3 is unconfigured. For uploads, add a CORS rule on the bucket allowing `POST` from the site's origin, and optionally relay `s3:ObjectCreated:*` events for the `profile-pictures/` prefix to the webhook (the confirm fallback works without it). `handleS3Event` is transport-agnostic, so it can also be called from a Lambda or SQS consumer.
 
@@ -200,7 +200,8 @@ UniVerse/
 │   ├── security.js                     # CORS, security headers, and API rate limits
 │   ├── routes/                         # Map reviews and roommate routers
 │   ├── s3Routes.ts                     # Profile picture routes (presigned POST/GET, S3 webhook)
-│   └── s3Events.ts                     # S3 ObjectCreated notification handler
+│   ├── s3Events.ts                     # S3 ObjectCreated notification handler
+│   └── profilePictureVerify.ts         # Checks uploaded files before they become pictures
 ├── src/
 │   ├── components/
 │   │   ├── LandingPage.jsx             # Public landing page with portal navigation

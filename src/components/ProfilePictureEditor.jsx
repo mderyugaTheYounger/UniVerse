@@ -18,6 +18,8 @@ function initialsOf(name) {
 /**
  * Shows the user's profile picture and lets them change it.
  * Order of preference: uploaded picture (S3) > Google avatar > initials.
+ * While the uploaded picture is still being looked up, initials are shown so
+ * the Google avatar doesn't flash up first.
  * Uploads go straight from the browser to S3 (see src/api/profilePicture.js).
  */
 export default function ProfilePictureEditor({ displayName, googleAvatarUrl, canEdit }) {
@@ -26,6 +28,7 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
   const [status, setStatus] = useState('idle'); // idle | uploading | error | success
   const [message, setMessage] = useState('');
   const [available, setAvailable] = useState(true); // false when the server has S3 turned off
+  const [loaded, setLoaded] = useState(false); // true once the server has answered
 
   // Load the uploaded picture, if there is one. Presigned URLs expire after a
   // few minutes, so this is fetched fresh each time the page opens.
@@ -44,6 +47,9 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
           setStatus('error');
           setMessage('Sign out and sign in again to add a photo.');
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
       });
     return () => {
       cancelled = true;
@@ -83,7 +89,9 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
     }
   };
 
-  const src = uploadedUrl || googleAvatarUrl;
+  // A signed-in user's picture is unknown until the lookup finishes
+  const loading = canEdit && !loaded && !uploadedUrl;
+  const src = loading ? null : uploadedUrl || googleAvatarUrl;
   const busy = status === 'uploading';
 
   return (
@@ -114,7 +122,7 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
             aria-label="Choose a new profile picture"
           />
           <button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
-            {busy ? 'Uploading…' : src ? 'Change photo' : 'Add photo'}
+            {busy ? 'Uploading…' : src || loading ? 'Change photo' : 'Add photo'}
           </button>
           <span style={{ fontSize: '0.75rem', color: '#555' }}>JPEG, PNG or WebP, up to 5 MB</span>
         </>

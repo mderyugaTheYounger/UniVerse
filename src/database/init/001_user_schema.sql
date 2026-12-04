@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Upload in progress; replaces s3_object_key once verified
+ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_s3_object_key VARCHAR(512) UNIQUE;
+
 CREATE INDEX IF NOT EXISTS idx_users_university_id ON users (university_id);
 
 CREATE TABLE IF NOT EXISTS profiles (

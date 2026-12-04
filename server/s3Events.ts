@@ -1,6 +1,7 @@
 import type { Kysely } from 'kysely';
-import { markProfilePictureUploaded, type UserDatabase } from '../src/database/userDB.ts';
-import { deleteObject, isProfilePictureKey } from '../src/s3.ts';
+import type { UserDatabase } from '../src/database/userDB.ts';
+import { isProfilePictureKey } from '../src/s3.ts';
+import { verifyUpload } from './profilePictureVerify.ts';
 
 /**
  * S3 event notifications ("CDC" in the architecture diagram).
@@ -26,19 +27,27 @@ export interface S3EventNotification {
 export interface S3EventResult {
   confirmed: string[];
   orphaned: string[];
+  rejected: string[];
   ignored: number;
 }
 
-/** S3 URL-encodes object keys in notifications (spaces become '+'). */
-function decodeKey(rawKey: string): string {
-  return decodeURIComponent(rawKey.replace(/\+/g, ' '));
+/**
+ * S3 URL-encodes object keys in notifications (spaces become '+').
+ * Returns null for a malformed encoding.
+ */
+function decodeKey(rawKey: string): string | null {
+  try {
+    return decodeURIComponent(rawKey.replace(/\+/g, ' '));
+  } catch {
+    return null;
+  }
 }
 
 export async function handleS3Event(
   db: Kysely<UserDatabase>,
   event: S3EventNotification
 ): Promise<S3EventResult> {
-  const result: S3EventResult = { confirmed: [], orphaned: [], ignored: 0 };
+  const result: S3EventResult = { confirmed: [], orphaned: [], rejected: [], ignored: 0 };
 
   // Events without Records (e.g. AWS's s3:TestEvent) are ignored.
   for (const record of event.Records ?? []) {
@@ -49,20 +58,18 @@ export async function handleS3Event(
       continue;
     }
 
-    const key = decodeKey(rawKey);
-    if (!isProfilePictureKey(key)) {
+    // Only events from our own bucket count
+    const key = record.s3?.bucket?.name === process.env.S3_BUCKET ? decodeKey(rawKey) : null;
+    if (!key || !isProfilePictureKey(key)) {
       result.ignored++;
       continue;
     }
 
-    const owner = await markProfilePictureUploaded(db, key);
-    if (owner) {
-      result.confirmed.push(key);
+    const outcome = await verifyUpload(db, key);
+    if (outcome === 'missing') {
+      result.ignored++;
     } else {
-      // No user currently points at this key: the picture was replaced
-      // before this upload landed. Delete it so it doesn't linger in S3.
-      await deleteObject(key);
-      result.orphaned.push(key);
+      result[outcome].push(key);
     }
   }
 

@@ -56,6 +56,8 @@ export interface UserTable {
   auth_provider?: string;
   /** S3 object key of the profile picture; null until an upload is requested */
   s3_object_key: string | null;
+  /** Upload in progress; replaces `s3_object_key` once confirmed */
+  pending_s3_object_key: string | null;
   /** Profile picture upload lifecycle (see UploadStatus) */
   upload_status: Generated<UploadStatus>;
   /** Account creation timestamp */
@@ -65,7 +67,7 @@ export interface UserTable {
 /**
  * Profile picture upload lifecycle:
  * - PENDING:   no upload has been requested yet (default)
- * - UPLOADING: a presigned POST was issued for `s3_object_key`; waiting for S3
+ * - UPLOADING: a presigned POST was issued for `pending_s3_object_key`; waiting for S3
  * - UPLOADED:  S3 confirmed the object exists (via the S3 event notification)
  */
 export const UPLOAD_STATUSES = ['PENDING', 'UPLOADING', 'UPLOADED'] as const;
@@ -233,6 +235,16 @@ export async function up(db: Kysely<any>): Promise<void> {
       col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull()
     )
     .execute();
+
+  // Added after the first release, so existing tables need it too
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_s3_object_key VARCHAR(512) UNIQUE
+  `.execute(db);
+  // Rows left mid-upload by the old scheme kept the unconfirmed key in s3_object_key
+  await sql`
+    UPDATE users SET pending_s3_object_key = s3_object_key, s3_object_key = NULL
+    WHERE upload_status = 'UPLOADING' AND s3_object_key IS NOT NULL AND pending_s3_object_key IS NULL
+  `.execute(db);
 
   // Index on users.university_id
   await db.schema
@@ -410,6 +422,7 @@ export async function getUserWithProfile(
       'google_id',
       'auth_provider',
       's3_object_key',
+      'pending_s3_object_key',
       'upload_status',
       'created_at',
     ])
@@ -460,6 +473,7 @@ export async function createUserWithProfile(
         'google_id',
         'auth_provider',
         's3_object_key',
+        'pending_s3_object_key',
         'upload_status',
         'created_at',
       ])
@@ -687,7 +701,10 @@ export async function findOrCreateGoogleUser(
 // ============================================================================
 
 /** The profile picture columns of a user row */
-export type ProfilePictureState = Pick<User, 'user_id' | 's3_object_key' | 'upload_status'>;
+export type ProfilePictureState = Pick<
+  User,
+  'user_id' | 's3_object_key' | 'pending_s3_object_key' | 'upload_status'
+>;
 
 /** Reads a user's profile picture key and upload status. */
 export async function getProfilePictureState(
@@ -696,26 +713,25 @@ export async function getProfilePictureState(
 ): Promise<ProfilePictureState | undefined> {
   return await db
     .selectFrom('users')
-    .select(['user_id', 's3_object_key', 'upload_status'])
+    .select(['user_id', 's3_object_key', 'pending_s3_object_key', 'upload_status'])
     .where('user_id', '=', userId)
     .executeTakeFirst();
 }
 
 /**
- * Records that a presigned POST was issued for `newKey`: sets the user's key
- * and moves the status to UPLOADING. Returns the key it replaced (null if
- * none), so the caller can delete the old object, or undefined if the user
- * does not exist.
+ * Records `newKey` as the upload in progress. The confirmed picture is left
+ * alone until the new one is verified. Returns the abandoned pending key, if
+ * any, so the caller can delete it; undefined if the user doesn't exist.
  */
 export async function beginProfilePictureUpload(
   db: Kysely<UserDatabase>,
   userId: number,
   newKey: string
-): Promise<{ previousKey: string | null } | undefined> {
+): Promise<{ abandonedKey: string | null } | undefined> {
   return await db.transaction().execute(async (trx) => {
     const current = await trx
       .selectFrom('users')
-      .select('s3_object_key')
+      .select('pending_s3_object_key')
       .where('user_id', '=', userId)
       .forUpdate()
       .executeTakeFirst();
@@ -726,28 +742,84 @@ export async function beginProfilePictureUpload(
 
     await trx
       .updateTable('users')
-      .set({ s3_object_key: newKey, upload_status: 'UPLOADING' })
+      .set({ pending_s3_object_key: newKey, upload_status: 'UPLOADING' })
       .where('user_id', '=', userId)
       .execute();
 
-    return { previousKey: current.s3_object_key };
+    return { abandonedKey: current.pending_s3_object_key };
   });
 }
 
+/** The user whose confirmed or pending picture is `key`, if any. */
+export async function findProfilePictureOwner(
+  db: Kysely<UserDatabase>,
+  key: string
+): Promise<ProfilePictureState | undefined> {
+  return await db
+    .selectFrom('users')
+    .select(['user_id', 's3_object_key', 'pending_s3_object_key', 'upload_status'])
+    .where((eb) => eb.or([eb('s3_object_key', '=', key), eb('pending_s3_object_key', '=', key)]))
+    .executeTakeFirst();
+}
+
 /**
- * Called when S3 reports that `key` was created. Marks the owning user's
- * picture as UPLOADED. Idempotent: S3 may deliver the same event more than
- * once. Returns undefined when no user currently owns `key` (for example an
- * upload to a key that has since been replaced), so the caller can clean up.
+ * Promotes a verified upload to be the user's picture and returns the key it
+ * replaced, so the caller can delete it. Idempotent: S3 may deliver the same
+ * event more than once. Returns undefined when no user owns `key` (for example
+ * an upload that has since been superseded).
  */
 export async function markProfilePictureUploaded(
   db: Kysely<UserDatabase>,
   key: string
-): Promise<{ user_id: number } | undefined> {
-  return await db
+): Promise<{ user_id: number; replacedKey: string | null } | undefined> {
+  return await db.transaction().execute(async (trx) => {
+    const owner = await trx
+      .selectFrom('users')
+      .select(['user_id', 's3_object_key', 'pending_s3_object_key'])
+      .where((eb) => eb.or([eb('s3_object_key', '=', key), eb('pending_s3_object_key', '=', key)]))
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!owner) {
+      return undefined;
+    }
+    if (owner.pending_s3_object_key !== key) {
+      return { user_id: owner.user_id, replacedKey: null }; // already promoted
+    }
+
+    await trx
+      .updateTable('users')
+      .set({ s3_object_key: key, pending_s3_object_key: null, upload_status: 'UPLOADED' })
+      .where('user_id', '=', owner.user_id)
+      .execute();
+
+    return { user_id: owner.user_id, replacedKey: owner.s3_object_key };
+  });
+}
+
+/**
+ * Forgets `key` after it failed verification. A pending upload that fails
+ * leaves the previous picture in place.
+ */
+export async function discardProfilePictureKey(
+  db: Kysely<UserDatabase>,
+  key: string
+): Promise<void> {
+  await db
     .updateTable('users')
-    .set({ upload_status: 'UPLOADED' })
+    .set({
+      pending_s3_object_key: null,
+      upload_status: sql<UploadStatus>`(CASE WHEN s3_object_key IS NULL THEN 'PENDING' ELSE 'UPLOADED' END)::upload_status`,
+    })
+    .where('pending_s3_object_key', '=', key)
+    .execute();
+
+  await db
+    .updateTable('users')
+    .set({
+      s3_object_key: null,
+      upload_status: sql<UploadStatus>`(CASE WHEN pending_s3_object_key IS NULL THEN 'PENDING' ELSE 'UPLOADING' END)::upload_status`,
+    })
     .where('s3_object_key', '=', key)
-    .returning('user_id')
-    .executeTakeFirst();
+    .execute();
 }

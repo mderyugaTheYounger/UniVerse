@@ -63,7 +63,10 @@ export async function uploadProfilePicture(file) {
     body: JSON.stringify({ contentType: file.type }),
   });
   await uploadToPresignedPost(upload, file);
-  const { status } = await request('/api/users/me/profile-picture/confirm', { method: 'POST' });
+  const { status } = await request('/api/users/me/profile-picture/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ key: upload.key }),
+  });
   return status;
 }
 

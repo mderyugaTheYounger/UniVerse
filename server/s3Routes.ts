@@ -1,10 +1,9 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import {
   beginProfilePictureUpload,
   getProfilePictureState,
-  markProfilePictureUploaded,
   type ProfilePictureState,
   type UserDatabase,
 } from '../src/database/userDB.ts';
@@ -17,8 +16,8 @@ import {
   deleteObject,
   isS3Configured,
   newProfilePictureKey,
-  objectExists,
 } from '../src/s3.ts';
+import { verifyUpload } from './profilePictureVerify.ts';
 import { handleS3Event } from './s3Events.ts';
 
 /**
@@ -32,6 +31,9 @@ import { handleS3Event } from './s3Events.ts';
  *                                           reach the server, e.g. local dev)
  *   GET  /api/users/:id/profile-picture  -> presigned GET (client displays it)
  *
+ * An upload only replaces the current picture once the server has checked that
+ * the uploaded file really is an image (see ./profilePictureVerify.ts).
+ *
  * The /api routes require a logged-in user (`authenticate` is the server's
  * JWT middleware, which sets `req.user.userId`). The webhook is not user
  * facing: it is protected by a shared secret instead.
@@ -42,6 +44,8 @@ export interface S3RouterOptions {
   authenticate: RequestHandler;
   /** Shared secret S3 notifications send as `Authorization: Bearer <secret>` */
   webhookSecret: string | undefined;
+  /** Whether other signed-in users may see this user's picture */
+  isSeekingRoommate: (userId: number) => Promise<boolean>;
 }
 
 function authenticatedUserId(req: Request): number | undefined {
@@ -53,9 +57,9 @@ function bearerTokenMatches(header: string | undefined, secret: string): boolean
   if (!header?.startsWith('Bearer ')) {
     return false;
   }
-  const given = Buffer.from(header.slice('Bearer '.length));
-  const expected = Buffer.from(secret);
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  // Comparing digests keeps the comparison constant-time without revealing the length
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(header.slice('Bearer '.length)), digest(secret));
 }
 
 function notConfigured(res: Response) {
@@ -64,26 +68,31 @@ function notConfigured(res: Response) {
 
 /**
  * Fallback for when the S3 notification hasn't arrived (it never does in
- * local dev, where S3 can't reach localhost): if a picture is UPLOADING,
- * ask S3 whether the object exists and, if so, mark it UPLOADED. Only the
- * server's own check counts; the client's word is never trusted. Safe to
- * run alongside the webhook, since marking is idempotent.
+ * local dev, where S3 can't reach localhost): if an upload is pending, check
+ * it against S3 now. Only the server's own check counts; the client's word is
+ * never trusted. Returns the state after that check.
  */
-async function confirmIfUploaded(
+async function confirmPending(
   db: Kysely<UserDatabase>,
   state: ProfilePictureState
-): Promise<ProfilePictureState> {
-  if (state.upload_status !== 'UPLOADING' || !state.s3_object_key) {
-    return state;
+): Promise<{ state: ProfilePictureState; rejected: boolean }> {
+  if (!state.pending_s3_object_key) {
+    return { state, rejected: false };
   }
-  if (!(await objectExists(state.s3_object_key))) {
-    return state;
+  const outcome = await verifyUpload(db, state.pending_s3_object_key);
+  if (outcome === 'missing') {
+    return { state, rejected: false };
   }
-  const marked = await markProfilePictureUploaded(db, state.s3_object_key);
-  return marked ? { ...state, upload_status: 'UPLOADED' } : state;
+  const updated = await getProfilePictureState(db, state.user_id);
+  return { state: updated ?? state, rejected: outcome === 'rejected' };
 }
 
-export function createS3Router({ db, authenticate, webhookSecret }: S3RouterOptions): Router {
+export function createS3Router({
+  db,
+  authenticate,
+  webhookSecret,
+  isSeekingRoommate,
+}: S3RouterOptions): Router {
   const router = Router();
 
   /**
@@ -109,18 +118,18 @@ export function createS3Router({ db, authenticate, webhookSecret }: S3RouterOpti
         .json({ error: `contentType must be one of: ${ALLOWED_TYPES.join(', ')}.` });
     }
 
-    // Save the new key (status UPLOADING) before handing out the URL, so the
-    // S3 notification can always find its owner.
-    const key = newProfilePictureKey(userId);
+    // Save the new key as pending before handing out the URL, so the S3
+    // notification can always find its owner. The current picture stays.
+    const key = newProfilePictureKey(userId, contentType);
     const begun = await beginProfilePictureUpload(db, userId, key);
     if (!begun) {
       return res.status(404).json({ error: 'User not found.' });
     }
 
-    // The replaced picture is no longer referenced; remove it from S3.
-    if (begun.previousKey) {
-      await deleteObject(begun.previousKey).catch((err) =>
-        console.warn(`Could not delete replaced picture ${begun.previousKey}:`, err)
+    // An earlier upload that never finished is no longer referenced.
+    if (begun.abandonedKey) {
+      await deleteObject(begun.abandonedKey).catch((err) =>
+        console.warn(`Could not delete abandoned upload ${begun.abandonedKey}:`, err)
       );
     }
 
@@ -136,10 +145,12 @@ export function createS3Router({ db, authenticate, webhookSecret }: S3RouterOpti
 
   /**
    * Called by the browser after its upload to S3 finishes. The server checks
-   * S3 itself before marking the picture UPLOADED.
+   * the file in S3 itself before it becomes the picture.
    *
-   * 200: { status }   'UPLOADED' once S3 has the object; otherwise the
-   *                   current status ('UPLOADING' if the file isn't there)
+   * Body: { key? }    the key returned with the presigned POST
+   * 200:  { status }  'UPLOADED' once verified; otherwise the current status
+   *                   ('UPLOADING' if the file isn't there)
+   * 422:              the file was not a valid image and was deleted
    */
   router.post('/api/users/me/profile-picture/confirm', authenticate, async (req, res) => {
     if (!isS3Configured()) {
@@ -153,18 +164,30 @@ export function createS3Router({ db, authenticate, webhookSecret }: S3RouterOpti
     if (!state) {
       return res.status(404).json({ error: 'User not found.' });
     }
-    const confirmed = await confirmIfUploaded(db, state);
-    return res.json({ status: confirmed.upload_status });
+    const checked = await confirmPending(db, state);
+
+    // The client names the upload it means. If that key is neither the picture
+    // nor still pending, it was rejected (perhaps already, by the notification).
+    const key: unknown = req.body?.key;
+    const dropped =
+      typeof key === 'string' &&
+      key !== checked.state.s3_object_key &&
+      key !== checked.state.pending_s3_object_key;
+    if (checked.rejected || dropped) {
+      return res.status(422).json({ error: 'That file is not a valid JPEG, PNG or WebP image.' });
+    }
+    return res.json({ status: checked.state.upload_status });
   });
 
   /**
    * Request a presigned GET for a user's profile picture. `:id` is a user
-   * id or "me". Any logged-in user may view any user's picture. A picture
-   * still UPLOADING is checked against S3 first (see confirmIfUploaded).
+   * id or "me". Users see their own picture, and the pictures of people who
+   * are looking for roommates. Asking for your own checks any pending upload
+   * first (see confirmPending).
    *
-   * 200: { url, expiresIn }   picture is UPLOADED
-   * 404: user missing
-   * 409: { status }           no confirmed picture yet (PENDING / UPLOADING)
+   * 200: { url, expiresIn }   the latest verified picture
+   * 404: user missing, or not visible to the caller
+   * 409: { status }           no verified picture yet (PENDING / UPLOADING)
    */
   router.get('/api/users/:id/profile-picture', authenticate, async (req, res) => {
     if (!isS3Configured()) {
@@ -176,12 +199,20 @@ export function createS3Router({ db, authenticate, webhookSecret }: S3RouterOpti
       return res.status(400).json({ error: 'Invalid user id.' });
     }
 
+    // Others may only see people who are looking for roommates. Everyone else
+    // gets the same answer as a missing user, so ids can't be probed.
+    const isSelf = userId === authenticatedUserId(req);
+    if (!isSelf && !(await isSeekingRoommate(userId))) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
     const found = await getProfilePictureState(db, userId);
     if (!found) {
       return res.status(404).json({ error: 'User not found.' });
     }
-    const state = await confirmIfUploaded(db, found);
-    if (state.upload_status !== 'UPLOADED' || !state.s3_object_key) {
+    const state = isSelf ? (await confirmPending(db, found)).state : found;
+    // s3_object_key is always a verified picture, even while a new one uploads
+    if (!state.s3_object_key) {
       return res
         .status(409)
         .json({ error: 'No profile picture uploaded yet.', status: state.upload_status });
