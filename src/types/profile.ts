@@ -173,20 +173,36 @@ export const DEFAULT_ROOMMATE_PREFERENCES: RoommatePreferences = {
 
 export const USER_PROFILE_STORAGE_KEY = 'universe_user_profile';
 
+export function getProfileStorageKey(userId?: number | string | null): string | null {
+  if (userId === null || userId === undefined || userId === '') return null;
+  return `${USER_PROFILE_STORAGE_KEY}_${userId}`;
+}
+
+export function clearUserProfile(userId?: number | string | null): void {
+  if (typeof localStorage === 'undefined') return;
+  const key = getProfileStorageKey(userId);
+  if (key) {
+    localStorage.removeItem(key);
+  }
+}
+
 // ----------------------------------------------------------------------------
 // Local Storage Persistence & Hydration Helpers
 // ----------------------------------------------------------------------------
 
 /**
- * Loads the user profile from local storage, merging with authenticated user context
- * or clean fallback defaults. Never throws and never uses hardcoded dummy values.
+ * Loads the user profile from user-scoped local storage, merging with authenticated
+ * user context or clean fallback defaults. When userId is absent, returns clean
+ * defaults without reading storage.
  */
 export function loadUserProfile(currentUser?: any): UserProfile {
   let saved: any = null;
+  const userId = currentUser?.user_id ?? currentUser?.id;
+  const storageKey = getProfileStorageKey(userId);
 
-  if (typeof localStorage !== 'undefined') {
+  if (storageKey && typeof localStorage !== 'undefined') {
     try {
-      const raw = localStorage.getItem(USER_PROFILE_STORAGE_KEY);
+      const raw = localStorage.getItem(storageKey);
       if (raw) {
         saved = JSON.parse(raw);
       }
@@ -289,21 +305,26 @@ export function loadUserProfile(currentUser?: any): UserProfile {
 }
 
 /**
- * Persists the user profile to local storage and dispatches a cross-component event.
+ * Persists the user profile to user-scoped local storage and dispatches a cross-component event.
+ * When userId is absent, does not write to localStorage.
  */
-export function saveUserProfile(profile: UserProfile): void {
-  if (typeof localStorage === 'undefined') return;
-
+export function saveUserProfile(
+  profile: UserProfile,
+  userId?: number | string | null
+): void {
   const payload = {
     base: profile.base,
     preferences: profile.preferences,
     updatedAt: new Date().toISOString(),
   };
 
-  try {
-    localStorage.setItem(USER_PROFILE_STORAGE_KEY, JSON.stringify(payload));
-  } catch (err) {
-    console.error('[UniVerse Profile] Failed to save profile to localStorage:', err);
+  const storageKey = getProfileStorageKey(userId);
+  if (storageKey && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(payload));
+    } catch (err) {
+      console.error('[UniVerse Profile] Failed to save profile to localStorage:', err);
+    }
   }
 
   if (typeof window !== 'undefined') {

@@ -5,7 +5,8 @@ import ProfilePage from './components/ProfilePage';
 import CourseCatalogPage from './components/CourseCatalogPage';
 import RoommateFinderPage from './components/RoommateFinderPage';
 import HousingMap from './components/Map';
-import { loadUserProfile } from './types/profile';
+import { clearUserProfile, loadUserProfile } from './types/profile';
+import { apiFetch } from './api/http';
 import './App.css';
 
 export default function App() {
@@ -37,16 +38,9 @@ export default function App() {
 
   const isSeekingRoommate = userProfile?.preferences?.isSeekingRoommate === true;
 
-  // Restore authenticated session on page refresh
+  // Restore authenticated session on page refresh from HttpOnly session cookie
   useEffect(() => {
-    const token = localStorage.getItem('universe_auth_token');
-    if (!token) return;
-
-    fetch('/api/auth/me', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
+    apiFetch('/api/auth/me')
       .then((res) => {
         if (!res.ok) {
           throw new Error('Session expired');
@@ -59,7 +53,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        localStorage.removeItem('universe_auth_token');
+        setCurrentUser(null);
       });
   }, []);
 
@@ -68,9 +62,16 @@ export default function App() {
     setCurrentView('profile'); // Switches view to profile upon sign up/in
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('universe_auth_token');
+  const handleLogout = async () => {
+    const userId = currentUser?.user_id ?? currentUser?.id;
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors during logout cleanup
+    }
+    clearUserProfile(userId);
     setCurrentUser(null);
+    setUserProfile(loadUserProfile(null));
     setCurrentView('landing');
   };
 

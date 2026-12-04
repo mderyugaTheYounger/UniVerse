@@ -1,4 +1,5 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
@@ -72,7 +73,17 @@ const PORT = process.env.PORT || 5001;
 
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
+const SESSION_COOKIE_NAME = 'universe_session';
+const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+};
+
 applySecurity(app);
+app.use(cookieParser());
 
 // In-memory fallback cache when PostgreSQL is not running locally
 const inMemoryUsers = new Map();
@@ -260,7 +271,7 @@ app.post('/api/auth/google', async (req, res) => {
       }
     }
 
-    // 4. Issue session JWT
+    // 4. Issue session JWT in HttpOnly cookie
     const token = jwt.sign(
       {
         userId: userRecord.user_id,
@@ -270,6 +281,11 @@ app.post('/api/auth/google', async (req, res) => {
       JWT_SECRET,
       { expiresIn: '7d' }
     );
+
+    res.cookie(SESSION_COOKIE_NAME, token, {
+      ...SESSION_COOKIE_OPTIONS,
+      maxAge: SESSION_MAX_AGE_MS,
+    });
 
     return res.status(200).json({
       success: true,
@@ -283,7 +299,6 @@ app.post('/api/auth/google', async (req, res) => {
         university_id: userRecord.university_id,
         profile: userRecord.profile || null,
       },
-      token,
     });
   } catch (err) {
     console.error('[UniVerse Server] Error verifying Google OAuth token:', err);
@@ -294,11 +309,21 @@ app.post('/api/auth/google', async (req, res) => {
 });
 
 /**
- * Middleware: Verify Bearer JWT
+ * POST /api/auth/logout
+ * Clears the HttpOnly session cookie.
+ */
+app.post('/api/auth/logout', (req, res) => {
+  res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+  return res.json({ success: true });
+});
+
+/**
+ * Middleware: Verify JWT from HttpOnly cookie (or Bearer header fallback)
  */
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const bearerToken = authHeader && authHeader.split(' ')[1];
+  const token = req.cookies?.[SESSION_COOKIE_NAME] || bearerToken;
 
   if (!token) {
     return res.status(401).json({ error: 'No authorization token provided.' });

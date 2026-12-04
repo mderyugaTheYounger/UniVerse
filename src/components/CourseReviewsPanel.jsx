@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import './CourseReviewsPanel.css';
+import { apiFetch } from '../api/http';
 
 // ============================================================================
 // Constants
@@ -13,24 +14,6 @@ const MAX_COMMENT = 2000;
 // ============================================================================
 // Helpers
 // ============================================================================
-function getToken() {
-  return localStorage.getItem('universe_auth_token') || null;
-}
-
-function decodeJwtUserId() {
-  try {
-    const token = getToken();
-    if (!token) return null;
-    const payloadB64 = token.split('.')[1];
-    if (!payloadB64) return null;
-    const json = atob(payloadB64.replace(/-/g, '+').replace(/_/g, '/'));
-    const payload = JSON.parse(json);
-    return typeof payload.userId === 'number' ? payload.userId : null;
-  } catch {
-    return null;
-  }
-}
-
 function formatDate(iso) {
   if (!iso) return '';
   try {
@@ -167,12 +150,6 @@ function CourseReviewForm({
       return;
     }
 
-    const token = getToken();
-    if (!token) {
-      setFormError('Please sign in with your campus Google account to submit a review.');
-      return;
-    }
-
     setSubmitting(true);
     try {
       const url = isEdit
@@ -194,11 +171,10 @@ function CourseReviewForm({
             comment: comment.trim(),
           };
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(payload),
       });
@@ -324,9 +300,8 @@ export default function CourseReviewsPanel({
 
   const activeCourseRef = useRef(courseId);
 
-  const token = getToken();
-  const hasAuthToken = Boolean(token);
-  const currentUserId = currentUser?.user_id ?? currentUser?.id ?? decodeJwtUserId();
+  const hasAuthToken = Boolean(currentUser);
+  const currentUserId = currentUser?.user_id ?? currentUser?.id ?? null;
 
   const fetchReviewsPage = useCallback(
     async (cid, offset = 0, append = false) => {
@@ -340,8 +315,8 @@ export default function CourseReviewsPanel({
 
       try {
         const [listRes, summaryRes] = await Promise.all([
-          fetch(listUrl),
-          append ? Promise.resolve(null) : fetch(summaryUrl),
+          apiFetch(listUrl),
+          append ? Promise.resolve(null) : apiFetch(summaryUrl),
         ]);
 
         if (activeCourseRef.current !== cid) return;
@@ -423,9 +398,8 @@ export default function CourseReviewsPanel({
     setDeletingId(review.review_id);
 
     try {
-      const res = await fetch(`${REVIEWS_API}/${encodeURIComponent(review.review_id)}`, {
+      const res = await apiFetch(`${REVIEWS_API}/${encodeURIComponent(review.review_id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         setActionError(await extractErrorMessage(res));

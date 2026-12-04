@@ -3,7 +3,6 @@ import './ProfilePage.css';
 import ProfilePictureEditor from './ProfilePictureEditor';
 import {
   buildRoommateSyncPayload,
-  getAuthToken,
   saveMyRoommatePreference,
 } from '../api/roommates';
 import {
@@ -43,26 +42,7 @@ export default function ProfilePage({
   // Sync if currentUser context updates from auth session without effect cascade
   if (currentUser !== prevUser) {
     setPrevUser(currentUser);
-    const updated = loadUserProfile(currentUser);
-    setProfile((prev) => ({
-      base: {
-        ...updated.base,
-        displayName: prev.base.displayName || updated.base.displayName,
-        campusEmail: prev.base.campusEmail || updated.base.campusEmail,
-        major: prev.base.major || updated.base.major,
-        gradYear: prev.base.gradYear || updated.base.gradYear,
-        degreeLevel: prev.base.degreeLevel || updated.base.degreeLevel,
-        genderIdentity: prev.base.genderIdentity || updated.base.genderIdentity,
-        bio: prev.base.bio || updated.base.bio,
-        contact: {
-          ...updated.base.contact,
-          ...prev.base.contact,
-        },
-      },
-      preferences: {
-        ...prev.preferences,
-      },
-    }));
+    setProfile(loadUserProfile(currentUser));
   }
 
   // Handlers for Universal Base Attributes
@@ -100,9 +80,9 @@ export default function ProfilePage({
       },
     };
     setProfile(updated);
-    // Persist immediately to localStorage and dispatch profileUpdated event for instant navbar sync
-    saveUserProfile(updated);
-    if (getAuthToken()) {
+    // Persist immediately to user-scoped localStorage and dispatch profileUpdated event for instant navbar sync
+    saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
+    if (currentUser) {
       saveMyRoommatePreference(buildRoommateSyncPayload(updated)).catch((err) => {
         console.warn('[ProfilePage] Background roommate sync failed:', err.message);
       });
@@ -154,8 +134,8 @@ export default function ProfilePage({
   // Save profile to persistent storage
   const handleSaveProfile = (e) => {
     e.preventDefault();
-    saveUserProfile(profile);
-    if (getAuthToken()) {
+    saveUserProfile(profile, currentUser?.user_id ?? currentUser?.id);
+    if (currentUser) {
       saveMyRoommatePreference(buildRoommateSyncPayload(profile)).catch((err) => {
         console.warn('[ProfilePage] Roommate preference API sync failed:', err.message);
       });
