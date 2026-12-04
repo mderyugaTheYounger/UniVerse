@@ -36,6 +36,7 @@ import {
 import { createReviewsRouter } from './routes/reviews.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { applySecurity } from './security.js';
+import { openDatabase, requireStore } from './storage.js';
 
 dotenv.config();
 
@@ -73,74 +74,33 @@ const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : nul
 
 applySecurity(app);
 
-// In-memory fallback cache when PostgreSQL is not running locally
+// In-memory stores, used only without a database (see ./storage.js)
 const inMemoryUsers = new Map();
 let nextUserId = 100;
 
-// Try initializing DB connection if configured
-let db = null;
-try {
-  if (process.env.USER_DATABASE_URL) {
-    db = createUserDB(process.env.USER_DATABASE_URL);
-  }
-} catch (err) {
-  console.warn('[UniVerse Server] Notice: Could not initialize database pool, using in-memory store fallback:', err.message);
-}
+// Connect and migrate each configured database before accepting requests
+const db = await openDatabase({
+  name: 'user',
+  url: process.env.USER_DATABASE_URL,
+  create: createUserDB,
+  migrate: migrateUserDB,
+});
+const forumDb = await openDatabase({
+  name: 'forum',
+  url: process.env.FORUM_DATABASE_URL,
+  create: createForumDB,
+  migrate: migrateForumDB,
+});
+const roommateDb = await openDatabase({
+  name: 'roommate',
+  url: process.env.ROOMMATE_DATABASE_URL,
+  create: createRoommateDB,
+  migrate: migrateRoommateDB,
+});
 
-// Create the user tables if they don't exist yet (safe to run on every start).
-// If the database can't be reached, keep the in-memory fallback so the app still runs.
-if (db) {
-  try {
-    await migrateUserDB(db);
-    console.log('[UniVerse Server] User database ready.');
-  } catch (err) {
-    console.warn('[UniVerse Server] Notice: Could not prepare the user database, using in-memory store fallback:', err.message);
-    await db.destroy().catch(() => {});
-    db = null;
-  }
-}
-
-// Forum DB connection
-let forumDb = null;
-try {
-  if (process.env.FORUM_DATABASE_URL) {
-    forumDb = createForumDB(process.env.FORUM_DATABASE_URL);
-  }
-} catch (err) {
-  console.warn('[UniVerse Server] Notice: Could not initialize forum database pool, using in-memory fallback:', err.message);
-}
-
-if (forumDb) {
-  try {
-    await migrateForumDB(forumDb);
-    console.log('[UniVerse Server] Forum database ready.');
-  } catch (err) {
-    console.warn('[UniVerse Server] Notice: Could not prepare the forum database, using in-memory fallback:', err.message);
-    await forumDb.destroy().catch(() => {});
-    forumDb = null;
-  }
-}
-
-// Roommate DB connection
-let roommateDb = null;
-try {
-  if (process.env.ROOMMATE_DATABASE_URL) {
-    roommateDb = createRoommateDB(process.env.ROOMMATE_DATABASE_URL);
-  }
-} catch (err) {
-  console.warn('[UniVerse Server] Notice: Could not initialize roommate database pool, using in-memory fallback:', err.message);
-}
-
-if (roommateDb) {
-  try {
-    await migrateRoommateDB(roommateDb);
-    console.log('[UniVerse Server] Roommate database ready.');
-  } catch (err) {
-    console.warn('[UniVerse Server] Notice: Could not prepare the roommate database, using in-memory fallback:', err.message);
-    await roommateDb.destroy().catch(() => {});
-    roommateDb = null;
-  }
-}
+app.use(['/api/auth/google', '/api/auth/me'], requireStore(db));
+app.use(['/api/reviews', '/api/map-reviews', '/api/course-plans', '/api/forum'], requireStore(forumDb));
+app.use('/api/roommates', requireStore(roommateDb));
 
 // In-memory forum fallback stores
 let inMemoryReviews = [];
@@ -225,6 +185,7 @@ app.post('/api/auth/google', async (req, res) => {
     let userRecord = null;
 
     if (db) {
+      // Never invent an in-memory account here: its id would collide with a real one.
       try {
         userRecord = await findOrCreateGoogleUser(db, {
           googleId,
@@ -233,12 +194,14 @@ app.post('/api/auth/google', async (req, res) => {
           avatarUrl: avatarUrl || null,
         });
       } catch (dbErr) {
-        console.warn('[UniVerse Server] Postgres lookup failed, falling back to in-memory store:', dbErr.message);
+        console.error('[UniVerse Server] Sign-in database error:', dbErr);
+        if (dbErr.code === '23505') {
+          return res.status(409).json({ error: 'This account could not be linked. Please try again.' });
+        }
+        return res.status(503).json({ error: 'Sign-in is temporarily unavailable. Please try again.' });
       }
-    }
-
-    // In-memory fallback if database is not reachable
-    if (!userRecord) {
+    } else {
+      // In-memory development mode
       let existing = Array.from(inMemoryUsers.values()).find(
         (u) => u.google_id === googleId || u.email === normalizedEmail
       );
@@ -326,59 +289,34 @@ function authenticateToken(req, res, next) {
  * Restores session from stored JWT
  */
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
-  try {
-    const userId = req.user.userId;
-    let missingFromDb = false;
+  const userId = req.user.userId;
 
-    if (db) {
-      try {
-        const user = await getUserWithProfile(db, userId);
-        missingFromDb = !user;
-        if (user) {
-          return res.json({
-            user: {
-              ...user,
-              id: user.user_id,
-              fullName: user.display_name,
-            },
-          });
-        }
-      } catch (err) {
-        console.warn('[UniVerse Server] DB read failed for me endpoint:', err.message);
-      }
-    }
+  if (db) {
+    // A failed query is forwarded to the error handler (500)
+    const user = await getUserWithProfile(db, userId);
 
-    const inMem = inMemoryUsers.get(userId);
-    if (inMem) {
-      return res.json({
-        user: {
-          ...inMem,
-          id: inMem.user_id,
-          fullName: inMem.display_name,
-        },
-      });
-    }
-
-    // The database is up but has no such user: the token is from before the
-    // database existed (or the user was deleted). Make the client sign in again,
-    // which creates the user, instead of restoring a session nothing can find.
-    if (missingFromDb) {
+    // No such user: the token is from before the database existed (or the user
+    // was deleted). Make the client sign in again, which creates the user.
+    if (!user) {
       return res.status(401).json({ error: 'Session expired. Please sign in again.' });
     }
-
-    return res.json({
-      user: {
-        user_id: req.user.userId,
-        id: req.user.userId,
-        email: req.user.email,
-        display_name: req.user.displayName,
-        fullName: req.user.displayName,
-      },
-    });
-  } catch (err) {
-    console.error('[UniVerse Server] /me retrieval failed:', err);
-    return res.status(500).json({ error: 'Failed to retrieve authenticated user.' });
+    return res.json({ user: { ...user, id: user.user_id, fullName: user.display_name } });
   }
+
+  // In-memory development mode
+  const inMem = inMemoryUsers.get(userId);
+  if (inMem) {
+    return res.json({ user: { ...inMem, id: inMem.user_id, fullName: inMem.display_name } });
+  }
+  return res.json({
+    user: {
+      user_id: req.user.userId,
+      id: req.user.userId,
+      email: req.user.email,
+      display_name: req.user.displayName,
+      fullName: req.user.displayName,
+    },
+  });
 });
 
 // ============================================================================
@@ -407,7 +345,7 @@ async function enrichReviewsWithNames(reviews) {
     try {
       nameMap = await getDisplayNamesByIds(db, userIds);
     } catch (err) {
-      console.warn('[UniVerse Forum] getDisplayNamesByIds failed, falling back:', err.message);
+      console.warn('[UniVerse Forum] Could not load reviewer names:', err.message);
     }
   }
 
@@ -415,7 +353,7 @@ async function enrichReviewsWithNames(reviews) {
     ...r,
     reviewerName:
       nameMap.get(r.user_id) ??
-      inMemoryUsers.get(r.user_id)?.display_name ??
+      (db ? undefined : inMemoryUsers.get(r.user_id)?.display_name) ??
       r.reviewerName ??
       'Student',
   }));
@@ -461,7 +399,7 @@ app.post('/api/reviews', authenticateToken, async (req, res) => {
   };
 
   const fallbackName =
-    req.user.displayName || inMemoryUsers.get(req.user.userId)?.display_name || 'Student';
+    req.user.displayName || (!db && inMemoryUsers.get(req.user.userId)?.display_name) || 'Student';
 
   if (forumDb) {
     try {
@@ -472,11 +410,11 @@ app.post('/api/reviews', authenticateToken, async (req, res) => {
       if (err.message?.includes('uq_user_target_review') || err.code === '23505') {
         return res.status(409).json({ error: 'You have already reviewed this item.' });
       }
-      console.warn('[UniVerse Forum] createReview DB error, using in-memory fallback:', err.message);
+      throw err;
     }
   }
 
-  // In-memory fallback
+  // In-memory development mode
   const dup = inMemoryReviews.find(
     (r) => r.user_id === payload.user_id && r.target_type === payload.target_type && r.target_id === payload.target_id
   );
@@ -506,14 +444,10 @@ app.get('/api/reviews', async (req, res) => {
   const off = Math.max(0, Number(offset) || 0);
 
   if (forumDb) {
-    try {
-      const result = await getReviewsByTarget(forumDb, target_type, normalizedTargetId, lim, off);
-      const summary = await getReviewSummary(forumDb, target_type, normalizedTargetId);
-      const enriched = await enrichReviewsWithNames(result.reviews);
-      return res.json({ reviews: enriched, total: result.total, summary });
-    } catch (err) {
-      console.warn('[UniVerse Forum] getReviewsByTarget DB error, using in-memory fallback:', err.message);
-    }
+    const result = await getReviewsByTarget(forumDb, target_type, normalizedTargetId, lim, off);
+    const summary = await getReviewSummary(forumDb, target_type, normalizedTargetId);
+    const enriched = await enrichReviewsWithNames(result.reviews);
+    return res.json({ reviews: enriched, total: result.total, summary });
   }
 
   const filtered = inMemoryReviews
@@ -545,12 +479,8 @@ app.get('/api/reviews/summary', async (req, res) => {
   const normalizedTargetId = String(target_id).trim();
 
   if (forumDb) {
-    try {
-      const summary = await getReviewSummary(forumDb, target_type, normalizedTargetId);
-      return res.json(summary);
-    } catch (err) {
-      console.warn('[UniVerse Forum] getReviewSummary DB error, using in-memory fallback:', err.message);
-    }
+    const summary = await getReviewSummary(forumDb, target_type, normalizedTargetId);
+    return res.json(summary);
   }
 
   const filtered = inMemoryReviews.filter(
@@ -665,12 +595,8 @@ app.post('/api/course-plans/posts', authenticateToken, async (req, res) => {
   };
 
   if (forumDb) {
-    try {
-      const plan = await createPostedCoursePlan(forumDb, payload);
-      return res.status(201).json({ success: true, plan });
-    } catch (err) {
-      console.warn('[UniVerse Forum] createPostedCoursePlan DB error, using in-memory fallback:', err.message);
-    }
+    const plan = await createPostedCoursePlan(forumDb, payload);
+    return res.status(201).json({ success: true, plan });
   }
 
   const now = new Date().toISOString();
@@ -683,19 +609,15 @@ app.get('/api/course-plans/posts', async (req, res) => {
   const { major_id, limit = '20', offset = '0' } = req.query;
 
   if (forumDb) {
-    try {
-      const result = await getPostedCoursePlans(forumDb, major_id || undefined, Number(limit), Number(offset));
-      // Attach review summaries
-      const plans = await Promise.all(
-        result.plans.map(async (plan) => {
-          const summary = await getReviewSummary(forumDb, 'course_plan', String(plan.plan_id));
-          return { ...plan, avg_rating: summary.avg_rating, review_count: summary.count };
-        })
-      );
-      return res.json({ plans, total: result.total });
-    } catch (err) {
-      console.warn('[UniVerse Forum] getPostedCoursePlans DB error, using in-memory fallback:', err.message);
-    }
+    const result = await getPostedCoursePlans(forumDb, major_id || undefined, Number(limit), Number(offset));
+    // Attach review summaries
+    const plans = await Promise.all(
+      result.plans.map(async (plan) => {
+        const summary = await getReviewSummary(forumDb, 'course_plan', String(plan.plan_id));
+        return { ...plan, avg_rating: summary.avg_rating, review_count: summary.count };
+      })
+    );
+    return res.json({ plans, total: result.total });
   }
 
   let filtered = inMemoryCoursePlans.filter((p) => p.is_public);
@@ -715,14 +637,10 @@ app.get('/api/course-plans/posts/:id', async (req, res) => {
   const planId = Number(req.params.id);
 
   if (forumDb) {
-    try {
-      const plan = await getPostedCoursePlanById(forumDb, planId);
-      if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
-      const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
-      return res.json({ plan, reviews });
-    } catch (err) {
-      console.warn('[UniVerse Forum] getPostedCoursePlanById DB error, using in-memory fallback:', err.message);
-    }
+    const plan = await getPostedCoursePlanById(forumDb, planId);
+    if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
+    const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
+    return res.json({ plan, reviews });
   }
 
   const plan = inMemoryCoursePlans.find((p) => p.plan_id === planId);
@@ -784,12 +702,8 @@ app.post('/api/forum/roommates', authenticateToken, async (req, res) => {
   };
 
   if (forumDb) {
-    try {
-      const post = await createRoommatePost(forumDb, payload);
-      return res.status(201).json({ success: true, post });
-    } catch (err) {
-      console.warn('[UniVerse Forum] createRoommatePost DB error, using in-memory fallback:', err.message);
-    }
+    const post = await createRoommatePost(forumDb, payload);
+    return res.status(201).json({ success: true, post });
   }
 
   const now = new Date().toISOString();
@@ -812,12 +726,8 @@ app.get('/api/forum/roommates', async (req, res) => {
   };
 
   if (forumDb) {
-    try {
-      const result = await queryRoommatePosts(forumDb, filters);
-      return res.json(result);
-    } catch (err) {
-      console.warn('[UniVerse Forum] queryRoommatePosts DB error, using in-memory fallback:', err.message);
-    }
+    const result = await queryRoommatePosts(forumDb, filters);
+    return res.json(result);
   }
 
   let filtered = inMemoryRoommatePosts.filter((p) => p.status === status);
@@ -834,13 +744,9 @@ app.get('/api/forum/roommates/:id', async (req, res) => {
   const postId = Number(req.params.id);
 
   if (forumDb) {
-    try {
-      const result = await getRoommatePostById(forumDb, postId);
-      if (!result) return res.status(404).json({ error: 'Post not found.' });
-      return res.json(result);
-    } catch (err) {
-      console.warn('[UniVerse Forum] getRoommatePostById DB error, using in-memory fallback:', err.message);
-    }
+    const result = await getRoommatePostById(forumDb, postId);
+    if (!result) return res.status(404).json({ error: 'Post not found.' });
+    return res.json(result);
   }
 
   const post = inMemoryRoommatePosts.find((p) => p.post_id === postId);
@@ -915,14 +821,10 @@ app.post('/api/forum/roommates/:id/comments', authenticateToken, async (req, res
   };
 
   if (forumDb) {
-    try {
-      const postExists = await forumDb.selectFrom('roommate_posts').select('post_id').where('post_id', '=', postId).executeTakeFirst();
-      if (!postExists) return res.status(404).json({ error: 'Post not found.' });
-      const comment = await addCommentToPost(forumDb, payload);
-      return res.status(201).json({ success: true, comment });
-    } catch (err) {
-      console.warn('[UniVerse Forum] addCommentToPost DB error, using in-memory fallback:', err.message);
-    }
+    const postExists = await forumDb.selectFrom('roommate_posts').select('post_id').where('post_id', '=', postId).executeTakeFirst();
+    if (!postExists) return res.status(404).json({ error: 'Post not found.' });
+    const comment = await addCommentToPost(forumDb, payload);
+    return res.status(201).json({ success: true, comment });
   }
 
   const postExists = inMemoryRoommatePosts.find((p) => p.post_id === postId);
@@ -994,6 +896,10 @@ app.use((err, req, res, _next) => {
     return res.status(status).json({ error });
   }
   console.error('[UniVerse Server] Unhandled error:', err);
+  // Unique constraint violation
+  if (err?.code === '23505') {
+    return res.status(409).json({ error: 'That already exists.' });
+  }
   res.status(500).json({ error: 'Internal server error.' });
 });
 
