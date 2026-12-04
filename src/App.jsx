@@ -42,18 +42,25 @@ export default function App() {
   useEffect(() => {
     apiFetch('/api/auth/me')
       .then((res) => {
-        if (!res.ok) {
-          throw new Error('Session expired');
+        // Only a rejected token ends the session. A server or database error
+        // keeps it, so the next page load can try again.
+        if (res.status === 401 || res.status === 403) {
+          localStorage.removeItem('universe_auth_token');
         }
-        return res.json();
+        return res.ok ? res.json() : {};
       })
       .then((data) => {
         if (data.user) {
           setCurrentUser(data.user);
         }
       })
+<<<<<<< HEAD
       .catch(() => {
         setCurrentUser(null);
+=======
+      .catch((err) => {
+        console.warn('Could not restore the session:', err.message);
+>>>>>>> origin/main
       });
   }, []);
 
