@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
+import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+
+function readCredentialEmail(credential) {
+  try {
+    // Read the unverified claim for UI feedback. The server verifies the token.
+    const payload = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)).email;
+  } catch {
+    return undefined;
+  }
+}
 
 export default function LoginPage({ initialMode = 'login', onNavigateToLanding, onSwitchMode, onAuthSuccess }) {
   // 'login' (Sign In) or 'register' (Sign Up)
@@ -24,21 +36,29 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
       setIsLoading(true);
       setOauthError('');
 
+      const { credential } = credentialResponse;
+      const email = readCredentialEmail(credential);
+      if (typeof email === 'string' && !isCampusEmail(email)) {
+        setOauthError(CAMPUS_EMAIL_REQUIRED);
+        return;
+      }
+
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ credential: credentialResponse.credential }),
+        body: JSON.stringify({ credential }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
       if (!res.ok) {
-        throw new Error(data.error || 'Google authentication failed.');
+        setOauthError(data?.error || 'Unable to sign in with Google. Please try again.');
+        return;
       }
 
-      if (!data.token || !data.user) {
+      if (!data?.token || !data.user) {
         throw new Error('Google authentication failed.');
       }
 
@@ -49,14 +69,14 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
       }
     } catch (err) {
       console.error('OAuth sign in error:', err);
-      setOauthError(err.message || 'Unable to sign in with Google. Please try again.');
+      setOauthError('Unable to sign in with Google. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleError = () => {
-    setOauthError('Google sign in was closed or failed to connect.');
+    setOauthError(`Google sign-in did not complete. ${CAMPUS_EMAIL_REQUIRED}`);
   };
 
   return (
