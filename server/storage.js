@@ -12,8 +12,10 @@ export function allowMemoryFallback() {
 /**
  * Connects to a database and brings its tables up to date.
  *
- * Returns null when no URL is set, or when preparing it failed and in-memory
- * storage is allowed. Otherwise a failure throws, which stops server startup.
+ * Returns null only when no URL is set. A configured database that cannot be
+ * prepared always throws, which stops server startup, even when in-memory
+ * storage is allowed: falling back would let temporary ids from memory end up
+ * in records kept by the other databases.
  */
 export async function openDatabase({ name, url, create, migrate }) {
   if (!url) {
@@ -30,11 +32,7 @@ export async function openDatabase({ name, url, create, migrate }) {
     return db;
   } catch (err) {
     await db?.destroy().catch(() => {});
-    if (!allowMemoryFallback()) {
-      throw new Error(`Could not prepare the ${name} database: ${err.message}`, { cause: err });
-    }
-    console.warn(`[UniVerse Server] Could not prepare the ${name} database, using in-memory storage:`, err.message);
-    return null;
+    throw new Error(`Could not prepare the ${name} database: ${err.message}`, { cause: err });
   }
 }
 
