@@ -17,9 +17,7 @@
  */
 
 import { Router } from 'express';
-import jwt from 'jsonwebtoken';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
-import { readSessionToken } from '../lib/session.js';
 import {
   getRoommatePreferenceByUserId,
   getRoommatePreferencesByUserIds,
@@ -30,6 +28,7 @@ import {
   saveRoommate,
   unsaveRoommate,
   createRoommateRequest,
+  getPendingRoommateRequest,
   getRoommateRequestsForUser,
   getRoommateRequestById,
   updateRoommateRequestStatus,
@@ -333,18 +332,8 @@ let inMemoryRequestIdSeq = 1;
  *   jwtSecret: string
  * }} deps
  */
-export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, jwtSecret }) {
+export function createRoommatesRouter({ roommateDb, userDb, authenticateToken }) {
   const router = Router();
-
-  /** Attaches req.user when a valid Bearer token is present, without failing anonymous reads. */
-  function optionalAuth(req, _res, next) {
-    const token = readSessionToken(req);
-    if (!token) return next();
-    jwt.verify(token, jwtSecret, (err, user) => {
-      if (!err && user) req.user = user;
-      next();
-    });
-  }
 
   async function loadUserSummaryMap(userIds) {
     if (!userDb || userIds.length === 0) return new Map();
@@ -358,12 +347,13 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
 
   // -------------------------------------------------------------------------
   // GET /api/roommates
-  // Public (optional JWT). Returns active seeking candidates without emails.
+  // Auth required. Returns active seeking candidates without emails.
   // Query params: q, maxBudget, minBudget, sleepSchedule, cleanliness,
   //               petsOk, smokingOk, includeSelf, limit, offset
   // -------------------------------------------------------------------------
-  router.get('/', optionalAuth, async (req, res) => {
+  router.get('/', authenticateToken, async (req, res) => {
     const callerId = getCurrentUserId(req);
+    if (callerId === null) return res.status(401).json({ error: 'Authentication required.' });
     const {
       q,
       searchQuery,
@@ -711,7 +701,13 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
         if (existing.receiver_id !== userId) {
           return res.status(403).json({ error: 'Only the recipient can respond to this request.' });
         }
+        if (existing.status !== 'pending') {
+          return res.status(409).json({ error: 'This request has already been responded to.' });
+        }
         const updated = await updateRoommateRequestStatus(roommateDb, requestId, status);
+        if (!updated) {
+          return res.status(409).json({ error: 'This request has already been responded to.' });
+        }
         return res.json({ success: true, request: updated });
       } catch (err) {
         console.warn('[roommates] PATCH /requests DB error:', err.message);
@@ -723,6 +719,9 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     if (!existing) return res.status(404).json({ error: 'Request not found.' });
     if (existing.receiver_id !== userId) {
       return res.status(403).json({ error: 'Only the recipient can respond to this request.' });
+    }
+    if (existing.status !== 'pending') {
+      return res.status(409).json({ error: 'This request has already been responded to.' });
     }
     existing.status = status;
     existing.updated_at = new Date().toISOString();
@@ -754,8 +753,35 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     const cleanMessage = message.trim();
 
     if (roommateDb) {
-      const request = await createRoommateRequest(roommateDb, userId, targetUserId, cleanMessage);
-      return res.status(201).json({ success: true, request });
+      try {
+        const [targetPref] = await getRoommatePreferencesByUserIds(roommateDb, [targetUserId]);
+        if (!targetPref || targetPref.is_seeking !== true) {
+          return res.status(404).json({ error: 'Roommate candidate not found or not currently seeking.' });
+        }
+        const existingPending = await getPendingRoommateRequest(roommateDb, userId, targetUserId);
+        if (existingPending) {
+          return res.status(409).json({ error: 'You already have a pending connection request to this student.' });
+        }
+        const request = await createRoommateRequest(roommateDb, userId, targetUserId, cleanMessage);
+        return res.status(201).json({ success: true, request });
+      } catch (err) {
+        if (err.code === '23505' || err.message?.includes('uq_roommate_pending_request')) {
+          return res.status(409).json({ error: 'You already have a pending connection request to this student.' });
+        }
+        console.warn('[roommates] POST /connect DB error:', err.message);
+        return res.status(500).json({ error: 'Failed to send connection request.' });
+      }
+    }
+
+    const targetPref = inMemoryPrefs.get(targetUserId);
+    if (!targetPref || targetPref.is_seeking !== true) {
+      return res.status(404).json({ error: 'Roommate candidate not found or not currently seeking.' });
+    }
+    const dupPending = inMemoryRequests.find(
+      (r) => r.sender_id === userId && r.receiver_id === targetUserId && r.status === 'pending'
+    );
+    if (dupPending) {
+      return res.status(409).json({ error: 'You already have a pending connection request to this student.' });
     }
 
     const now = new Date().toISOString();
