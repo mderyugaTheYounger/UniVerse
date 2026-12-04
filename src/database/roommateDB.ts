@@ -279,6 +279,28 @@ export async function up(db: Kysely<any>): Promise<void> {
     .on('roommate_requests')
     .column('sender_id')
     .execute();
+
+  // Resolve any legacy duplicate pending requests (keep oldest, delete newer)
+  // before enforcing the partial unique index.
+  await sql`
+    WITH ranked AS (
+      SELECT request_id,
+             ROW_NUMBER() OVER (
+               PARTITION BY sender_id, receiver_id
+               ORDER BY created_at ASC, request_id ASC
+             ) AS rn
+      FROM roommate_requests
+      WHERE status = 'pending'
+    )
+    DELETE FROM roommate_requests
+    WHERE request_id IN (SELECT request_id FROM ranked WHERE rn > 1)
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_roommate_pending_request
+      ON roommate_requests (sender_id, receiver_id)
+      WHERE status = 'pending'
+  `.execute(db);
 }
 
 /**
@@ -730,6 +752,20 @@ export async function getRoommateRequestById(
     .executeTakeFirst();
 }
 
+export async function getPendingRoommateRequest(
+  db: Kysely<RoommateDatabase>,
+  senderId: number,
+  receiverId: number
+): Promise<RoommateRequest | undefined> {
+  return await db
+    .selectFrom('roommate_requests')
+    .selectAll()
+    .where('sender_id', '=', senderId)
+    .where('receiver_id', '=', receiverId)
+    .where('status', '=', 'pending')
+    .executeTakeFirst();
+}
+
 export async function updateRoommateRequestStatus(
   db: Kysely<RoommateDatabase>,
   requestId: number,
@@ -742,6 +778,7 @@ export async function updateRoommateRequestStatus(
       updated_at: sql`CURRENT_TIMESTAMP`,
     })
     .where('request_id', '=', requestId)
+    .where('status', '=', 'pending')
     .returningAll()
     .executeTakeFirst();
 }

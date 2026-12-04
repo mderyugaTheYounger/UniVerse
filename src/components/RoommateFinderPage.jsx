@@ -166,6 +166,7 @@ export default function RoommateFinderPage({
   const [requestsState, setRequestsState] = useState({ incoming: [], outgoing: [] });
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [apiErrorNotice, setApiErrorNotice] = useState(null);
+  const [authRequired, setAuthRequired] = useState(false);
 
   // Connect / Message Modal State
   const [messageTarget, setMessageTarget] = useState(null);
@@ -251,6 +252,14 @@ export default function RoommateFinderPage({
 
   // Fetch filtered candidates from /api/roommates (debounced for keyword input)
   useEffect(() => {
+    if (!currentUser) {
+      setApiCandidates(null);
+      setApiErrorNotice(null);
+      setAuthRequired(false);
+      setIsLoadingCandidates(false);
+      return;
+    }
+
     let cancelled = false;
     const delay = filters.searchQuery ? 200 : 0;
 
@@ -259,6 +268,7 @@ export default function RoommateFinderPage({
       try {
         const data = await fetchRoommates(filters);
         if (cancelled) return;
+        setAuthRequired(false);
         if (Array.isArray(data?.candidates)) {
           setApiCandidates(data.candidates);
           // Track unfiltered pool size when no restrictive filters are active
@@ -276,6 +286,12 @@ export default function RoommateFinderPage({
         }
       } catch (err) {
         if (cancelled) return;
+        if (err?.status === 401 || err?.status === 403) {
+          setAuthRequired(true);
+          setApiCandidates(null);
+          setApiErrorNotice(null);
+          return;
+        }
         // Fall back to mock data if backend is unavailable
         setApiCandidates(null);
         setApiErrorNotice(err.message || 'Unable to reach roommate service; showing offline sample profiles.');
@@ -498,7 +514,18 @@ export default function RoommateFinderPage({
       setMessageTarget(null);
       setMessageText('');
     } catch (err) {
-      showNotice(`Failed to send request: ${err.message}`);
+      if (err?.status === 401 || err?.status === 403) {
+        setAuthRequired(true);
+        setMessageTarget(null);
+        setMessageText('');
+        showNotice('Your session has expired. Please sign in again.');
+        return;
+      }
+      showNotice(err?.status === 409 ? err.message : `Failed to send request: ${err.message}`);
+      if (err?.status === 409) {
+        setMessageTarget(null);
+        setMessageText('');
+      }
     } finally {
       setIsSendingMessage(false);
     }
@@ -515,6 +542,11 @@ export default function RoommateFinderPage({
       }));
       showNotice(`Request ${status}.`);
     } catch (err) {
+      if (err?.status === 401 || (err?.status === 403 && /token/i.test(err.message || ''))) {
+        setAuthRequired(true);
+        showNotice('Your session has expired. Please sign in again.');
+        return;
+      }
       showNotice(`Could not update request: ${err.message}`);
     }
   };
@@ -641,7 +673,37 @@ export default function RoommateFinderPage({
         {/* TAB 1: BROWSE CANDIDATES */}
         {activeTab === 'browse' && (
           <section aria-label="Roommate Candidates Search">
-            {!isUserSeeking ? (
+            {!currentUser || authRequired ? (
+              <div
+                className="roommate-empty-prompt-card"
+                style={{
+                  textAlign: 'center',
+                  padding: '56px 24px',
+                  backgroundColor: 'var(--white)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '6px',
+                  marginBottom: '24px',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <h2 style={{ color: 'var(--niner-green)', marginBottom: '10px' }}>
+                  Sign in to browse roommates
+                </h2>
+                <p style={{ color: 'var(--text-muted)', maxWidth: '520px', margin: '0 auto 24px', lineHeight: 1.6 }}>
+                  The Charlotte roommate directory is restricted to signed-in UNC Charlotte students.
+                </p>
+                {onNavigateToSignIn && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={onNavigateToSignIn}
+                    style={{ fontSize: '15px', padding: '10px 24px' }}
+                  >
+                    Sign In
+                  </button>
+                )}
+              </div>
+            ) : !isUserSeeking ? (
               <div
                 className="roommate-empty-prompt-card"
                 style={{
