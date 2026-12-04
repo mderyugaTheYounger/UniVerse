@@ -32,7 +32,7 @@ export function buildRoommateSyncPayload(userProfile) {
     degree_level: base.degreeLevel || 'Undergraduate',
     graduation_year: base.gradYear ? Number(base.gradYear) || null : null,
     bio: base.bio || null,
-    interests: amenities.length > 0 ? amenities.join(', ') : null,
+    interests: base.interests || null,
   };
 }
 

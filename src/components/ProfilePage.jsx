@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import './ProfilePage.css';
 import ProfilePictureEditor from './ProfilePictureEditor';
+import { apiFetch } from '../api/http';
 import {
   buildRoommateSyncPayload,
+  fetchMyRoommatePreference,
   saveMyRoommatePreference,
 } from '../api/roommates';
 import {
@@ -33,17 +35,116 @@ export default function ProfilePage({
   onNavigateToLanding,
   onNavigateToCatalog,
   onNavigateToRoommates,
+  onNavigateToMap,
 }) {
-  // Initialize state cleanly from local storage without hardcoded dummy values
+  // Initialize state cleanly from user-scoped localStorage cache as initial/fallback state
   const [profile, setProfile] = useState(() => loadUserProfile(currentUser));
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [prevUser, setPrevUser] = useState(currentUser);
 
   // Sync if currentUser context updates from auth session without effect cascade
   if (currentUser !== prevUser) {
     setPrevUser(currentUser);
     setProfile(loadUserProfile(currentUser));
+    setSaveError('');
   }
+
+  // Hydrate from server (/api/users/me/profile + /api/roommates/me); fall back to user-scoped localStorage on failure
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    const userId = currentUser?.user_id ?? currentUser?.id;
+
+    async function loadFromServer() {
+      try {
+        const [userRes, prefData] = await Promise.all([
+          apiFetch('/api/users/me/profile'),
+          fetchMyRoommatePreference().catch((err) => {
+            if (err?.status === 401 || err?.status === 403) throw err;
+            return null;
+          }),
+        ]);
+
+        if (cancelled) return;
+        if (userRes.status === 401 || userRes.status === 403) {
+          setSaveError('Your session has expired. Please sign in again.');
+          return;
+        }
+        if (!userRes.ok) {
+          return; // Keep user-scoped localStorage fallback
+        }
+
+        const userData = await userRes.json();
+        const serverUser = userData?.profile;
+        const serverPref = prefData?.preference;
+        if (!serverUser) return;
+
+        const mapCleanlinessFromDb = (val) =>
+          val === 'neat' ? 'Neat & Organized' : val === 'relaxed' ? 'Relaxed' : 'Moderate';
+        const mapSleepFromDb = (val) =>
+          val === 'early_bird' ? 'Early Bird' : val === 'night_owl' ? 'Night Owl' : 'Flexible';
+
+        setProfile((prev) => {
+          const merged = {
+            base: {
+              ...prev.base,
+              displayName: serverUser.display_name ?? prev.base.displayName,
+              campusEmail: serverUser.email ?? prev.base.campusEmail,
+              major: serverUser.major ?? '',
+              gradYear:
+                serverUser.graduation_year != null ? String(serverUser.graduation_year) : '',
+              degreeLevel: serverUser.degree_level ?? prev.base.degreeLevel,
+              genderIdentity: serverUser.gender_identity ?? '',
+              bio: serverUser.bio ?? '',
+              interests: serverUser.interests ?? '',
+              contact: {
+                preferred: serverUser.contact_preferred ?? prev.base.contact.preferred,
+                phone: serverUser.contact_phone ?? '',
+                socialHandle: serverUser.contact_social_handle ?? '',
+              },
+            },
+            preferences: serverPref
+              ? {
+                  ...prev.preferences,
+                  isSeekingRoommate: Boolean(serverPref.is_seeking),
+                  cleanliness: mapCleanlinessFromDb(serverPref.cleanliness),
+                  sleepSchedule: mapSleepFromDb(serverPref.sleep_schedule),
+                  studyHabit: serverPref.study_habit ?? prev.preferences.studyHabit,
+                  socialHabit: serverPref.social_habit ?? prev.preferences.socialHabit,
+                  smoking: serverPref.smoking_policy ?? prev.preferences.smoking,
+                  overnightGuests:
+                    serverPref.overnight_guests ?? prev.preferences.overnightGuests,
+                  petPolicy: serverPref.pet_policy ?? prev.preferences.petPolicy,
+                  budgetMax: serverPref.budget_max ?? prev.preferences.budgetMax,
+                  moveInTerm: serverPref.move_in_term ?? prev.preferences.moveInTerm,
+                  preferredAreas: Array.isArray(serverPref.preferred_areas)
+                    ? serverPref.preferred_areas
+                    : prev.preferences.preferredAreas,
+                  amenities: Array.isArray(serverPref.amenities)
+                    ? serverPref.amenities
+                    : prev.preferences.amenities,
+                }
+              : prev.preferences,
+          };
+          saveUserProfile(merged, userId);
+          return merged;
+        });
+      } catch (err) {
+        if (cancelled) return;
+        if (err?.status === 401 || err?.status === 403) {
+          setSaveError('Your session has expired. Please sign in again.');
+        }
+        // Otherwise keep user-scoped localStorage fallback
+      }
+    }
+
+    loadFromServer();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
 
   // Handlers for Universal Base Attributes
   const handleBaseChange = (field, value) => {
@@ -131,19 +232,66 @@ export default function ProfilePage({
     });
   };
 
-  // Save profile to persistent storage
-  const handleSaveProfile = (e) => {
+  // Save profile to both backend endpoints and user-scoped localStorage cache
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    saveUserProfile(profile, currentUser?.user_id ?? currentUser?.id);
-    if (currentUser) {
-      saveMyRoommatePreference(buildRoommateSyncPayload(profile)).catch((err) => {
-        console.warn('[ProfilePage] Roommate preference API sync failed:', err.message);
-      });
+    setSaveError('');
+    setShowSaveSuccess(false);
+
+    const userId = currentUser?.user_id ?? currentUser?.id;
+    saveUserProfile(profile, userId);
+
+    if (!currentUser) {
+      setSaveError('Please sign in to save your profile to the server.');
+      return;
     }
-    setShowSaveSuccess(true);
-    setTimeout(() => {
-      setShowSaveSuccess(false);
-    }, 4500);
+
+    setIsSaving(true);
+    try {
+      const userPayload = {
+        display_name: profile.base.displayName,
+        major: profile.base.major || null,
+        degree_level: profile.base.degreeLevel || null,
+        gender_identity: profile.base.genderIdentity || null,
+        bio: profile.base.bio || null,
+        interests: profile.base.interests || null,
+        graduation_year: profile.base.gradYear ? Number(profile.base.gradYear) || null : null,
+        contact_preferred: profile.base.contact?.preferred || null,
+        contact_phone: profile.base.contact?.phone || null,
+        contact_social_handle: profile.base.contact?.socialHandle || null,
+      };
+
+      const userRes = await apiFetch('/api/users/me/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userPayload),
+      });
+
+      if (userRes.status === 401 || userRes.status === 403) {
+        setSaveError('Your session has expired. Please sign in again.');
+        return;
+      }
+      if (!userRes.ok) {
+        const body = await userRes.json().catch(() => ({}));
+        setSaveError(body?.error || `Failed to save profile (${userRes.status}).`);
+        return;
+      }
+
+      await saveMyRoommatePreference(buildRoommateSyncPayload(profile));
+
+      setShowSaveSuccess(true);
+      setTimeout(() => {
+        setShowSaveSuccess(false);
+      }, 4500);
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setSaveError('Your session has expired. Please sign in again.');
+      } else {
+        setSaveError(err?.message || 'Failed to save profile or roommate preferences.');
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Reset to last saved state
@@ -173,6 +321,11 @@ export default function ProfilePage({
           {onNavigateToCatalog && (
             <button type="button" className="profile-nav-btn" onClick={onNavigateToCatalog}>
               Course Catalog
+            </button>
+          )}
+          {onNavigateToMap && (
+            <button type="button" className="profile-nav-btn" onClick={onNavigateToMap}>
+              Housing Map
             </button>
           )}
           {profile.preferences.isSeekingRoommate && onNavigateToRoommates && (
@@ -225,6 +378,32 @@ export default function ProfilePage({
 
       {/* Main Profile Form */}
       <main className="profile-container">
+        {saveError && (
+          <div
+            className="profile-error-alert"
+            role="alert"
+            style={{
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fca5a5',
+              color: '#991b1b',
+              padding: '12px 16px',
+              borderRadius: '6px',
+              marginBottom: '16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span>{saveError}</span>
+            <button
+              type="button"
+              onClick={() => setSaveError('')}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
+            >
+              &times;
+            </button>
+          </div>
+        )}
         {showSaveSuccess && (
           <div className="profile-success-alert" role="status">
             <span>
@@ -337,6 +516,17 @@ export default function ProfilePage({
                   placeholder="Share a short bio, study interests, campus clubs, or academic goals..."
                   value={profile.base.bio}
                   onChange={(e) => handleBaseChange('bio', e.target.value)}
+                />
+              </div>
+
+              <div className="form-field full-width">
+                <label htmlFor="interests">Interests &amp; Hobbies</label>
+                <input
+                  id="interests"
+                  type="text"
+                  placeholder="e.g. Hiking, Intramural soccer, Board games (comma-separated)"
+                  value={profile.base.interests || ''}
+                  onChange={(e) => handleBaseChange('interests', e.target.value)}
                 />
               </div>
 
@@ -694,8 +884,8 @@ export default function ProfilePage({
           {/* Form Actions Footer */}
           <div className="profile-actions">
             <div>
-              <button type="submit" className="save-profile-btn">
-                Save Profile
+              <button type="submit" className="save-profile-btn" disabled={isSaving}>
+                {isSaving ? 'Saving...' : 'Save Profile'}
               </button>
             </div>
             <div>

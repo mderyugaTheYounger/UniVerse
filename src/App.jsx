@@ -111,6 +111,7 @@ export default function App() {
           onNavigateToLanding={() => setCurrentView('landing')}
           onNavigateToCatalog={() => setCurrentView('catalog')}
           onNavigateToRoommates={navigateToRoommates}
+          onNavigateToMap={() => setCurrentView('map')}
         />
       )}
 
