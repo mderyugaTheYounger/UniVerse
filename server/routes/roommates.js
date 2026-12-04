@@ -328,8 +328,7 @@ let inMemoryRequestIdSeq = 1;
  * @param {{
  *   roommateDb: import('kysely').Kysely<any> | null,
  *   userDb: import('kysely').Kysely<any> | null,
- *   authenticateToken: import('express').RequestHandler,
- *   jwtSecret: string
+ *   authenticateToken: import('express').RequestHandler
  * }} deps
  */
 export function createRoommatesRouter({ roommateDb, userDb, authenticateToken }) {

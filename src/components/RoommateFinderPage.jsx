@@ -286,7 +286,7 @@ export default function RoommateFinderPage({
         }
       } catch (err) {
         if (cancelled) return;
-        if (err?.status === 401) {
+        if (err?.status === 401 || err?.status === 403) {
           setAuthRequired(true);
           setApiCandidates(null);
           setApiErrorNotice(null);
@@ -514,6 +514,13 @@ export default function RoommateFinderPage({
       setMessageTarget(null);
       setMessageText('');
     } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setAuthRequired(true);
+        setMessageTarget(null);
+        setMessageText('');
+        showNotice('Your session has expired. Please sign in again.');
+        return;
+      }
       showNotice(err?.status === 409 ? err.message : `Failed to send request: ${err.message}`);
       if (err?.status === 409) {
         setMessageTarget(null);
@@ -535,6 +542,11 @@ export default function RoommateFinderPage({
       }));
       showNotice(`Request ${status}.`);
     } catch (err) {
+      if (err?.status === 401 || (err?.status === 403 && /token/i.test(err.message || ''))) {
+        setAuthRequired(true);
+        showNotice('Your session has expired. Please sign in again.');
+        return;
+      }
       showNotice(`Could not update request: ${err.message}`);
     }
   };

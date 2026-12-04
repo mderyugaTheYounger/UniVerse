@@ -6,9 +6,14 @@ import { createRoommatesRouter } from './routes/roommates.js';
 function createAuthMiddleware() {
   return (req, res, next) => {
     const header = req.headers.authorization || '';
-    const match = header.match(/^Bearer user-(\d+)$/);
-    if (!match) {
+    const cookieMatch = (req.headers.cookie || '').match(/universe_session=([^;]+)/);
+    const token = header.startsWith('Bearer ') ? header.slice(7) : cookieMatch?.[1];
+    if (!token) {
       return res.status(401).json({ error: 'Authentication required.' });
+    }
+    const match = token.match(/^user-(\d+)$/);
+    if (!match) {
+      return res.status(403).json({ error: 'Invalid or expired token.' });
     }
     req.user = { userId: Number(match[1]) };
     next();
@@ -49,25 +54,61 @@ function createMockRoommateDb({
   return {
     selectFrom(table) {
       const filters = [];
+      let isCountQuery = false;
       return {
         selectAll() {
           return this;
         },
-        where(col, _op, val) {
-          filters.push([col, val]);
+        select(arg) {
+          if (typeof arg === 'function') isCountQuery = true;
+          return this;
+        },
+        where(col, op, val) {
+          if (typeof col === 'string') filters.push([col, op, val]);
+          return this;
+        },
+        orderBy() {
+          return this;
+        },
+        limit() {
+          return this;
+        },
+        offset() {
           return this;
         },
         async execute() {
           if (table === 'roommate_preferences') {
-            const ids = filters.find(([c]) => c === 'user_id')?.[1] || [];
-            return ids.map((id) => prefs.get(id)).filter(Boolean);
+            const inFilter = filters.find(([c, op]) => c === 'user_id' && op === 'in');
+            if (inFilter) {
+              return inFilter[2].map((id) => prefs.get(id)).filter(Boolean);
+            }
+            return Array.from(prefs.values()).filter((row) =>
+              filters.every(([col, op, val]) => {
+                if (op === '=') return row[col] === val;
+                if (op === '!=') return row[col] !== val;
+                return true;
+              })
+            );
+          }
+          if (table === 'saved_roommates') {
+            return [];
           }
           return [];
         },
         async executeTakeFirst() {
+          if (table === 'roommate_preferences' && isCountQuery) {
+            const count = Array.from(prefs.values()).filter((row) =>
+              filters.every(([col, op, val]) => {
+                if (op === '=') return row[col] === val;
+                if (op === '!=') return row[col] !== val;
+                return true;
+              })
+            ).length;
+            return { count };
+          }
           if (table === 'roommate_requests') {
             for (const row of requests.values()) {
-              if (filters.every(([col, val]) => row[col] === val)) {
+              if (filters.every(([col, _op, val]) => row[col] === val)) {
                 return row;
               }
             }
@@ -145,6 +186,39 @@ test('GET /api/roommates returns 401 when unauthenticated', async () => {
   try {
     const res = await fetch(`${baseUrl}/api/roommates`);
     assert.equal(res.status, 401);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /api/roommates returns 403 for invalid session cookie', async () => {
+  const { baseUrl, close } = await startTestServer(createMockRoommateDb());
+  try {
+    const res = await fetch(`${baseUrl}/api/roommates`, {
+      headers: { cookie: 'universe_session=expired-or-invalid' },
+    });
+    assert.equal(res.status, 403);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /api/roommates returns 200 with seeking candidates when authenticated', async () => {
+  const prefs = new Map([
+    [1, { user_id: 1, is_seeking: true, budget_max: 900, preferred_areas: [], amenities: [] }],
+    [2, { user_id: 2, is_seeking: true, budget_max: 850, preferred_areas: [], amenities: [] }],
+    [3, { user_id: 3, is_seeking: false, budget_max: 800, preferred_areas: [], amenities: [] }],
+  ]);
+  const { baseUrl, close } = await startTestServer(createMockRoommateDb({ prefs }));
+  try {
+    const res = await fetch(`${baseUrl}/api/roommates`, {
+      headers: { cookie: 'universe_session=user-1' },
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.total, 1);
+    assert.equal(data.candidates.length, 1);
+    assert.equal(data.candidates[0].user_id, 2);
   } finally {
     await close();
   }

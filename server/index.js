@@ -342,7 +342,7 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken }));
 
 // Roommate matching, saved bookmarks, and connection requests – dedicated router
-app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authenticateToken, jwtSecret: JWT_SECRET }));
+app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authenticateToken }));
 
 // ---------------------------------------------------------------------------
 // Reviews  –  POST /api/reviews  |  GET /api/reviews

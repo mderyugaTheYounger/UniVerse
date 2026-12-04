@@ -280,7 +280,7 @@ export async function up(db: Kysely<any>): Promise<void> {
     .column('sender_id')
     .execute();
 
-  // Resolve any legacy duplicate pending requests (keep oldest, decline newer)
+  // Resolve any legacy duplicate pending requests (keep oldest, delete newer)
   // before enforcing the partial unique index.
   await sql`
     WITH ranked AS (
@@ -292,8 +292,7 @@ export async function up(db: Kysely<any>): Promise<void> {
       FROM roommate_requests
       WHERE status = 'pending'
     )
-    UPDATE roommate_requests
-    SET status = 'declined', updated_at = CURRENT_TIMESTAMP
+    DELETE FROM roommate_requests
     WHERE request_id IN (SELECT request_id FROM ranked WHERE rn > 1)
   `.execute(db);
 

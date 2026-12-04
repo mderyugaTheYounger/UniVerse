@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS roommate_requests (
 CREATE INDEX IF NOT EXISTS idx_roommate_requests_receiver ON roommate_requests (receiver_id, status);
 CREATE INDEX IF NOT EXISTS idx_roommate_requests_sender   ON roommate_requests (sender_id);
 
--- Resolve any legacy duplicate pending requests (keep oldest, decline newer)
+-- Resolve any legacy duplicate pending requests (keep oldest, delete newer)
 -- before enforcing the partial unique index.
 WITH ranked AS (
   SELECT request_id,
@@ -77,8 +77,7 @@ WITH ranked AS (
   FROM roommate_requests
   WHERE status = 'pending'
 )
-UPDATE roommate_requests
-SET status = 'declined', updated_at = CURRENT_TIMESTAMP
+DELETE FROM roommate_requests
 WHERE request_id IN (SELECT request_id FROM ranked WHERE rn > 1);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_roommate_pending_request
