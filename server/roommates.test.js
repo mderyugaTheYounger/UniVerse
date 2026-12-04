@@ -108,7 +108,7 @@ function createMockRoommateDb({
           }
           if (table === 'roommate_requests') {
             for (const row of requests.values()) {
-              if (filters.every(([col, _op, val]) => row[col] === val)) {
+              if (filters.every(([col, , val]) => row[col] === val)) {
                 return row;
               }
             }
