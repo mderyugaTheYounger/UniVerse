@@ -210,7 +210,15 @@ export function createS3Router({
     if (!found) {
       return res.status(404).json({ error: 'User not found.' });
     }
-    const state = isSelf ? (await confirmPending(db, found)).state : found;
+    let state = found;
+    if (isSelf) {
+      // If S3 can't be checked right now, still show the picture we already have
+      try {
+        state = (await confirmPending(db, found)).state;
+      } catch (err) {
+        console.warn(`Could not check the pending upload for user ${userId}:`, err);
+      }
+    }
     // s3_object_key is always a verified picture, even while a new one uploads
     if (!state.s3_object_key) {
       return res

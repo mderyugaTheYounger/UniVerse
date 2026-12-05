@@ -119,10 +119,20 @@ function isImageHeader(bytes: Uint8Array): boolean {
   );
 }
 
+/** True if S3 answered that the object does not exist. */
+function isNotFound(err: unknown): boolean {
+  const { name, $metadata } = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return name === 'NotFound' || $metadata?.httpStatusCode === 404;
+}
+
 /**
  * Checks what was actually uploaded at `key`: S3 only enforces the declared
- * content type, not the file's contents. A failed read throws, so that a
- * temporary S3 error is never mistaken for a bad file.
+ * content type, not the file's contents. Only "not found" counts as missing.
+ * Any other S3 error (permissions, outage) throws, so it is never mistaken for
+ * a missing or bad file.
+ *
+ * Note: S3 reports a missing object as 403, not 404, unless the credentials
+ * also allow s3:ListBucket on the bucket.
  */
 export async function inspectUpload(key: string): Promise<'missing' | 'invalid' | 'valid'> {
   const { client, bucket } = config();
@@ -130,8 +140,9 @@ export async function inspectUpload(key: string): Promise<'missing' | 'invalid' 
   try {
     const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
     size = head.ContentLength ?? 0;
-  } catch {
-    return 'missing';
+  } catch (err) {
+    if (isNotFound(err)) return 'missing';
+    throw err;
   }
   if (size < 1 || size > MAX_UPLOAD_BYTES) return 'invalid';
 
