@@ -15,6 +15,7 @@ import {
   syncProfileAndRoommate,
 } from '../utils/profileSync';
 import {
+  clearUserProfile,
   loadUserProfile,
   saveUserProfile,
   DEGREE_LEVEL_OPTIONS,
@@ -39,6 +40,7 @@ import {
 export default function ProfilePage({
   currentUser,
   onLogout,
+  onAccountDeleted,
   onNavigateToLanding,
   onNavigateToCatalog,
   onNavigateToRoommates,
@@ -50,6 +52,10 @@ export default function ProfilePage({
   const [saveError, setSaveError] = useState('');
   const [roommateSyncError, setRoommateSyncError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [privacyError, setPrivacyError] = useState('');
   const [prevUser, setPrevUser] = useState(currentUser);
   const dirtyFieldsRef = useRef(new Set());
   const requestSeqRef = useRef(0);
@@ -316,6 +322,81 @@ export default function ProfilePage({
     }
   };
 
+  const handleExportData = async () => {
+    setPrivacyError('');
+    if (!currentUser) {
+      setPrivacyError('Please sign in to export your data.');
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const res = await apiFetch('/api/users/me/export');
+      if (res.status === 401 || res.status === 403) {
+        setPrivacyError('Your session has expired. Please sign in again.');
+        return;
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setPrivacyError(body?.error || `Failed to export data (${res.status}).`);
+        return;
+      }
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'universe-data-export.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setPrivacyError('Network error while exporting your data.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setPrivacyError('');
+    if (!currentUser) {
+      setPrivacyError('Please sign in to delete your account.');
+      return;
+    }
+    if (deleteConfirmText.trim() !== 'DELETE') {
+      setPrivacyError('Type DELETE in the confirmation box to permanently delete your account.');
+      return;
+    }
+    setIsDeletingAccount(true);
+    try {
+      const res = await apiFetch('/api/users/me', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmation: 'DELETE' }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        setPrivacyError('Your session has expired. Please sign in again.');
+        return;
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setPrivacyError(body?.error || `Failed to delete account (${res.status}).`);
+        return;
+      }
+      const userId = currentUser?.user_id ?? currentUser?.id;
+      clearUserProfile(userId);
+      if (onAccountDeleted) {
+        onAccountDeleted();
+      } else if (onLogout) {
+        onLogout();
+      }
+    } catch {
+      setPrivacyError('Network error while deleting your account.');
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
+
   // Reset to last saved state
   const handleResetForm = () => {
     setProfile(loadUserProfile(currentUser));
@@ -373,7 +454,7 @@ export default function ProfilePage({
             <div className="profile-titles">
               <h1>{profile.base.displayName || 'Charlotte Student'}</h1>
               <p className="profile-subline">
-                {profile.base.campusEmail || currentUser?.email || 'student@charlotte.edu'} &bull;{' '}
+                {profile.base.campusEmail || currentUser?.email || 'Campus email not set'} &bull;{' '}
                 {profile.base.degreeLevel || 'Student'} &bull; Class of {profile.base.gradYear || '2027'}
               </p>
               {currentUser?.auth_provider === 'google' && (
@@ -511,7 +592,7 @@ export default function ProfilePage({
                 <input
                   id="campusEmail"
                   type="email"
-                  placeholder="e.g. mpatel2@charlotte.edu"
+                  placeholder="Enter your UNC Charlotte email"
                   value={profile.base.campusEmail}
                   onChange={(e) => handleBaseChange('campusEmail', e.target.value)}
                   required
@@ -960,6 +1041,104 @@ export default function ProfilePage({
             </div>
           </div>
         </form>
+
+        {/* Account Data Export & Deletion */}
+        <section
+          className="profile-card"
+          aria-labelledby="account-privacy-heading"
+          style={{ marginTop: '24px' }}
+        >
+          <div className="profile-card-header">
+            <h2 id="account-privacy-heading" className="profile-card-title">
+              Account Data &amp; Privacy
+            </h2>
+            <p className="profile-card-desc">
+              Download a copy of your UniVerse data or permanently delete your account.
+            </p>
+          </div>
+
+          {privacyError && (
+            <div
+              role="alert"
+              style={{
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fca5a5',
+                color: '#991b1b',
+                padding: '10px 14px',
+                borderRadius: '6px',
+                marginBottom: '14px',
+              }}
+            >
+              {privacyError}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <div>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportData}
+                disabled={isExporting || !currentUser}
+              >
+                {isExporting ? 'Exporting...' : 'Export My Data (JSON)'}
+              </button>
+            </div>
+
+            <div
+              style={{
+                borderTop: '1px solid var(--border-color, #e5e7eb)',
+                paddingTop: '16px',
+              }}
+            >
+              <p style={{ color: '#991b1b', fontWeight: 600, marginBottom: '8px' }}>
+                Delete Account
+              </p>
+              <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '10px' }}>
+                This permanently removes your profile, roommate preferences, connection requests,
+                reviews, and uploaded profile picture. This cannot be undone.
+              </p>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="delete-confirm-input" style={{ fontSize: '13px' }}>
+                  Type <strong>DELETE</strong> to confirm:
+                </label>
+                <input
+                  id="delete-confirm-input"
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  disabled={isDeletingAccount || !currentUser}
+                  style={{ maxWidth: '160px' }}
+                />
+                <button
+                  type="button"
+                  onClick={handleDeleteAccount}
+                  disabled={
+                    isDeletingAccount || !currentUser || deleteConfirmText.trim() !== 'DELETE'
+                  }
+                  style={{
+                    backgroundColor: '#b91c1c',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '8px 14px',
+                    cursor:
+                      isDeletingAccount || !currentUser || deleteConfirmText.trim() !== 'DELETE'
+                        ? 'not-allowed'
+                        : 'pointer',
+                    opacity:
+                      isDeletingAccount || !currentUser || deleteConfirmText.trim() !== 'DELETE'
+                        ? 0.55
+                        : 1,
+                  }}
+                >
+                  {isDeletingAccount ? 'Deleting...' : 'Permanently Delete Account'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );

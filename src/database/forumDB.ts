@@ -711,3 +711,56 @@ export async function deleteComment(
     .executeTakeFirst();
   return result?.comment_id;
 }
+
+/**
+ * Exports all forum-domain records authored by `userId`.
+ */
+export async function exportUserForumData(
+  db: Kysely<ForumDatabase>,
+  userId: number
+): Promise<{
+  reviews: Review[];
+  posted_course_plans: PostedCoursePlan[];
+  roommate_posts: RoommatePost[];
+  roommate_post_comments: RoommatePostComment[];
+}> {
+  const [reviews, posted_course_plans, roommate_posts, roommate_post_comments] = await Promise.all([
+    db.selectFrom('reviews').selectAll().where('user_id', '=', userId).execute(),
+    db.selectFrom('posted_course_plans').selectAll().where('user_id', '=', userId).execute(),
+    db.selectFrom('roommate_posts').selectAll().where('user_id', '=', userId).execute(),
+    db.selectFrom('roommate_post_comments').selectAll().where('user_id', '=', userId).execute(),
+  ]);
+
+  return { reviews, posted_course_plans, roommate_posts, roommate_post_comments };
+}
+
+/**
+ * Deletes all forum-domain records authored by `userId`, plus any reviews by
+ * other users targeting course plans owned by `userId`, in a single transaction.
+ */
+export async function deleteUserForumData(
+  db: Kysely<ForumDatabase>,
+  userId: number
+): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    const ownedPlans = await trx
+      .selectFrom('posted_course_plans')
+      .select('plan_id')
+      .where('user_id', '=', userId)
+      .execute();
+    const planTargetIds = ownedPlans.map((p) => String(p.plan_id));
+
+    if (planTargetIds.length > 0) {
+      await trx
+        .deleteFrom('reviews')
+        .where('target_type', '=', 'course_plan')
+        .where('target_id', 'in', planTargetIds)
+        .execute();
+    }
+
+    await trx.deleteFrom('roommate_post_comments').where('user_id', '=', userId).execute();
+    await trx.deleteFrom('roommate_posts').where('user_id', '=', userId).execute();
+    await trx.deleteFrom('posted_course_plans').where('user_id', '=', userId).execute();
+    await trx.deleteFrom('reviews').where('user_id', '=', userId).execute();
+  });
+}

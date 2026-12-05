@@ -782,3 +782,49 @@ export async function updateRoommateRequestStatus(
     .returningAll()
     .executeTakeFirst();
 }
+
+/**
+ * Exports all roommate-domain data belonging to `userId`.
+ */
+export async function exportUserRoommateData(
+  db: Kysely<RoommateDatabase>,
+  userId: number
+): Promise<{
+  preference: RoommatePreference | null;
+  saved_roommate_ids: number[];
+  requests: { incoming: RoommateRequest[]; outgoing: RoommateRequest[] };
+}> {
+  const [preference, saved_roommate_ids, requests] = await Promise.all([
+    getRoommatePreferenceByUserId(db, userId),
+    getSavedRoommateIds(db, userId),
+    getRoommateRequestsForUser(db, userId),
+  ]);
+
+  return {
+    preference: preference ?? null,
+    saved_roommate_ids,
+    requests,
+  };
+}
+
+/**
+ * Deletes all roommate-domain records for `userId` in a single transaction.
+ */
+export async function deleteUserRoommateData(
+  db: Kysely<RoommateDatabase>,
+  userId: number
+): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom('roommate_requests')
+      .where((eb) => eb.or([eb('sender_id', '=', userId), eb('receiver_id', '=', userId)]))
+      .execute();
+
+    await trx
+      .deleteFrom('saved_roommates')
+      .where((eb) => eb.or([eb('user_id', '=', userId), eb('target_user_id', '=', userId)]))
+      .execute();
+
+    await trx.deleteFrom('roommate_preferences').where('user_id', '=', userId).execute();
+  });
+}

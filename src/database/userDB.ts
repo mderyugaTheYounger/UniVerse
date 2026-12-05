@@ -857,3 +857,69 @@ export async function discardProfilePictureKey(
     .where('s3_object_key', '=', key)
     .execute();
 }
+
+/**
+ * Exports the owner's account and profile data without sensitive auth secrets
+ * (omits password_hash, google_id, and internal S3 keys).
+ */
+export async function exportUserAccountData(
+  db: Kysely<UserDatabase>,
+  userId: number
+): Promise<{
+  account: Omit<PublicUser, 'google_id' | 's3_object_key' | 'pending_s3_object_key'>;
+  profile: Profile | null;
+} | undefined> {
+  const user = await db
+    .selectFrom('users')
+    .select([
+      'user_id',
+      'university_id',
+      'email',
+      'display_name',
+      'avatar_url',
+      'auth_provider',
+      'upload_status',
+      'created_at',
+    ])
+    .where('user_id', '=', userId)
+    .executeTakeFirst();
+
+  if (!user) return undefined;
+
+  const profile =
+    (await db
+      .selectFrom('profiles')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .executeTakeFirst()) ?? null;
+
+  return { account: user, profile };
+}
+
+/**
+ * Deletes a user account (cascading to profiles) in a transaction and returns
+ * any S3 object keys that were associated with the account.
+ */
+export async function deleteUserAccount(
+  db: Kysely<UserDatabase>,
+  userId: number
+): Promise<{ deleted: boolean; s3Keys: string[] }> {
+  return await db.transaction().execute(async (trx) => {
+    const existing = await trx
+      .selectFrom('users')
+      .select(['user_id', 's3_object_key', 'pending_s3_object_key'])
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+
+    if (!existing) {
+      return { deleted: false, s3Keys: [] };
+    }
+
+    const s3Keys = [existing.s3_object_key, existing.pending_s3_object_key].filter(
+      (k): k is string => typeof k === 'string' && k.length > 0
+    );
+
+    await trx.deleteFrom('users').where('user_id', '=', userId).executeTakeFirst();
+    return { deleted: true, s3Keys };
+  });
+}
