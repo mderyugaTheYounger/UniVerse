@@ -33,7 +33,7 @@ function filterPlaces(places, { category, maxDistance }) {
  * Serves map tack pins and place metadata from map_tack_db (or in-memory mock data
  * only when mapTackDb is null and allowMemoryFallback is enabled).
  */
-export function createMapTacksRouter({ mapTackDb = null, allowMemoryFallback = true } = {}) {
+export function createMapTacksRouter({ mapTackDb = null, allowMemoryFallback = false } = {}) {
   const router = Router();
 
   router.get('/', async (req, res) => {

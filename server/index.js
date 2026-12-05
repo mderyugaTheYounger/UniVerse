@@ -128,65 +128,36 @@ app.use(['/api/reviews', '/api/map-reviews', '/api/course-plans', '/api/forum'],
 app.use('/api/roommates', requireStore(roommateDb));
 
 // Course DB connection (STORY-17)
-let courseDb = null;
-try {
-  if (process.env.COURSE_DATABASE_URL) {
-    courseDb = createCourseDB(process.env.COURSE_DATABASE_URL);
-  }
-} catch (err) {
-  console.warn('[UniVerse Server] Notice: Could not initialize course database pool, using mock catalog fallback:', err.message);
-}
-
-if (courseDb) {
-  try {
-    await migrateCourseDB(courseDb);
-    console.log('[UniVerse Server] Course database ready.');
-  } catch (err) {
-    console.warn('[UniVerse Server] Notice: Could not prepare the course database, using mock catalog fallback:', err.message);
-    await courseDb.destroy().catch(() => {});
-    courseDb = null;
-  }
-}
+const courseDb = await openDatabase({
+  name: 'course',
+  url: process.env.COURSE_DATABASE_URL,
+  create: createCourseDB,
+  migrate: migrateCourseDB,
+});
 
 // Course plan DB connection (STORY-17)
-let coursePlanDb = null;
-try {
-  if (process.env.COURSE_PLAN_DATABASE_URL) {
-    coursePlanDb = createCoursePlanDB(process.env.COURSE_PLAN_DATABASE_URL);
-  }
-} catch (err) {
-  console.warn('[UniVerse Server] Notice: Could not initialize course plan database pool, using in-memory fallback:', err.message);
-}
-
-if (coursePlanDb) {
-  try {
-    await migrateCoursePlanDB(coursePlanDb);
-    console.log('[UniVerse Server] Course plan database ready.');
-  } catch (err) {
-    console.warn('[UniVerse Server] Notice: Could not prepare the course plan database, using in-memory fallback:', err.message);
-    await coursePlanDb.destroy().catch(() => {});
-    coursePlanDb = null;
-  }
-}
+const coursePlanDb = await openDatabase({
+  name: 'course-plan',
+  url: process.env.COURSE_PLAN_DATABASE_URL,
+  create: createCoursePlanDB,
+  migrate: migrateCoursePlanDB,
+});
 
 // Map tack DB connection (STORY-17)
-let mapTackDb = null;
-try {
-  if (process.env.MAP_TACK_DATABASE_URL) {
-    mapTackDb = createMapTackDB(process.env.MAP_TACK_DATABASE_URL);
-  }
-} catch (err) {
-  console.warn('[UniVerse Server] Notice: Could not initialize map tack database pool, using mock place fallback:', err.message);
-}
+const mapTackDb = await openDatabase({
+  name: 'map-tack',
+  url: process.env.MAP_TACK_DATABASE_URL,
+  create: createMapTackDB,
+  migrate: migrateMapTackDB,
+});
 
 if (mapTackDb) {
-  try {
-    await migrateMapTackDB(mapTackDb);
-    console.log('[UniVerse Server] Map tack database ready.');
-  } catch (err) {
-    console.warn('[UniVerse Server] Notice: Could not prepare the map tack database, using mock place fallback:', err.message);
-    await mapTackDb.destroy().catch(() => {});
-    mapTackDb = null;
+  const row = await mapTackDb
+    .selectFrom('map_tacks')
+    .select((eb) => eb.fn.countAll().as('count'))
+    .executeTakeFirst();
+  if (Number(row?.count ?? 0) === 0) {
+    console.warn('[UniVerse Server] Map tack database is empty: run npm run db:seed to populate the campus map.');
   }
 }
 
@@ -992,10 +963,10 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
 });
 
 // Map place pins (STORY-17): PostgreSQL-backed with mock fallback when unconfigured
-app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb }));
+app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb, allowMemoryFallback: allowMemoryFallback() }));
 
 // Course catalog and course plan: real DBs when configured, mock/in-memory otherwise
-app.use(createCourseRouter({ courseDb, coursePlanDb, authenticateToken }));
+app.use(createCourseRouter({ courseDb, coursePlanDb, authenticateToken, allowMemoryFallback: allowMemoryFallback() }));
 
 // User profile, export, and account deletion routes (/api/users/me/*)
 app.use(

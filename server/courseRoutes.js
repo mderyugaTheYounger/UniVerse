@@ -148,7 +148,7 @@ export function createCourseRouter({
   courseDb = null,
   coursePlanDb = null,
   authenticateToken,
-  allowMemoryFallback = true,
+  allowMemoryFallback = false,
 } = {}) {
   if (typeof authenticateToken !== 'function') {
     throw new Error('createCourseRouter requires an authenticateToken middleware.');
@@ -339,7 +339,7 @@ export function createCourseRouter({
     }
 
     if (coursePlanDb) {
-      if (!UUID_RE.test(fields.course_id)) {
+      if (courseDb && !UUID_RE.test(fields.course_id)) {
         return res.status(400).json({ error: 'course_id must be a valid UUID.' });
       }
 

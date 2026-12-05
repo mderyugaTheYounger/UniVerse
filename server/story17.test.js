@@ -167,6 +167,7 @@ test('/api/plan persists via coursePlanDb and never falls back to memory on DB e
   const srv = await startServer((app) =>
     app.use(
       createCourseRouter({
+        courseDb: {},
         coursePlanDb,
         authenticateToken: createJwtAuthMiddleware(),
         allowMemoryFallback: true,

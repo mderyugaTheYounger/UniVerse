@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sql, type Kysely } from 'kysely';
 import { createCourseDB, up as migrateCourseDB, type CourseDatabase } from './courseDB.ts';
+import { createForumDB, up as migrateForumDB } from './forumDB.ts';
 import { createMapTackDB, up as migrateMapTackDB, type MapTackDatabase } from './mapTackDB.ts';
 import {
   mockDepartments,
@@ -407,6 +408,31 @@ async function runSeed(): Promise<void> {
     }
   } else {
     console.log('[db:seed] Skipping course-db (COURSE_DATABASE_URL is not set).');
+  }
+
+  if (process.env.FORUM_DATABASE_URL) {
+    const forumDb = createForumDB(process.env.FORUM_DATABASE_URL);
+    try {
+      await migrateForumDB(forumDb);
+      let updatedCount = 0;
+      for (const c of mockCourses) {
+        const res = await forumDb
+          .updateTable('reviews')
+          .set({ target_id: deterministicUuid('course', c.course_id) })
+          .where('target_type', '=', 'course')
+          .where('target_id', '=', c.course_id)
+          .executeTakeFirst();
+        updatedCount += Number(res.numUpdatedRows ?? 0);
+      }
+      console.log(`[db:seed] Rewrote ${updatedCount} legacy course review target(s) in forum-db.`);
+    } catch (err) {
+      failed = true;
+      console.error('[db:seed] Failed to rewrite legacy review targets in forum-db:', err);
+    } finally {
+      await forumDb.destroy().catch(() => {});
+    }
+  } else {
+    console.log('[db:seed] Skipping forum-db review target rewrite (FORUM_DATABASE_URL is not set).');
   }
 
   if (process.env.MAP_TACK_DATABASE_URL) {
