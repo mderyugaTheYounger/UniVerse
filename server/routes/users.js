@@ -304,6 +304,12 @@ export function createUsersRouter({
       });
     }
 
+    if (!allowMemoryFallback && (!roommateDb || !forumDb)) {
+      return res.status(503).json({
+        error: 'Personal data export is temporarily unavailable because a required database is offline.',
+      });
+    }
+
     try {
       const userData = await exportUserAccountData(userDb, userId);
       if (!userData) return res.status(404).json({ error: 'User not found.' });

@@ -330,8 +330,13 @@ function createMockRelatedDbs() {
   const reviews = [
     { review_id: 1, user_id: 1, target_type: 'map_tack', target_id: 'h-gold-1', rating: 5 },
     { review_id: 2, user_id: 2, target_type: 'map_tack', target_id: 'h-gold-1', rating: 4 },
+    { review_id: 3, user_id: 2, target_type: 'course_plan', target_id: '1', rating: 5 },
+    { review_id: 4, user_id: 2, target_type: 'course_plan', target_id: '99', rating: 4 },
   ];
-  const postedPlans = [{ plan_id: 1, user_id: 1, title: 'My Plan' }];
+  const postedPlans = [
+    { plan_id: 1, user_id: 1, title: 'My Plan' },
+    { plan_id: 99, user_id: 2, title: 'Other Plan' },
+  ];
   const roommatePosts = [{ post_id: 1, user_id: 1, title: 'Looking' }];
   const comments = [{ comment_id: 1, post_id: 1, user_id: 1, content: 'Bump' }];
 
@@ -421,9 +426,15 @@ function createMockRelatedDbs() {
       return {
         async execute(cb) {
           const trx = {
+            selectFrom(table) {
+              if (table === 'posted_course_plans') return makeSelect(postedPlans);
+              return makeSelect([]);
+            },
             deleteFrom(table) {
+              const filters = [];
               return {
-                where() {
+                where(col, op, val) {
+                  filters.push([col, op, val]);
                   return this;
                 },
                 async execute() {
@@ -436,7 +447,13 @@ function createMockRelatedDbs() {
                           ? roommatePosts
                           : comments;
                   for (let i = arr.length - 1; i >= 0; i--) {
-                    if (arr[i].user_id === 1) arr.splice(i, 1);
+                    const row = arr[i];
+                    const matches = filters.every(([col, op, val]) => {
+                      if (op === '=') return row[col] === val;
+                      if (op === 'in') return Array.isArray(val) && val.includes(row[col]);
+                      return false;
+                    });
+                    if (matches) arr.splice(i, 1);
                   }
                 },
               };
@@ -712,6 +729,76 @@ test('DELETE /api/users/me preserves user for idempotent retry after partial DB 
     assert.equal(users.has(1), false);
     assert.equal(state.reviews.some((r) => r.user_id === 1), false);
     assert.match(res.headers.get('set-cookie') || '', /universe_session=;/);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /api/users/me/export returns 503 when roommateDb or forumDb is unavailable', async () => {
+  const users = new Map([
+    [1, { user_id: 1, university_id: 1, email: 'user1@charlotte.edu', display_name: 'User One' }],
+  ]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1 }]]);
+  const { roommateDb, forumDb } = createMockRelatedDbs();
+
+  const noRoommate = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb: null,
+    forumDb,
+  });
+  try {
+    const res = await fetch(`${noRoommate.baseUrl}/api/users/me/export`, {
+      headers: { Authorization: 'Bearer user-1' },
+    });
+    assert.equal(res.status, 503);
+  } finally {
+    await noRoommate.close();
+  }
+
+  const noForum = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb: null,
+  });
+  try {
+    const res = await fetch(`${noForum.baseUrl}/api/users/me/export`, {
+      headers: { Authorization: 'Bearer user-1' },
+    });
+    assert.equal(res.status, 503);
+  } finally {
+    await noForum.close();
+  }
+});
+
+test('DELETE /api/users/me deletes reviews on deleted user course plans without touching unrelated reviews', async () => {
+  const users = new Map([
+    [1, { user_id: 1, university_id: 1, email: 'user1@charlotte.edu', display_name: 'User One' }],
+    [2, { user_id: 2, university_id: 1, email: 'user2@charlotte.edu', display_name: 'User Two' }],
+  ]);
+  const profiles = new Map([
+    [1, { profile_id: 10, user_id: 1 }],
+    [2, { profile_id: 20, user_id: 2 }],
+  ]);
+  const { roommateDb, forumDb, state } = createMockRelatedDbs();
+  const { baseUrl, close } = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb,
+  });
+
+  try {
+    const res = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 200);
+
+    // User 1's own review (1) and User 2's review on User 1's course plan (3) are both deleted
+    assert.equal(state.reviews.some((r) => r.review_id === 1), false);
+    assert.equal(state.reviews.some((r) => r.review_id === 3), false);
+    // Unrelated reviews (2 on map_tack, 4 on User 2's course plan 99) and User 2 remain intact
+    assert.equal(state.reviews.some((r) => r.review_id === 2), true);
+    assert.equal(state.reviews.some((r) => r.review_id === 4), true);
+    assert.equal(state.postedPlans.some((p) => p.plan_id === 99), true);
+    assert.equal(users.has(2), true);
   } finally {
     await close();
   }

@@ -735,13 +735,29 @@ export async function exportUserForumData(
 }
 
 /**
- * Deletes all forum-domain records authored by `userId` in a single transaction.
+ * Deletes all forum-domain records authored by `userId`, plus any reviews by
+ * other users targeting course plans owned by `userId`, in a single transaction.
  */
 export async function deleteUserForumData(
   db: Kysely<ForumDatabase>,
   userId: number
 ): Promise<void> {
   await db.transaction().execute(async (trx) => {
+    const ownedPlans = await trx
+      .selectFrom('posted_course_plans')
+      .select('plan_id')
+      .where('user_id', '=', userId)
+      .execute();
+    const planTargetIds = ownedPlans.map((p) => String(p.plan_id));
+
+    if (planTargetIds.length > 0) {
+      await trx
+        .deleteFrom('reviews')
+        .where('target_type', '=', 'course_plan')
+        .where('target_id', 'in', planTargetIds)
+        .execute();
+    }
+
     await trx.deleteFrom('roommate_post_comments').where('user_id', '=', userId).execute();
     await trx.deleteFrom('roommate_posts').where('user_id', '=', userId).execute();
     await trx.deleteFrom('posted_course_plans').where('user_id', '=', userId).execute();
