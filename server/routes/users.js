@@ -8,7 +8,20 @@
 
 import { Router } from 'express';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
-import { getUserWithProfile } from '../../src/database/userDB.ts';
+import {
+  deleteUserAccount,
+  exportUserAccountData,
+  getProfilePictureState,
+  getUserWithProfile,
+} from '../../src/database/userDB.ts';
+import {
+  deleteUserRoommateData,
+  exportUserRoommateData,
+} from '../../src/database/roommateDB.ts';
+import {
+  deleteUserForumData,
+  exportUserForumData,
+} from '../../src/database/forumDB.ts';
 
 const MAX_TEXT_FIELD = 2000;
 const MIN_GRAD_YEAR = 1900;
@@ -121,11 +134,32 @@ const inMemoryProfiles = new Map();
 /**
  * @param {{
  *   userDb: import('kysely').Kysely<any> | null,
+ *   roommateDb?: import('kysely').Kysely<any> | null,
+ *   forumDb?: import('kysely').Kysely<any> | null,
  *   authenticateToken: import('express').RequestHandler,
- *   allowMemoryFallback?: boolean
+ *   allowMemoryFallback?: boolean,
+ *   deleteS3Object?: (key: string) => Promise<void>,
+ *   isS3ConfiguredFn?: () => boolean,
+ *   sessionCookieName?: string,
+ *   sessionCookieOptions?: object,
  * }} deps
  */
-export function createUsersRouter({ userDb, authenticateToken, allowMemoryFallback = false }) {
+export function createUsersRouter({
+  userDb,
+  roommateDb = null,
+  forumDb = null,
+  authenticateToken,
+  allowMemoryFallback = false,
+  deleteS3Object = null,
+  isS3ConfiguredFn = () => false,
+  sessionCookieName = 'universe_session',
+  sessionCookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+  },
+}) {
   const router = Router();
 
   // GET /api/users/me/profile
@@ -239,6 +273,136 @@ export function createUsersRouter({ userDb, authenticateToken, allowMemoryFallba
     } catch (err) {
       console.error('[users] PUT /me/profile DB error:', err);
       return res.status(500).json({ error: 'Failed to save profile.' });
+    }
+  });
+
+  // GET /api/users/me/export
+  router.get('/me/export', authenticateToken, async (req, res) => {
+    const userId = getCurrentUserId(req);
+    if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
+
+    if (!userDb) {
+      if (!allowMemoryFallback) {
+        return res.status(503).json({ error: 'This feature is temporarily unavailable.' });
+      }
+      const existing = inMemoryProfiles.get(userId) || {
+        user_id: userId,
+        display_name: req.user?.displayName || '',
+        email: req.user?.email || '',
+        profile: {},
+      };
+      return res.json({
+        exported_at: new Date().toISOString(),
+        account: {
+          user_id: existing.user_id,
+          display_name: existing.display_name,
+          email: existing.email,
+        },
+        profile: existing.profile || null,
+        roommates: { preference: null, saved_roommate_ids: [], requests: { incoming: [], outgoing: [] } },
+        forum: { reviews: [], posted_course_plans: [], roommate_posts: [], roommate_post_comments: [] },
+      });
+    }
+
+    try {
+      const userData = await exportUserAccountData(userDb, userId);
+      if (!userData) return res.status(404).json({ error: 'User not found.' });
+
+      const [roommates, forum] = await Promise.all([
+        roommateDb
+          ? exportUserRoommateData(roommateDb, userId)
+          : Promise.resolve({
+              preference: null,
+              saved_roommate_ids: [],
+              requests: { incoming: [], outgoing: [] },
+            }),
+        forumDb
+          ? exportUserForumData(forumDb, userId)
+          : Promise.resolve({
+              reviews: [],
+              posted_course_plans: [],
+              roommate_posts: [],
+              roommate_post_comments: [],
+            }),
+      ]);
+
+      res.setHeader('Content-Disposition', 'attachment; filename="universe-data-export.json"');
+      return res.json({
+        exported_at: new Date().toISOString(),
+        account: userData.account,
+        profile: userData.profile,
+        roommates,
+        forum,
+      });
+    } catch (err) {
+      console.error('[users] GET /me/export DB error:', err);
+      return res.status(500).json({ error: 'Failed to export user data.' });
+    }
+  });
+
+  // DELETE /api/users/me
+  router.delete('/me', authenticateToken, async (req, res) => {
+    const userId = getCurrentUserId(req);
+    if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
+
+    const confirmation = req.body?.confirmation;
+    if (typeof confirmation !== 'string' || confirmation.trim() !== 'DELETE') {
+      return res
+        .status(400)
+        .json({ error: 'Account deletion requires confirmation: "DELETE".' });
+    }
+
+    if (!userDb) {
+      if (!allowMemoryFallback) {
+        return res.status(503).json({ error: 'This feature is temporarily unavailable.' });
+      }
+      inMemoryProfiles.delete(userId);
+      res.clearCookie(sessionCookieName, sessionCookieOptions);
+      return res.json({ success: true, deleted_user_id: userId });
+    }
+
+    try {
+      // 1. Delete S3 profile picture objects BEFORE removing DB records so a
+      //    storage failure never leaves orphaned S3 objects with no DB pointer.
+      const picState = await getProfilePictureState(userDb, userId);
+      if (!picState) {
+        return res.status(404).json({ error: 'User not found.' });
+      }
+
+      const s3Keys = [picState.s3_object_key, picState.pending_s3_object_key].filter(
+        (k) => typeof k === 'string' && k.length > 0
+      );
+
+      if (s3Keys.length > 0 && isS3ConfiguredFn() && deleteS3Object) {
+        try {
+          await Promise.all(s3Keys.map((key) => deleteS3Object(key)));
+        } catch (s3Err) {
+          console.error('[users] DELETE /me S3 cleanup failed:', s3Err);
+          return res.status(502).json({
+            error: 'Failed to remove stored profile picture. Account was not deleted; please try again.',
+          });
+        }
+      }
+
+      // 2. Delete related records across roommate and forum databases
+      if (roommateDb) {
+        await deleteUserRoommateData(roommateDb, userId);
+      }
+      if (forumDb) {
+        await deleteUserForumData(forumDb, userId);
+      }
+
+      // 3. Delete user row (cascades to profiles)
+      const result = await deleteUserAccount(userDb, userId);
+      if (!result.deleted) {
+        return res.status(404).json({ error: 'User not found.' });
+      }
+
+      res.clearCookie(sessionCookieName, sessionCookieOptions);
+      return res.json({ success: true, deleted_user_id: userId });
+    } catch (err) {
+      console.error('[users] DELETE /me DB error:', err);
+      return res.status(500).json({ error: 'Failed to delete account.' });
     }
   });
 

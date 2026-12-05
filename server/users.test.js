@@ -49,6 +49,28 @@ function createMockUserDb({ users = new Map(), profiles = new Map() } = {}) {
 
   const trxHandle = {
     selectFrom: buildQuery,
+    deleteFrom(table) {
+      const filters = [];
+      return {
+        where(col, _op, val) {
+          filters.push([col, val]);
+          return this;
+        },
+        async executeTakeFirst() {
+          if (table === 'users') {
+            for (const [id, row] of users.entries()) {
+              if (filters.every(([col, val]) => row[col] === val)) {
+                users.delete(id);
+                profiles.delete(id);
+                return { numDeletedRows: 1n };
+              }
+            }
+            return { numDeletedRows: 0n };
+          }
+          return { numDeletedRows: 0n };
+        },
+      };
+    },
     updateTable(table) {
       let setObj = null;
       const filters = [];
@@ -139,7 +161,7 @@ function createMockUserDb({ users = new Map(), profiles = new Map() } = {}) {
   };
 }
 
-async function startTestServer(userDb) {
+async function startTestServer(userDb, extraDeps = {}) {
   const app = express();
   app.use(express.json());
   app.use(
@@ -148,6 +170,7 @@ async function startTestServer(userDb) {
       userDb,
       authenticateToken: createAuthMiddleware(),
       allowMemoryFallback: false,
+      ...extraDeps,
     })
   );
   const server = app.listen(0, '127.0.0.1');
@@ -286,6 +309,285 @@ test('PUT /api/users/me/profile validates input (400) and updates display_name a
     assert.equal(data.profile.interests, 'Climbing, Robotics');
     assert.equal(users.get(1).display_name, 'Updated Student');
     assert.equal(profiles.get(1).major, 'Data Science');
+  } finally {
+    await close();
+  }
+});
+
+function createMockRelatedDbs() {
+  const roommatePrefs = new Map([
+    [1, { preference_id: 1, user_id: 1, is_seeking: true }],
+    [2, { preference_id: 2, user_id: 2, is_seeking: true }],
+  ]);
+  const savedRoommates = [
+    { user_id: 1, target_user_id: 2 },
+    { user_id: 2, target_user_id: 1 },
+  ];
+  const roommateRequests = [
+    { request_id: 10, sender_id: 1, receiver_id: 2, message: 'Hi', status: 'pending' },
+    { request_id: 11, sender_id: 2, receiver_id: 3, message: 'Other', status: 'pending' },
+  ];
+  const reviews = [
+    { review_id: 1, user_id: 1, target_type: 'map_tack', target_id: 'h-gold-1', rating: 5 },
+    { review_id: 2, user_id: 2, target_type: 'map_tack', target_id: 'h-gold-1', rating: 4 },
+  ];
+  const postedPlans = [{ plan_id: 1, user_id: 1, title: 'My Plan' }];
+  const roommatePosts = [{ post_id: 1, user_id: 1, title: 'Looking' }];
+  const comments = [{ comment_id: 1, post_id: 1, user_id: 1, content: 'Bump' }];
+
+  const makeSelect = (rows) => ({
+    selectAll() {
+      return this;
+    },
+    select() {
+      return this;
+    },
+    where(col, _op, val) {
+      this._filters = [...(this._filters || []), [col, val]];
+      return this;
+    },
+    orderBy() {
+      return this;
+    },
+    async execute() {
+      const f = this._filters || [];
+      return rows.filter((r) => f.every(([c, v]) => r[c] === v));
+    },
+    async executeTakeFirst() {
+      const list = await this.execute();
+      return list[0];
+    },
+  });
+
+  const roommateDb = {
+    selectFrom(table) {
+      if (table === 'roommate_preferences') return makeSelect(Array.from(roommatePrefs.values()));
+      if (table === 'saved_roommates') {
+        const q = makeSelect(savedRoommates);
+        q.execute = async () =>
+          savedRoommates
+            .filter((r) => (q._filters || []).every(([c, v]) => r[c] === v))
+            .map((r) => ({ target_user_id: r.target_user_id }));
+        return q;
+      }
+      if (table === 'roommate_requests') return makeSelect(roommateRequests);
+      return makeSelect([]);
+    },
+    transaction() {
+      return {
+        async execute(cb) {
+          const trx = {
+            deleteFrom(table) {
+              return {
+                where(arg) {
+                  this._arg = arg;
+                  return this;
+                },
+                async execute() {
+                  if (table === 'roommate_preferences') {
+                    roommatePrefs.delete(1);
+                  } else if (table === 'saved_roommates') {
+                    for (let i = savedRoommates.length - 1; i >= 0; i--) {
+                      if (savedRoommates[i].user_id === 1 || savedRoommates[i].target_user_id === 1) {
+                        savedRoommates.splice(i, 1);
+                      }
+                    }
+                  } else if (table === 'roommate_requests') {
+                    for (let i = roommateRequests.length - 1; i >= 0; i--) {
+                      if (roommateRequests[i].sender_id === 1 || roommateRequests[i].receiver_id === 1) {
+                        roommateRequests.splice(i, 1);
+                      }
+                    }
+                  }
+                },
+              };
+            },
+          };
+          return cb(trx);
+        },
+      };
+    },
+  };
+
+  const forumDb = {
+    selectFrom(table) {
+      if (table === 'reviews') return makeSelect(reviews);
+      if (table === 'posted_course_plans') return makeSelect(postedPlans);
+      if (table === 'roommate_posts') return makeSelect(roommatePosts);
+      if (table === 'roommate_post_comments') return makeSelect(comments);
+      return makeSelect([]);
+    },
+    transaction() {
+      return {
+        async execute(cb) {
+          const trx = {
+            deleteFrom(table) {
+              return {
+                where() {
+                  return this;
+                },
+                async execute() {
+                  const arr =
+                    table === 'reviews'
+                      ? reviews
+                      : table === 'posted_course_plans'
+                        ? postedPlans
+                        : table === 'roommate_posts'
+                          ? roommatePosts
+                          : comments;
+                  for (let i = arr.length - 1; i >= 0; i--) {
+                    if (arr[i].user_id === 1) arr.splice(i, 1);
+                  }
+                },
+              };
+            },
+          };
+          return cb(trx);
+        },
+      };
+    },
+  };
+
+  return {
+    roommateDb,
+    forumDb,
+    state: { roommatePrefs, savedRoommates, roommateRequests, reviews, postedPlans, roommatePosts, comments },
+  };
+}
+
+test('GET /api/users/me/export enforces auth, isolates user data, and strips secrets', async () => {
+  const users = new Map([
+    [
+      1,
+      {
+        user_id: 1,
+        university_id: 1,
+        email: 'user1@charlotte.edu',
+        password_hash: 'hash-1',
+        google_id: 'sub-1',
+        s3_object_key: 'profile-pictures/1/a.jpg',
+        pending_s3_object_key: null,
+        display_name: 'User One',
+        upload_status: 'UPLOADED',
+        created_at: new Date(),
+      },
+    ],
+    [
+      2,
+      {
+        user_id: 2,
+        university_id: 1,
+        email: 'user2@charlotte.edu',
+        display_name: 'User Two',
+      },
+    ],
+  ]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1, major: 'CS' }]]);
+  const { roommateDb, forumDb } = createMockRelatedDbs();
+  const { baseUrl, close } = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb,
+  });
+
+  try {
+    const unauth = await fetch(`${baseUrl}/api/users/me/export`);
+    assert.equal(unauth.status, 401);
+
+    const res = await fetch(`${baseUrl}/api/users/me/export`, {
+      headers: { Authorization: 'Bearer user-1' },
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+
+    assert.equal(data.account.user_id, 1);
+    assert.equal(data.account.email, 'user1@charlotte.edu');
+    assert.equal('password_hash' in data.account, false);
+    assert.equal('google_id' in data.account, false);
+    assert.equal('s3_object_key' in data.account, false);
+    assert.equal(data.profile.major, 'CS');
+    assert.equal(data.roommates.preference.user_id, 1);
+    assert.deepEqual(data.roommates.saved_roommate_ids, [2]);
+    assert.equal(data.roommates.requests.outgoing.length, 1);
+    assert.equal(data.forum.reviews.length, 1);
+    assert.equal(data.forum.reviews[0].user_id, 1);
+  } finally {
+    await close();
+  }
+});
+
+test('DELETE /api/users/me requires auth and confirmation, cleans S3 + all DBs, and aborts safely on S3 failure', async () => {
+  const users = new Map([
+    [
+      1,
+      {
+        user_id: 1,
+        university_id: 1,
+        email: 'user1@charlotte.edu',
+        display_name: 'User One',
+        s3_object_key: 'profile-pictures/1/a.jpg',
+        pending_s3_object_key: 'profile-pictures/1/b.jpg',
+        upload_status: 'UPLOADING',
+      },
+    ],
+  ]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1, major: 'CS' }]]);
+  const { roommateDb, forumDb, state } = createMockRelatedDbs();
+
+  // 1. Failing S3 delete aborts before any DB rows are removed
+  let failS3 = true;
+  const deletedS3Keys = [];
+  const { baseUrl, close } = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb,
+    isS3ConfiguredFn: () => true,
+    deleteS3Object: async (key) => {
+      if (failS3) throw new Error('S3 outage');
+      deletedS3Keys.push(key);
+    },
+  });
+
+  try {
+    // Unauthenticated -> 401
+    let res = await fetch(`${baseUrl}/api/users/me`, { method: 'DELETE' });
+    assert.equal(res.status, 401);
+
+    // Missing confirmation -> 400
+    res = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'NOPE' }),
+    });
+    assert.equal(res.status, 400);
+
+    // S3 failure -> 502 and DB records remain intact
+    res = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 502);
+    assert.equal(users.has(1), true);
+    assert.equal(state.roommatePrefs.has(1), true);
+    assert.equal(state.reviews.some((r) => r.user_id === 1), true);
+
+    // 2. Retry when S3 is healthy -> 200, S3 + all DBs cleaned, cookie cleared
+    failS3 = false;
+    res = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(deletedS3Keys.sort(), [
+      'profile-pictures/1/a.jpg',
+      'profile-pictures/1/b.jpg',
+    ]);
+    assert.equal(users.has(1), false);
+    assert.equal(profiles.has(1), false);
+    assert.equal(state.roommatePrefs.has(1), false);
+    assert.equal(state.roommateRequests.some((r) => r.sender_id === 1), false);
+    assert.equal(state.reviews.some((r) => r.user_id === 1), false);
+    assert.match(res.headers.get('set-cookie') || '', /universe_session=;/);
   } finally {
     await close();
   }

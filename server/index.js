@@ -13,6 +13,7 @@ import {
   getDisplayNamesByIds,
 } from '../src/database/userDB.ts';
 import { createS3Router } from './s3Routes.ts';
+import { deleteObject, isS3Configured } from '../src/s3.ts';
 import { createCourseRouter } from './courseRoutes.js';
 import {
   createRoommateDB,
@@ -912,13 +913,19 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
 // Course catalog and course plan (mock data, in-memory plans)
 app.use(createCourseRouter({ authenticateToken }));
 
-// User profile routes (/api/users/me/profile)
+// User profile, export, and account deletion routes (/api/users/me/*)
 app.use(
   '/api/users',
   createUsersRouter({
     userDb: db,
+    roommateDb,
+    forumDb,
     authenticateToken,
     allowMemoryFallback: allowMemoryFallback(),
+    deleteS3Object: deleteObject,
+    isS3ConfiguredFn: isS3Configured,
+    sessionCookieName: SESSION_COOKIE_NAME,
+    sessionCookieOptions: SESSION_COOKIE_OPTIONS,
   })
 );
 

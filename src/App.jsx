@@ -74,6 +74,12 @@ export default function App() {
     setCurrentView('landing');
   };
 
+  const handleAccountDeleted = () => {
+    setCurrentUser(null);
+    setUserProfile(loadUserProfile(null));
+    setCurrentView('landing');
+  };
+
   const navigateToRoommates = isSeekingRoommate
     ? () => setCurrentView('roommates')
     : undefined;
@@ -108,6 +114,7 @@ export default function App() {
           currentUser={currentUser}
           isSeekingRoommate={isSeekingRoommate}
           onLogout={handleLogout}
+          onAccountDeleted={handleAccountDeleted}
           onNavigateToLanding={() => setCurrentView('landing')}
           onNavigateToCatalog={() => setCurrentView('catalog')}
           onNavigateToRoommates={navigateToRoommates}
