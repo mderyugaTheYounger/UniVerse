@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import LegalLinks from './LegalLinks.jsx';
+
+const PRIVACY_ACKNOWLEDGMENT_KEY = 'universe_privacy_ack';
 
 export default function LandingPage({
   currentUser,
@@ -11,19 +14,35 @@ export default function LandingPage({
   onNavigateToMap,
   onLogout
 }) {
-  const [showCookies, setShowCookies] = useState(true);
+  const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => {
+    try {
+      return localStorage.getItem(PRIVACY_ACKNOWLEDGMENT_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  const acknowledgePrivacyNotice = () => {
+    setShowPrivacyNotice(false);
+    try {
+      localStorage.setItem(PRIVACY_ACKNOWLEDGMENT_KEY, '1');
+    } catch {
+      // Dismiss for this visit when the browser blocks storage.
+    }
+  };
 
   return (
     <main>
-      {/* Cookie / Privacy Pop-up Notice */}
-      {showCookies && (
+      {showPrivacyNotice && (
         <aside aria-label="Privacy notice">
           <p>
-            We collect personal data and utilize AI services. By using UniVerse, you agree to our policies.
+            UniVerse uses a session cookie to keep you signed in and browser storage to remember
+            some preferences. We save your campus account information when you sign in.
           </p>
-          <button type="button" onClick={() => setShowCookies(false)}>
-            Accept Cookies
+          <LegalLinks />
+          <button type="button" onClick={acknowledgePrivacyNotice}>
+            Acknowledge
           </button>
         </aside>
       )}
@@ -246,6 +265,7 @@ export default function LandingPage({
       </section>
 
       <footer>
+        <LegalLinks />
         <p>&copy; 2026 UniVerse. All rights reserved.</p>
       </footer>
     </main>

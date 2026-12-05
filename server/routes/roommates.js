@@ -17,7 +17,6 @@
  */
 
 import { Router } from 'express';
-import jwt from 'jsonwebtoken';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
 import {
   getRoommatePreferenceByUserId,
@@ -29,6 +28,7 @@ import {
   saveRoommate,
   unsaveRoommate,
   createRoommateRequest,
+  getPendingRoommateRequest,
   getRoommateRequestsForUser,
   getRoommateRequestById,
   updateRoommateRequestStatus,
@@ -279,7 +279,7 @@ async function formatCandidate(pref, profileMap, savedSet = new Set()) {
 }
 
 // ---------------------------------------------------------------------------
-// In-memory fallback store (pre-seeded from mockRoommates, emails stripped)
+// In-memory store, used only without a database (pre-seeded from mockRoommates)
 // ---------------------------------------------------------------------------
 
 const inMemoryPrefs = new Map(
@@ -328,23 +328,11 @@ let inMemoryRequestIdSeq = 1;
  * @param {{
  *   roommateDb: import('kysely').Kysely<any> | null,
  *   userDb: import('kysely').Kysely<any> | null,
- *   authenticateToken: import('express').RequestHandler,
- *   jwtSecret: string
+ *   authenticateToken: import('express').RequestHandler
  * }} deps
  */
-export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, jwtSecret }) {
+export function createRoommatesRouter({ roommateDb, userDb, authenticateToken }) {
   const router = Router();
-
-  /** Attaches req.user when a valid Bearer token is present, without failing anonymous reads. */
-  function optionalAuth(req, _res, next) {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    if (!token) return next();
-    jwt.verify(token, jwtSecret, (err, user) => {
-      if (!err && user) req.user = user;
-      next();
-    });
-  }
 
   async function loadUserSummaryMap(userIds) {
     if (!userDb || userIds.length === 0) return new Map();
@@ -358,12 +346,13 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
 
   // -------------------------------------------------------------------------
   // GET /api/roommates
-  // Public (optional JWT). Returns active seeking candidates without emails.
+  // Auth required. Returns active seeking candidates without emails.
   // Query params: q, maxBudget, minBudget, sleepSchedule, cleanliness,
   //               petsOk, smokingOk, includeSelf, limit, offset
   // -------------------------------------------------------------------------
-  router.get('/', optionalAuth, async (req, res) => {
+  router.get('/', authenticateToken, async (req, res) => {
     const callerId = getCurrentUserId(req);
+    if (callerId === null) return res.status(401).json({ error: 'Authentication required.' });
     const {
       q,
       searchQuery,
@@ -409,26 +398,22 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     };
 
     if (roommateDb) {
-      try {
-        const [{ candidates, total }, savedIds] = await Promise.all([
-          queryRoommateMatches(roommateDb, filters),
-          callerId !== null ? getSavedRoommateIds(roommateDb, callerId) : Promise.resolve([]),
-        ]);
+      const [{ candidates, total }, savedIds] = await Promise.all([
+        queryRoommateMatches(roommateDb, filters),
+        callerId !== null ? getSavedRoommateIds(roommateDb, callerId) : Promise.resolve([]),
+      ]);
 
-        const userIds = [...new Set(candidates.map((c) => c.user_id))];
-        const profileMap = await loadUserSummaryMap(userIds);
-        const savedSet = new Set(savedIds);
+      const userIds = [...new Set(candidates.map((c) => c.user_id))];
+      const profileMap = await loadUserSummaryMap(userIds);
+      const savedSet = new Set(savedIds);
 
-        const formatted = await Promise.all(
-          candidates.map((pref) => formatCandidate(pref, profileMap, savedSet))
-        );
-        return res.json({ candidates: formatted, total });
-      } catch (err) {
-        console.warn('[roommates] GET / DB error, using in-memory fallback:', err.message);
-      }
+      const formatted = await Promise.all(
+        candidates.map((pref) => formatCandidate(pref, profileMap, savedSet))
+      );
+      return res.json({ candidates: formatted, total });
     }
 
-    // In-memory fallback
+    // In-memory development mode
     let list = Array.from(inMemoryPrefs.values()).filter((c) => c.is_seeking);
     if (filters.excludeUserId !== undefined) {
       list = list.filter((c) => c.user_id !== filters.excludeUserId);
@@ -482,14 +467,10 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
 
     if (roommateDb) {
-      try {
-        const pref = await getRoommatePreferenceByUserId(roommateDb, userId);
-        if (!pref) return res.json({ preference: null });
-        const profileMap = await loadUserSummaryMap([userId]);
-        return res.json({ preference: await formatCandidate(pref, profileMap) });
-      } catch (err) {
-        console.warn('[roommates] GET /me DB error, using in-memory fallback:', err.message);
-      }
+      const pref = await getRoommatePreferenceByUserId(roommateDb, userId);
+      if (!pref) return res.json({ preference: null });
+      const profileMap = await loadUserSummaryMap([userId]);
+      return res.json({ preference: await formatCandidate(pref, profileMap) });
     }
 
     const pref = inMemoryPrefs.get(userId) ?? null;
@@ -530,19 +511,15 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     }
 
     if (roommateDb) {
-      try {
-        const saved = await upsertRoommatePreference(roommateDb, {
-          user_id: userId,
-          ...data,
-        });
-        const profileMap = await loadUserSummaryMap([userId]);
-        return res.json({ success: true, preference: await formatCandidate(saved, profileMap) });
-      } catch (err) {
-        console.warn('[roommates] PUT /me DB error, using in-memory fallback:', err.message);
-      }
+      const saved = await upsertRoommatePreference(roommateDb, {
+        user_id: userId,
+        ...data,
+      });
+      const profileMap = await loadUserSummaryMap([userId]);
+      return res.json({ success: true, preference: await formatCandidate(saved, profileMap) });
     }
 
-    // In-memory fallback
+    // In-memory development mode
     const now = new Date().toISOString();
     const existing = inMemoryPrefs.get(userId);
     const updated = {
@@ -576,12 +553,8 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
 
     if (roommateDb) {
-      try {
-        const deleted = await deleteRoommatePreference(roommateDb, userId);
-        return res.json({ success: true, deleted });
-      } catch (err) {
-        console.warn('[roommates] DELETE /me DB error, using in-memory fallback:', err.message);
-      }
+      const deleted = await deleteRoommatePreference(roommateDb, userId);
+      return res.json({ success: true, deleted });
     }
 
     const deleted = inMemoryPrefs.delete(userId);
@@ -597,18 +570,14 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
 
     if (roommateDb) {
-      try {
-        const savedIds = await getSavedRoommateIds(roommateDb, userId);
-        const prefs = await getRoommatePreferencesByUserIds(roommateDb, savedIds);
-        const profileMap = await loadUserSummaryMap(savedIds);
-        const savedSet = new Set(savedIds);
-        const candidates = await Promise.all(
-          prefs.map((p) => formatCandidate(p, profileMap, savedSet))
-        );
-        return res.json({ savedUserIds: savedIds, candidates });
-      } catch (err) {
-        console.warn('[roommates] GET /saved DB error, using in-memory fallback:', err.message);
-      }
+      const savedIds = await getSavedRoommateIds(roommateDb, userId);
+      const prefs = await getRoommatePreferencesByUserIds(roommateDb, savedIds);
+      const profileMap = await loadUserSummaryMap(savedIds);
+      const savedSet = new Set(savedIds);
+      const candidates = await Promise.all(
+        prefs.map((p) => formatCandidate(p, profileMap, savedSet))
+      );
+      return res.json({ savedUserIds: savedIds, candidates });
     }
 
     const savedSet = inMemorySaved.get(userId) ?? new Set();
@@ -636,12 +605,8 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     }
 
     if (roommateDb) {
-      try {
-        await saveRoommate(roommateDb, userId, targetUserId);
-        return res.status(201).json({ success: true, targetUserId });
-      } catch (err) {
-        console.warn('[roommates] POST /saved DB error, using in-memory fallback:', err.message);
-      }
+      await saveRoommate(roommateDb, userId, targetUserId);
+      return res.status(201).json({ success: true, targetUserId });
     }
 
     const set = inMemorySaved.get(userId) ?? new Set();
@@ -662,12 +627,8 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     if (!targetUserId) return res.status(400).json({ error: 'Invalid targetUserId.' });
 
     if (roommateDb) {
-      try {
-        const deleted = await unsaveRoommate(roommateDb, userId, targetUserId);
-        return res.json({ success: true, deleted, targetUserId });
-      } catch (err) {
-        console.warn('[roommates] DELETE /saved DB error, using in-memory fallback:', err.message);
-      }
+      const deleted = await unsaveRoommate(roommateDb, userId, targetUserId);
+      return res.json({ success: true, deleted, targetUserId });
     }
 
     const set = inMemorySaved.get(userId);
@@ -683,21 +644,12 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     const userId = getCurrentUserId(req);
     if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
 
-    let incoming;
-    let outgoing;
-
-    if (roommateDb) {
-      try {
-        ({ incoming, outgoing } = await getRoommateRequestsForUser(roommateDb, userId));
-      } catch (err) {
-        console.warn('[roommates] GET /requests DB error, using in-memory fallback:', err.message);
-        incoming = inMemoryRequests.filter((r) => r.receiver_id === userId);
-        outgoing = inMemoryRequests.filter((r) => r.sender_id === userId);
-      }
-    } else {
-      incoming = inMemoryRequests.filter((r) => r.receiver_id === userId);
-      outgoing = inMemoryRequests.filter((r) => r.sender_id === userId);
-    }
+    const { incoming, outgoing } = roommateDb
+      ? await getRoommateRequestsForUser(roommateDb, userId)
+      : {
+          incoming: inMemoryRequests.filter((r) => r.receiver_id === userId),
+          outgoing: inMemoryRequests.filter((r) => r.sender_id === userId),
+        };
 
     const relatedIds = [
       ...new Set([
@@ -709,7 +661,7 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
 
     const enrichRequest = async (r, otherUserId) => {
       const user = profileMap.get(otherUserId);
-      const fallbackPref = inMemoryPrefs.get(otherUserId);
+      const fallbackPref = roommateDb ? undefined : inMemoryPrefs.get(otherUserId);
       return {
         ...r,
         other_user_name: user?.display_name ?? fallbackPref?.display_name ?? 'UNCC Student',
@@ -748,7 +700,13 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
         if (existing.receiver_id !== userId) {
           return res.status(403).json({ error: 'Only the recipient can respond to this request.' });
         }
+        if (existing.status !== 'pending') {
+          return res.status(409).json({ error: 'This request has already been responded to.' });
+        }
         const updated = await updateRoommateRequestStatus(roommateDb, requestId, status);
+        if (!updated) {
+          return res.status(409).json({ error: 'This request has already been responded to.' });
+        }
         return res.json({ success: true, request: updated });
       } catch (err) {
         console.warn('[roommates] PATCH /requests DB error:', err.message);
@@ -760,6 +718,9 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
     if (!existing) return res.status(404).json({ error: 'Request not found.' });
     if (existing.receiver_id !== userId) {
       return res.status(403).json({ error: 'Only the recipient can respond to this request.' });
+    }
+    if (existing.status !== 'pending') {
+      return res.status(409).json({ error: 'This request has already been responded to.' });
     }
     existing.status = status;
     existing.updated_at = new Date().toISOString();
@@ -792,11 +753,34 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken, j
 
     if (roommateDb) {
       try {
+        const [targetPref] = await getRoommatePreferencesByUserIds(roommateDb, [targetUserId]);
+        if (!targetPref || targetPref.is_seeking !== true) {
+          return res.status(404).json({ error: 'Roommate candidate not found or not currently seeking.' });
+        }
+        const existingPending = await getPendingRoommateRequest(roommateDb, userId, targetUserId);
+        if (existingPending) {
+          return res.status(409).json({ error: 'You already have a pending connection request to this student.' });
+        }
         const request = await createRoommateRequest(roommateDb, userId, targetUserId, cleanMessage);
         return res.status(201).json({ success: true, request });
       } catch (err) {
-        console.warn('[roommates] POST /connect DB error, using in-memory fallback:', err.message);
+        if (err.code === '23505' || err.message?.includes('uq_roommate_pending_request')) {
+          return res.status(409).json({ error: 'You already have a pending connection request to this student.' });
+        }
+        console.warn('[roommates] POST /connect DB error:', err.message);
+        return res.status(500).json({ error: 'Failed to send connection request.' });
       }
+    }
+
+    const targetPref = inMemoryPrefs.get(targetUserId);
+    if (!targetPref || targetPref.is_seeking !== true) {
+      return res.status(404).json({ error: 'Roommate candidate not found or not currently seeking.' });
+    }
+    const dupPending = inMemoryRequests.find(
+      (r) => r.sender_id === userId && r.receiver_id === targetUserId && r.status === 'pending'
+    );
+    if (dupPending) {
+      return res.status(409).json({ error: 'You already have a pending connection request to this student.' });
     }
 
     const now = new Date().toISOString();

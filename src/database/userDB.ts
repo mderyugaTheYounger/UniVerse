@@ -9,6 +9,7 @@ import {
 } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { Pool, type PoolConfig } from 'pg';
+import { newAccountTermsAcceptance } from '../auth/terms.ts';
 
 // ============================================================================
 // Table Schema Interfaces (as described in UniVerse/docs/ERD.md)
@@ -54,8 +55,12 @@ export interface UserTable {
   avatar_url?: string | null;
   /** Auth provider (e.g. 'local' | 'google') */
   auth_provider?: string;
+  terms_version?: string | null;
+  terms_accepted_at?: Date | null;
   /** S3 object key of the profile picture; null until an upload is requested */
   s3_object_key: string | null;
+  /** Upload in progress; replaces `s3_object_key` once confirmed */
+  pending_s3_object_key: string | null;
   /** Profile picture upload lifecycle (see UploadStatus) */
   upload_status: Generated<UploadStatus>;
   /** Account creation timestamp */
@@ -65,7 +70,7 @@ export interface UserTable {
 /**
  * Profile picture upload lifecycle:
  * - PENDING:   no upload has been requested yet (default)
- * - UPLOADING: a presigned POST was issued for `s3_object_key`; waiting for S3
+ * - UPLOADING: a presigned POST was issued for `pending_s3_object_key`; waiting for S3
  * - UPLOADED:  S3 confirmed the object exists (via the S3 event notification)
  */
 export const UPLOAD_STATUSES = ['PENDING', 'UPLOADING', 'UPLOADED'] as const;
@@ -87,6 +92,18 @@ export interface ProfileTable {
   interests: string | null;
   /** Expected graduation year */
   graduation_year: number | null;
+  /** Academic major (e.g. 'Computer Science') */
+  major: string | null;
+  /** Degree level (e.g. 'Undergraduate', 'Graduate', 'Doctoral') */
+  degree_level: string | null;
+  /** Self-reported gender identity (private to owner) */
+  gender_identity: string | null;
+  /** Preferred contact method ('email' | 'phone' | 'social') */
+  contact_preferred: string | null;
+  /** Contact phone number (private to owner) */
+  contact_phone: string | null;
+  /** Contact social handle (private to owner) */
+  contact_social_handle: string | null;
 }
 
 // ============================================================================
@@ -128,8 +145,8 @@ export type Profile = Selectable<ProfileTable>;
 export type NewProfile = Insertable<ProfileTable>;
 export type ProfileUpdate = Updateable<ProfileTable>;
 
-/** A user without the password hash: safe to return from API responses */
-export type PublicUser = Omit<User, 'password_hash'>;
+/** A user without private authentication and acceptance fields. */
+export type PublicUser = Omit<User, 'password_hash' | 'terms_version' | 'terms_accepted_at'>;
 
 /** Joined User with optional Profile details */
 export interface UserWithProfile extends PublicUser {
@@ -234,6 +251,21 @@ export async function up(db: Kysely<any>): Promise<void> {
     )
     .execute();
 
+  // Added after the first release, so existing tables need it too
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_s3_object_key VARCHAR(512) UNIQUE
+  `.execute(db);
+  await sql`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS terms_version TEXT,
+      ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ
+  `.execute(db);
+  // Rows left mid-upload by the old scheme kept the unconfirmed key in s3_object_key
+  await sql`
+    UPDATE users SET pending_s3_object_key = s3_object_key, s3_object_key = NULL
+    WHERE upload_status = 'UPLOADING' AND s3_object_key IS NOT NULL AND pending_s3_object_key IS NULL
+  `.execute(db);
+
   // Index on users.university_id
   await db.schema
     .createIndex('idx_users_university_id')
@@ -267,6 +299,14 @@ export async function up(db: Kysely<any>): Promise<void> {
     .column('user_id')
     .unique()
     .execute();
+
+  // Add extended profile columns idempotently for existing databases
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS major VARCHAR(150)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS degree_level VARCHAR(50)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS gender_identity VARCHAR(100)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS contact_preferred VARCHAR(30)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(30)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS contact_social_handle VARCHAR(100)`.execute(db);
 
   // Views for compatibility with singular ERD entity names.
   // (No view for `user`: it is a reserved word in PostgreSQL.)
@@ -359,6 +399,13 @@ export function createUserDB(config?: PoolConfig | string | Pool): Kysely<UserDa
     pool = new Pool({ connectionString, ssl });
   }
 
+  // A dropped idle connection (database restart, network blip) arrives as a pool
+  // 'error' event, which stops the process if nothing listens. The pool opens a
+  // new connection on the next query.
+  pool.on('error', (err) => {
+    console.error('[user-db] Database connection lost:', err.message);
+  });
+
   return new Kysely<UserDatabase>({
     dialect: new PostgresDialect({
       pool,
@@ -403,6 +450,7 @@ export async function getUserWithProfile(
       'google_id',
       'auth_provider',
       's3_object_key',
+      'pending_s3_object_key',
       'upload_status',
       'created_at',
     ])
@@ -453,6 +501,7 @@ export async function createUserWithProfile(
         'google_id',
         'auth_provider',
         's3_object_key',
+        'pending_s3_object_key',
         'upload_status',
         'created_at',
       ])
@@ -581,10 +630,14 @@ export async function upsertUserProfileFields(
     .execute();
 }
 
-/**
- * Finds an existing user by Google ID or email, or creates a new user and profile.
- * Automatically links google_id and avatar_url if the user previously existed by email.
- */
+export class GoogleAccountConflictError extends Error {
+  constructor() {
+    super('This email is already linked to a different Google account.');
+    this.name = 'GoogleAccountConflictError';
+  }
+}
+
+/** Finds a user by Google ID, links an unlinked email match, or creates a user. */
 export async function findOrCreateGoogleUser(
   db: Kysely<UserDatabase>,
   userInfo: {
@@ -592,6 +645,7 @@ export async function findOrCreateGoogleUser(
     email: string;
     displayName: string;
     avatarUrl?: string | null;
+    acceptedTermsVersion?: unknown;
   }
 ): Promise<UserWithProfile> {
   const normalizedEmail = userInfo.email.toLowerCase();
@@ -602,8 +656,10 @@ export async function findOrCreateGoogleUser(
   // 2. If not found, try finding by email (account linking)
   if (!existingUser) {
     existingUser = await getUserByEmail(db, normalizedEmail);
-    if (existingUser) {
-      await db
+    if (existingUser && existingUser.google_id !== userInfo.googleId) {
+      if (existingUser.google_id != null) throw new GoogleAccountConflictError();
+
+      const linked = await db
         .updateTable('users')
         .set({
           google_id: userInfo.googleId,
@@ -611,7 +667,15 @@ export async function findOrCreateGoogleUser(
           display_name: existingUser.display_name || userInfo.displayName,
         })
         .where('user_id', '=', existingUser.user_id)
-        .execute();
+        .where('google_id', 'is', null)
+        .returning('google_id')
+        .executeTakeFirst();
+
+      if (!linked) {
+        // Another sign-in linked this row first. Only the same subject may continue.
+        const current = await getUserByGoogleId(db, userInfo.googleId);
+        if (current?.user_id !== existingUser.user_id) throw new GoogleAccountConflictError();
+      }
     }
   }
 
@@ -619,6 +683,9 @@ export async function findOrCreateGoogleUser(
     const userWithProfile = await getUserWithProfile(db, existingUser.user_id);
     if (userWithProfile) return userWithProfile;
   }
+
+  // Only new accounts need acceptance. Store it in the same insert as the account.
+  const termsAcceptance = newAccountTermsAcceptance(userInfo.acceptedTermsVersion);
 
   // 3. User does not exist yet: find or default university
   const domain = normalizedEmail.split('@')[1];
@@ -666,6 +733,7 @@ export async function findOrCreateGoogleUser(
       google_id: userInfo.googleId,
       avatar_url: userInfo.avatarUrl ?? null,
       auth_provider: 'google',
+      ...termsAcceptance,
     },
     {
       bio: null,
@@ -680,7 +748,10 @@ export async function findOrCreateGoogleUser(
 // ============================================================================
 
 /** The profile picture columns of a user row */
-export type ProfilePictureState = Pick<User, 'user_id' | 's3_object_key' | 'upload_status'>;
+export type ProfilePictureState = Pick<
+  User,
+  'user_id' | 's3_object_key' | 'pending_s3_object_key' | 'upload_status'
+>;
 
 /** Reads a user's profile picture key and upload status. */
 export async function getProfilePictureState(
@@ -689,26 +760,25 @@ export async function getProfilePictureState(
 ): Promise<ProfilePictureState | undefined> {
   return await db
     .selectFrom('users')
-    .select(['user_id', 's3_object_key', 'upload_status'])
+    .select(['user_id', 's3_object_key', 'pending_s3_object_key', 'upload_status'])
     .where('user_id', '=', userId)
     .executeTakeFirst();
 }
 
 /**
- * Records that a presigned POST was issued for `newKey`: sets the user's key
- * and moves the status to UPLOADING. Returns the key it replaced (null if
- * none), so the caller can delete the old object, or undefined if the user
- * does not exist.
+ * Records `newKey` as the upload in progress. The confirmed picture is left
+ * alone until the new one is verified. Returns the abandoned pending key, if
+ * any, so the caller can delete it; undefined if the user doesn't exist.
  */
 export async function beginProfilePictureUpload(
   db: Kysely<UserDatabase>,
   userId: number,
   newKey: string
-): Promise<{ previousKey: string | null } | undefined> {
+): Promise<{ abandonedKey: string | null } | undefined> {
   return await db.transaction().execute(async (trx) => {
     const current = await trx
       .selectFrom('users')
-      .select('s3_object_key')
+      .select('pending_s3_object_key')
       .where('user_id', '=', userId)
       .forUpdate()
       .executeTakeFirst();
@@ -719,28 +789,150 @@ export async function beginProfilePictureUpload(
 
     await trx
       .updateTable('users')
-      .set({ s3_object_key: newKey, upload_status: 'UPLOADING' })
+      .set({ pending_s3_object_key: newKey, upload_status: 'UPLOADING' })
       .where('user_id', '=', userId)
       .execute();
 
-    return { previousKey: current.s3_object_key };
+    return { abandonedKey: current.pending_s3_object_key };
   });
 }
 
+/** The user whose confirmed or pending picture is `key`, if any. */
+export async function findProfilePictureOwner(
+  db: Kysely<UserDatabase>,
+  key: string
+): Promise<ProfilePictureState | undefined> {
+  return await db
+    .selectFrom('users')
+    .select(['user_id', 's3_object_key', 'pending_s3_object_key', 'upload_status'])
+    .where((eb) => eb.or([eb('s3_object_key', '=', key), eb('pending_s3_object_key', '=', key)]))
+    .executeTakeFirst();
+}
+
 /**
- * Called when S3 reports that `key` was created. Marks the owning user's
- * picture as UPLOADED. Idempotent: S3 may deliver the same event more than
- * once. Returns undefined when no user currently owns `key` (for example an
- * upload to a key that has since been replaced), so the caller can clean up.
+ * Promotes a verified upload to be the user's picture and returns the key it
+ * replaced, so the caller can delete it. Idempotent: S3 may deliver the same
+ * event more than once. Returns undefined when no user owns `key` (for example
+ * an upload that has since been superseded).
  */
 export async function markProfilePictureUploaded(
   db: Kysely<UserDatabase>,
   key: string
-): Promise<{ user_id: number } | undefined> {
-  return await db
+): Promise<{ user_id: number; replacedKey: string | null } | undefined> {
+  return await db.transaction().execute(async (trx) => {
+    const owner = await trx
+      .selectFrom('users')
+      .select(['user_id', 's3_object_key', 'pending_s3_object_key'])
+      .where((eb) => eb.or([eb('s3_object_key', '=', key), eb('pending_s3_object_key', '=', key)]))
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!owner) {
+      return undefined;
+    }
+    if (owner.pending_s3_object_key !== key) {
+      return { user_id: owner.user_id, replacedKey: null }; // already promoted
+    }
+
+    await trx
+      .updateTable('users')
+      .set({ s3_object_key: key, pending_s3_object_key: null, upload_status: 'UPLOADED' })
+      .where('user_id', '=', owner.user_id)
+      .execute();
+
+    return { user_id: owner.user_id, replacedKey: owner.s3_object_key };
+  });
+}
+
+/**
+ * Forgets `key` after it failed verification. A pending upload that fails
+ * leaves the previous picture in place.
+ */
+export async function discardProfilePictureKey(
+  db: Kysely<UserDatabase>,
+  key: string
+): Promise<void> {
+  await db
     .updateTable('users')
-    .set({ upload_status: 'UPLOADED' })
+    .set({
+      pending_s3_object_key: null,
+      upload_status: sql<UploadStatus>`(CASE WHEN s3_object_key IS NULL THEN 'PENDING' ELSE 'UPLOADED' END)::upload_status`,
+    })
+    .where('pending_s3_object_key', '=', key)
+    .execute();
+
+  await db
+    .updateTable('users')
+    .set({
+      s3_object_key: null,
+      upload_status: sql<UploadStatus>`(CASE WHEN pending_s3_object_key IS NULL THEN 'PENDING' ELSE 'UPLOADING' END)::upload_status`,
+    })
     .where('s3_object_key', '=', key)
-    .returning('user_id')
+    .execute();
+}
+
+/**
+ * Exports the owner's account and profile data without sensitive auth secrets
+ * (omits password_hash, google_id, and internal S3 keys).
+ */
+export async function exportUserAccountData(
+  db: Kysely<UserDatabase>,
+  userId: number
+): Promise<{
+  account: Omit<PublicUser, 'google_id' | 's3_object_key' | 'pending_s3_object_key'>;
+  profile: Profile | null;
+} | undefined> {
+  const user = await db
+    .selectFrom('users')
+    .select([
+      'user_id',
+      'university_id',
+      'email',
+      'display_name',
+      'avatar_url',
+      'auth_provider',
+      'upload_status',
+      'created_at',
+    ])
+    .where('user_id', '=', userId)
     .executeTakeFirst();
+
+  if (!user) return undefined;
+
+  const profile =
+    (await db
+      .selectFrom('profiles')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .executeTakeFirst()) ?? null;
+
+  return { account: user, profile };
+}
+
+/**
+ * Deletes a user account (cascading to profiles) in a transaction and returns
+ * any S3 object keys that were associated with the account.
+ */
+export async function deleteUserAccount(
+  db: Kysely<UserDatabase>,
+  userId: number
+): Promise<{ deleted: boolean; s3Keys: string[] }> {
+  return await db.transaction().execute(async (trx) => {
+    const existing = await trx
+      .selectFrom('users')
+      .select(['user_id', 's3_object_key', 'pending_s3_object_key'])
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+
+    if (!existing) {
+      return { deleted: false, s3Keys: [] };
+    }
+
+    const s3Keys = [existing.s3_object_key, existing.pending_s3_object_key].filter(
+      (k): k is string => typeof k === 'string' && k.length > 0
+    );
+
+    await trx.deleteFrom('users').where('user_id', '=', userId).executeTakeFirst();
+    return { deleted: true, s3Keys };
+  });
 }

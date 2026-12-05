@@ -249,6 +249,7 @@ main > aside[aria-label="Privacy notice"] {
   right: 0;
   z-index: 300;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 16px;
@@ -259,11 +260,11 @@ main > aside[aria-label="Privacy notice"] {
   border-top: 2px solid var(--niner-gold);
 }
 
-main > aside[aria-label="Privacy notice"] p {
+main > aside[aria-label="Privacy notice"] > p {
   margin: 0;
 }
 
-main > aside[aria-label="Privacy notice"] button {
+main > aside[aria-label="Privacy notice"] > button {
   background: var(--niner-gold);
   color: var(--dark);
   border: none;
@@ -274,7 +275,7 @@ main > aside[aria-label="Privacy notice"] button {
   flex-shrink: 0;
 }
 
-main > aside[aria-label="Privacy notice"] button:hover {
+main > aside[aria-label="Privacy notice"] > button:hover {
   background: #bfad79;
   color: var(--dark);
 }

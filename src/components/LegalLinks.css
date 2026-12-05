@@ -1,0 +1,55 @@
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+}
+
+main .legal-links button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0.4rem 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.legal-dialog {
+  box-sizing: border-box;
+  width: min(38rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1.5rem;
+  border: 1px solid var(--silver-light);
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--charcoal);
+  text-align: left;
+}
+
+.legal-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.legal-dialog > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.legal-dialog h2 {
+  margin: 0;
+}
+
+.terms-acceptance {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.terms-acceptance label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

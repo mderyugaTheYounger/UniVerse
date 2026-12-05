@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
 import CourseReviewsPanel from './CourseReviewsPanel';
+import { apiFetch } from '../api/http';
 import {
   mockDepartments,
   mockCourses,
@@ -182,15 +183,6 @@ async function apiFetchMinorsWithCourses() {
   }
 }
 
-function getPlanAuthHeaders(extra = {}) {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem('universe_auth_token') : null;
-  return {
-    ...extra,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 /**
  * Fetches saved course plan entries for the authenticated user.
  * Mirrors: course_plan_entries table in coursePlanDB.ts
@@ -198,10 +190,7 @@ function getPlanAuthHeaders(extra = {}) {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry[]>}
  */
 async function apiFetchPlan() {
-  const res = await fetch('/api/plan', {
-    headers: getPlanAuthHeaders(),
-    credentials: 'include',
-  });
+  const res = await apiFetch('/api/plan');
   if (!res.ok) throw new Error('Failed to load plan');
   return await res.json();
 }
@@ -214,10 +203,9 @@ async function apiFetchPlan() {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiSavePlanEntry(entry) {
-  const res = await fetch('/api/plan', {
+  const res = await apiFetch('/api/plan', {
     method: 'POST',
-    headers: getPlanAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entry),
   });
   if (!res.ok) throw new Error('Failed to save plan entry');
@@ -233,10 +221,9 @@ async function apiSavePlanEntry(entry) {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiMovePlanEntry(entryId, update) {
-  const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+  const res = await apiFetch(`/api/plan/${encodeURIComponent(entryId)}`, {
     method: 'PUT',
-    headers: getPlanAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(update),
   });
   if (!res.ok) throw new Error('Failed to move plan entry');
@@ -251,10 +238,8 @@ async function apiMovePlanEntry(entryId, update) {
  * @returns {Promise<void>}
  */
 async function apiDeletePlanEntry(entryId) {
-  const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+  const res = await apiFetch(`/api/plan/${encodeURIComponent(entryId)}`, {
     method: 'DELETE',
-    headers: getPlanAuthHeaders(),
-    credentials: 'include',
   });
   if (!res.ok) throw new Error('Failed to delete plan entry');
 }

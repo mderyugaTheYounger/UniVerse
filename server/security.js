@@ -19,6 +19,8 @@ const WRITE_LIMITED_PATHS = [
   '/api/course-plans',
   '/api/forum',
   '/api/plan',
+  '/api/users/me',
+  '/api/users/me/profile',
   '/api/users/me/profile-picture',
 ];
 

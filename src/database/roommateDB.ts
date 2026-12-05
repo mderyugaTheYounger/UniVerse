@@ -279,6 +279,28 @@ export async function up(db: Kysely<any>): Promise<void> {
     .on('roommate_requests')
     .column('sender_id')
     .execute();
+
+  // Resolve any legacy duplicate pending requests (keep oldest, delete newer)
+  // before enforcing the partial unique index.
+  await sql`
+    WITH ranked AS (
+      SELECT request_id,
+             ROW_NUMBER() OVER (
+               PARTITION BY sender_id, receiver_id
+               ORDER BY created_at ASC, request_id ASC
+             ) AS rn
+      FROM roommate_requests
+      WHERE status = 'pending'
+    )
+    DELETE FROM roommate_requests
+    WHERE request_id IN (SELECT request_id FROM ranked WHERE rn > 1)
+  `.execute(db);
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_roommate_pending_request
+      ON roommate_requests (sender_id, receiver_id)
+      WHERE status = 'pending'
+  `.execute(db);
 }
 
 /**
@@ -343,6 +365,13 @@ export function createRoommateDB(config?: PoolConfig | string | Pool): Kysely<Ro
     }
     pool = new Pool({ connectionString, ssl });
   }
+
+  // A dropped idle connection (database restart, network blip) arrives as a pool
+  // 'error' event, which stops the process if nothing listens. The pool opens a
+  // new connection on the next query.
+  pool.on('error', (err) => {
+    console.error('[roommate-db] Database connection lost:', err.message);
+  });
 
   return new Kysely<RoommateDatabase>({
     dialect: new PostgresDialect({
@@ -723,6 +752,20 @@ export async function getRoommateRequestById(
     .executeTakeFirst();
 }
 
+export async function getPendingRoommateRequest(
+  db: Kysely<RoommateDatabase>,
+  senderId: number,
+  receiverId: number
+): Promise<RoommateRequest | undefined> {
+  return await db
+    .selectFrom('roommate_requests')
+    .selectAll()
+    .where('sender_id', '=', senderId)
+    .where('receiver_id', '=', receiverId)
+    .where('status', '=', 'pending')
+    .executeTakeFirst();
+}
+
 export async function updateRoommateRequestStatus(
   db: Kysely<RoommateDatabase>,
   requestId: number,
@@ -735,6 +778,53 @@ export async function updateRoommateRequestStatus(
       updated_at: sql`CURRENT_TIMESTAMP`,
     })
     .where('request_id', '=', requestId)
+    .where('status', '=', 'pending')
     .returningAll()
     .executeTakeFirst();
+}
+
+/**
+ * Exports all roommate-domain data belonging to `userId`.
+ */
+export async function exportUserRoommateData(
+  db: Kysely<RoommateDatabase>,
+  userId: number
+): Promise<{
+  preference: RoommatePreference | null;
+  saved_roommate_ids: number[];
+  requests: { incoming: RoommateRequest[]; outgoing: RoommateRequest[] };
+}> {
+  const [preference, saved_roommate_ids, requests] = await Promise.all([
+    getRoommatePreferenceByUserId(db, userId),
+    getSavedRoommateIds(db, userId),
+    getRoommateRequestsForUser(db, userId),
+  ]);
+
+  return {
+    preference: preference ?? null,
+    saved_roommate_ids,
+    requests,
+  };
+}
+
+/**
+ * Deletes all roommate-domain records for `userId` in a single transaction.
+ */
+export async function deleteUserRoommateData(
+  db: Kysely<RoommateDatabase>,
+  userId: number
+): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom('roommate_requests')
+      .where((eb) => eb.or([eb('sender_id', '=', userId), eb('receiver_id', '=', userId)]))
+      .execute();
+
+    await trx
+      .deleteFrom('saved_roommates')
+      .where((eb) => eb.or([eb('user_id', '=', userId), eb('target_user_id', '=', userId)]))
+      .execute();
+
+    await trx.deleteFrom('roommate_preferences').where('user_id', '=', userId).execute();
+  });
 }

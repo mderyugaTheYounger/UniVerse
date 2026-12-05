@@ -4,32 +4,22 @@
  * Pictures never pass through our server: the server hands back a presigned
  * POST, the browser uploads the file straight to S3, and S3 tells the server
  * when the upload landed. To show a picture, ask the server for a short-lived
- * presigned GET URL. All calls use the login token stored by LoginPage.
+ * presigned GET URL. All calls send the HttpOnly session cookie.
  */
+
+import { apiJson } from './http.js';
 
 export const ALLOWED_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 
-const TOKEN_KEY = 'universe_auth_token';
-
 async function request(path, options = {}) {
-  const token = localStorage.getItem(TOKEN_KEY);
-  const res = await fetch(path, {
+  return apiJson(path, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
       ...options.headers,
     },
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const error = new Error(body.error || `Request failed (${res.status})`);
-    error.status = res.status;
-    error.body = body;
-    throw error;
-  }
-  return body;
 }
 
 /** Throws if `file` is not an acceptable profile picture. */
@@ -73,7 +63,10 @@ export async function uploadProfilePicture(file) {
     body: JSON.stringify({ contentType: file.type }),
   });
   await uploadToPresignedPost(upload, file);
-  const { status } = await request('/api/users/me/profile-picture/confirm', { method: 'POST' });
+  const { status } = await request('/api/users/me/profile-picture/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ key: upload.key }),
+  });
   return status;
 }
 

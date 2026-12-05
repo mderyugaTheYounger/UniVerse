@@ -17,7 +17,6 @@ import {
   fetchRoommateRequests,
   fetchRoommates,
   fetchSavedRoommates,
-  getAuthToken,
   removeSavedRoommateProfile,
   respondToRoommateRequest,
   saveMyRoommatePreference,
@@ -167,6 +166,8 @@ export default function RoommateFinderPage({
   const [requestsState, setRequestsState] = useState({ incoming: [], outgoing: [] });
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [apiErrorNotice, setApiErrorNotice] = useState(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [myServerPref, setMyServerPref] = useState(null);
 
   // Connect / Message Modal State
   const [messageTarget, setMessageTarget] = useState(null);
@@ -191,8 +192,7 @@ export default function RoommateFinderPage({
 
   // Hydrate caller's backend preference, saved bookmarks, and connection requests when signed in
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) return;
+    if (!currentUser) return;
 
     let cancelled = false;
 
@@ -200,6 +200,7 @@ export default function RoommateFinderPage({
       .then((data) => {
         if (cancelled || !data?.preference) return;
         const p = data.preference;
+        setMyServerPref(p);
         setMyPreferences((prev) => ({
           ...prev,
           budget_max: p.budget_max ?? prev.budget_max,
@@ -253,6 +254,14 @@ export default function RoommateFinderPage({
 
   // Fetch filtered candidates from /api/roommates (debounced for keyword input)
   useEffect(() => {
+    if (!currentUser) {
+      setApiCandidates(null);
+      setApiErrorNotice(null);
+      setAuthRequired(false);
+      setIsLoadingCandidates(false);
+      return;
+    }
+
     let cancelled = false;
     const delay = filters.searchQuery ? 200 : 0;
 
@@ -261,6 +270,7 @@ export default function RoommateFinderPage({
       try {
         const data = await fetchRoommates(filters);
         if (cancelled) return;
+        setAuthRequired(false);
         if (Array.isArray(data?.candidates)) {
           setApiCandidates(data.candidates);
           // Track unfiltered pool size when no restrictive filters are active
@@ -278,6 +288,12 @@ export default function RoommateFinderPage({
         }
       } catch (err) {
         if (cancelled) return;
+        if (err?.status === 401 || err?.status === 403) {
+          setAuthRequired(true);
+          setApiCandidates(null);
+          setApiErrorNotice(null);
+          return;
+        }
         // Fall back to mock data if backend is unavailable
         setApiCandidates(null);
         setApiErrorNotice(err.message || 'Unable to reach roommate service; showing offline sample profiles.');
@@ -306,37 +322,50 @@ export default function RoommateFinderPage({
     });
   }, [userProfile, currentUser]);
 
-  // The current user's own listing (only when actively seeking)
+  // The current user's own listing (only when actively seeking and signed in)
   const userCandidate = useMemo(() => {
     if (!isUserSeeking) return null;
     const base = userProfile?.base;
     const prefs = userProfile?.preferences;
-    const userId = currentUser?.user_id || currentUser?.id;
+    const userId = currentUser?.user_id ?? currentUser?.id;
+    if (!userId) return null;
 
     return {
-      user_id: userId || 9999,
-      preference_id: 9999,
-      display_name: base?.displayName || currentUser?.fullName || 'Current Student',
-      major: base?.major || 'Undergraduate Studies',
-      graduation_year: base?.gradYear || '2027',
-      bio: base?.bio || 'Charlotte student seeking off-campus roommates.',
-      interests:
-        prefs?.amenities && prefs.amenities.length > 0
-          ? prefs.amenities.join(', ')
-          : 'Off-campus housing, Study groups',
-      budget_max: prefs?.budgetMax || 850,
-      sleep_schedule: mapSleepScheduleToDb(prefs?.sleepSchedule),
-      cleanliness: mapCleanlinessToDb(prefs?.cleanliness),
-      pets_ok: prefs?.petPolicy !== 'No pets',
-      smoking_ok: prefs?.smoking === 'Yes',
-      preferred_move_in: prefs?.moveInTerm || 'Fall 2027',
+      user_id: userId,
+      preference_id: myServerPref?.preference_id ?? userId,
+      display_name:
+        myServerPref?.display_name ||
+        base?.displayName ||
+        currentUser?.fullName ||
+        'Current Student',
+      major: myServerPref?.major || base?.major || 'Undergraduate Studies',
+      graduation_year: myServerPref?.graduation_year ?? (base?.gradYear || '2027'),
+      bio:
+        myServerPref?.bio ||
+        base?.bio ||
+        'Charlotte student seeking off-campus roommates.',
+      interests: base?.interests || myServerPref?.interests || '',
+      amenities: Array.isArray(myServerPref?.amenities)
+        ? myServerPref.amenities
+        : Array.isArray(prefs?.amenities)
+          ? prefs.amenities
+          : [],
+      budget_max: myServerPref?.budget_max ?? (prefs?.budgetMax || 850),
+      sleep_schedule:
+        myServerPref?.sleep_schedule || mapSleepScheduleToDb(prefs?.sleepSchedule),
+      cleanliness: myServerPref?.cleanliness || mapCleanlinessToDb(prefs?.cleanliness),
+      pets_ok: myServerPref?.pets_ok ?? prefs?.petPolicy !== 'No pets',
+      smoking_ok: myServerPref?.smoking_ok ?? prefs?.smoking === 'Yes',
+      preferred_move_in:
+        myServerPref?.preferred_move_in || prefs?.moveInTerm || 'Fall 2027',
       housing_preference:
-        prefs?.preferredAreas && prefs.preferredAreas.length > 0
+        myServerPref?.housing_preference ||
+        (prefs?.preferredAreas && prefs.preferredAreas.length > 0
           ? prefs.preferredAreas.join(', ')
-          : '2 Bed / 2 Bath near campus',
+          : '2 Bed / 2 Bath near campus'),
       is_current_user: true,
     };
-  }, [userProfile, currentUser, isUserSeeking]);
+  }, [userProfile, currentUser, isUserSeeking, myServerPref]);
 
   // Filtered other students (prefer live API results; fall back to client filter if API unavailable)
   const matchingRoommates = useMemo(() => {
@@ -353,12 +382,12 @@ export default function RoommateFinderPage({
   );
 
   const savedRoommates = useMemo(() => {
-    if (Array.isArray(savedCandidatesList) && getAuthToken()) {
+    if (Array.isArray(savedCandidatesList) && currentUser) {
       return savedCandidatesList.filter((rm) => savedUserIds.has(rm.user_id));
     }
     const pool = Array.isArray(apiCandidates) ? apiCandidates : fallbackCandidates;
     return pool.filter((rm) => savedUserIds.has(rm.user_id));
-  }, [savedCandidatesList, apiCandidates, fallbackCandidates, savedUserIds]);
+  }, [savedCandidatesList, apiCandidates, fallbackCandidates, savedUserIds, currentUser]);
 
   const otherCandidateCount = Array.isArray(apiCandidates)
     ? Math.max(totalCandidatePool, matchingRoommates.length)
@@ -392,7 +421,7 @@ export default function RoommateFinderPage({
       });
     }
 
-    if (!getAuthToken()) return;
+    if (!currentUser) return;
 
     try {
       if (wasSaved) {
@@ -457,10 +486,10 @@ export default function RoommateFinderPage({
       },
     };
 
-    saveUserProfile(updated);
+    saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
     setUserProfile(updated);
 
-    if (getAuthToken()) {
+    if (currentUser) {
       try {
         await saveMyRoommatePreference(buildRoommateSyncPayload(updated));
       } catch (err) {
@@ -477,7 +506,7 @@ export default function RoommateFinderPage({
     e.preventDefault();
     if (!messageTarget) return;
 
-    if (!getAuthToken()) {
+    if (!currentUser) {
       showNotice('Please sign in with your UNC Charlotte account to send outreach requests.');
       setMessageTarget(null);
       setMessageText('');
@@ -500,7 +529,18 @@ export default function RoommateFinderPage({
       setMessageTarget(null);
       setMessageText('');
     } catch (err) {
-      showNotice(`Failed to send request: ${err.message}`);
+      if (err?.status === 401 || err?.status === 403) {
+        setAuthRequired(true);
+        setMessageTarget(null);
+        setMessageText('');
+        showNotice('Your session has expired. Please sign in again.');
+        return;
+      }
+      showNotice(err?.status === 409 ? err.message : `Failed to send request: ${err.message}`);
+      if (err?.status === 409) {
+        setMessageTarget(null);
+        setMessageText('');
+      }
     } finally {
       setIsSendingMessage(false);
     }
@@ -517,6 +557,11 @@ export default function RoommateFinderPage({
       }));
       showNotice(`Request ${status}.`);
     } catch (err) {
+      if (err?.status === 401 || (err?.status === 403 && /token/i.test(err.message || ''))) {
+        setAuthRequired(true);
+        showNotice('Your session has expired. Please sign in again.');
+        return;
+      }
       showNotice(`Could not update request: ${err.message}`);
     }
   };
@@ -643,7 +688,37 @@ export default function RoommateFinderPage({
         {/* TAB 1: BROWSE CANDIDATES */}
         {activeTab === 'browse' && (
           <section aria-label="Roommate Candidates Search">
-            {!isUserSeeking ? (
+            {!currentUser || authRequired ? (
+              <div
+                className="roommate-empty-prompt-card"
+                style={{
+                  textAlign: 'center',
+                  padding: '56px 24px',
+                  backgroundColor: 'var(--white)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '6px',
+                  marginBottom: '24px',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <h2 style={{ color: 'var(--niner-green)', marginBottom: '10px' }}>
+                  Sign in to browse roommates
+                </h2>
+                <p style={{ color: 'var(--text-muted)', maxWidth: '520px', margin: '0 auto 24px', lineHeight: 1.6 }}>
+                  The Charlotte roommate directory is restricted to signed-in UNC Charlotte students.
+                </p>
+                {onNavigateToSignIn && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={onNavigateToSignIn}
+                    style={{ fontSize: '15px', padding: '10px 24px' }}
+                  >
+                    Sign In
+                  </button>
+                )}
+              </div>
+            ) : !isUserSeeking ? (
               <div
                 className="roommate-empty-prompt-card"
                 style={{
@@ -921,20 +996,35 @@ export default function RoommateFinderPage({
 
                             <p className="roommate-bio-text">{candidate.bio}</p>
 
-                            <div className="roommate-interests-section">
-                              <div className="roommate-interests-label">
-                                {candidate.is_current_user
-                                  ? 'Preferred Amenities:'
-                                  : 'Interests & Hobbies:'}
+                            {splitInterests(candidate.interests).length > 0 && (
+                              <div className="roommate-interests-section">
+                                <div className="roommate-interests-label">
+                                  Interests &amp; Hobbies:
+                                </div>
+                                <div className="roommate-interest-tags">
+                                  {splitInterests(candidate.interests).map((interest, idx) => (
+                                    <span key={`${interest}-${idx}`} className="roommate-interest-tag">
+                                      {interest}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
-                              <div className="roommate-interest-tags">
-                                {splitInterests(candidate.interests).map((interest, idx) => (
-                                  <span key={`${interest}-${idx}`} className="roommate-interest-tag">
-                                    {interest}
-                                  </span>
-                                ))}
+                            )}
+
+                            {Array.isArray(candidate.amenities) && candidate.amenities.length > 0 && (
+                              <div className="roommate-interests-section">
+                                <div className="roommate-interests-label">
+                                  Preferred Amenities:
+                                </div>
+                                <div className="roommate-interest-tags">
+                                  {candidate.amenities.map((amenity, idx) => (
+                                    <span key={`${amenity}-${idx}`} className="roommate-interest-tag">
+                                      {amenity}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
+                            )}
 
                             <div
                               style={{
@@ -1252,7 +1342,7 @@ export default function RoommateFinderPage({
               Roommate Connection Requests
             </h2>
 
-            {!getAuthToken() ? (
+            {!currentUser ? (
               <div
                 style={{
                   textAlign: 'center',

@@ -1,7 +1,22 @@
 import { useState } from 'react';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
+import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail.js';
+import { apiFetch } from '../api/http.js';
+import { TERMS_VERSION } from '../auth/terms.ts';
+import LegalLinks from './LegalLinks.jsx';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+
+function readCredentialEmail(credential) {
+  try {
+    // Read the unverified claim for UI feedback. The server verifies the token.
+    const payload = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)).email;
+  } catch {
+    return undefined;
+  }
+}
 
 export default function LoginPage({ initialMode = 'login', onNavigateToLanding, onSwitchMode, onAuthSuccess }) {
   // 'login' (Sign In) or 'register' (Sign Up)
@@ -10,53 +25,80 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
 
   const [oauthError, setOauthError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingCredential, setPendingCredential] = useState(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [allowOneTap, setAllowOneTap] = useState(true);
+
+  const resetTerms = () => {
+    setPendingCredential(null);
+    setAcceptedTerms(false);
+    setOauthError('');
+  };
 
   const handleToggleMode = (registering) => {
     setInternalMode(registering ? 'register' : 'login');
-    setOauthError('');
+    resetTerms();
     if (onSwitchMode) {
       onSwitchMode(registering ? 'register' : 'login');
     }
   };
 
-  const handleGoogleSuccess = async (credentialResponse) => {
+  const signInWithGoogle = async (credential, acceptedTermsVersion) => {
     try {
       setIsLoading(true);
       setOauthError('');
 
-      const res = await fetch('/api/auth/google', {
+      const email = readCredentialEmail(credential);
+      if (typeof email === 'string' && !isCampusEmail(email)) {
+        setOauthError(CAMPUS_EMAIL_REQUIRED);
+        return;
+      }
+
+      const res = await apiFetch('/api/auth/google', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ credential: credentialResponse.credential }),
+        body: JSON.stringify({ credential, acceptedTermsVersion }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Google authentication failed.');
+      if (res.status === 428 && data?.requiredTermsVersion) {
+        if (data.requiredTermsVersion !== TERMS_VERSION) {
+          resetTerms();
+          setOauthError('The Terms of Service have changed. Refresh this page and try again.');
+          return;
+        }
+        setAllowOneTap(false);
+        setPendingCredential(credential);
+        setAcceptedTerms(false);
+        return;
       }
 
-      if (!data.token || !data.user) {
+      if (!res.ok) {
+        setOauthError(data?.error || 'Unable to sign in with Google. Please try again.');
+        return;
+      }
+
+      if (!data?.user) {
         throw new Error('Google authentication failed.');
       }
 
-      localStorage.setItem('universe_auth_token', data.token);
-
       if (onAuthSuccess) {
+        resetTerms();
         onAuthSuccess(data.user);
       }
     } catch (err) {
       console.error('OAuth sign in error:', err);
-      setOauthError(err.message || 'Unable to sign in with Google. Please try again.');
+      setOauthError('Unable to sign in with Google. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleError = () => {
-    setOauthError('Google sign in was closed or failed to connect.');
+    setOauthError(`Google sign-in did not complete. ${CAMPUS_EMAIL_REQUIRED}`);
   };
 
   return (
@@ -78,13 +120,37 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         <p style={{ fontWeight: 600, marginBottom: '0.75rem', color: '#005035' }}>
           Continue with your UNC Charlotte Google account
         </p>
-        {GOOGLE_CLIENT_ID ? (
+        {pendingCredential ? (
+          <form
+            className="terms-acceptance"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (acceptedTerms && !isLoading) signInWithGoogle(pendingCredential, TERMS_VERSION);
+            }}
+          >
+            <p>Review the Terms of Service before creating your UniVerse account.</p>
+            <LegalLinks />
+            <label>
+              <input
+                type="checkbox"
+                required
+                checked={acceptedTerms}
+                disabled={isLoading}
+                autoFocus
+                onChange={(event) => setAcceptedTerms(event.target.checked)}
+              />
+              I agree to the Terms of Service.
+            </label>
+            <button type="submit" disabled={!acceptedTerms || isLoading}>Create account</button>
+            <button type="button" disabled={isLoading} onClick={resetTerms}>Cancel</button>
+          </form>
+        ) : GOOGLE_CLIENT_ID ? (
           <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <GoogleLogin
-                onSuccess={handleGoogleSuccess}
+                onSuccess={({ credential }) => signInWithGoogle(credential)}
                 onError={handleGoogleError}
-                useOneTap
+                useOneTap={allowOneTap}
                 theme="filled_blue"
                 size="large"
                 text={isRegistering ? 'signup_with' : 'signin_with'}
@@ -95,6 +161,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         ) : (
           <p role="alert">Google sign-in is unavailable. An administrator needs to configure it.</p>
         )}
+        {!pendingCredential && <LegalLinks />}
         {isLoading && (
           <p role="status" style={{ color: '#005035', marginTop: '0.75rem', fontSize: '0.9rem' }}>
             Verifying campus student credentials...
@@ -112,7 +179,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         {isRegistering ? (
           <p>
             Already have an account?{' '}
-            <button type="button" onClick={() => handleToggleMode(false)}>
+            <button type="button" disabled={isLoading} onClick={() => handleToggleMode(false)}>
               Go to Sign In
             </button>
           </p>
@@ -120,7 +187,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
           <div>
             <p>
               Don&apos;t have an account yet?{' '}
-              <button type="button" onClick={() => handleToggleMode(true)}>
+              <button type="button" disabled={isLoading} onClick={() => handleToggleMode(true)}>
                 Go to Sign Up
               </button>
             </p>

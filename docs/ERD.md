@@ -47,6 +47,7 @@ erDiagram
     string avatar_url
     string auth_provider
     string s3_object_key
+    string pending_s3_object_key
     string upload_status
     timestamp created_at
   }

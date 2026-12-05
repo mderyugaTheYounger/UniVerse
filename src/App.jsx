@@ -6,6 +6,7 @@ import CourseCatalogPage from './components/CourseCatalogPage';
 import RoommateFinderPage from './components/RoommateFinderPage';
 import HousingMap from './components/Map';
 import { loadUserProfile } from './types/profile';
+import { apiFetch } from './api/http';
 import './App.css';
 
 export default function App() {
@@ -37,29 +38,23 @@ export default function App() {
 
   const isSeekingRoommate = userProfile?.preferences?.isSeekingRoommate === true;
 
-  // Restore authenticated session on page refresh
+  // Restore authenticated session on page refresh from HttpOnly session cookie
   useEffect(() => {
-    const token = localStorage.getItem('universe_auth_token');
-    if (!token) return;
+    try {
+      localStorage.removeItem('universe_auth_token');
+    } catch {
+      // Ignore storage access errors
+    }
 
-    fetch('/api/auth/me', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error('Session expired');
-        }
-        return res.json();
-      })
+    apiFetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : {}))
       .then((data) => {
         if (data.user) {
           setCurrentUser(data.user);
         }
       })
-      .catch(() => {
-        localStorage.removeItem('universe_auth_token');
+      .catch((err) => {
+        console.warn('Could not restore the session:', err.message);
       });
   }, []);
 
@@ -68,9 +63,20 @@ export default function App() {
     setCurrentView('profile'); // Switches view to profile upon sign up/in
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('universe_auth_token');
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors during logout cleanup
+    }
     setCurrentUser(null);
+    setUserProfile(loadUserProfile(null));
+    setCurrentView('landing');
+  };
+
+  const handleAccountDeleted = () => {
+    setCurrentUser(null);
+    setUserProfile(loadUserProfile(null));
     setCurrentView('landing');
   };
 
@@ -108,9 +114,11 @@ export default function App() {
           currentUser={currentUser}
           isSeekingRoommate={isSeekingRoommate}
           onLogout={handleLogout}
+          onAccountDeleted={handleAccountDeleted}
           onNavigateToLanding={() => setCurrentView('landing')}
           onNavigateToCatalog={() => setCurrentView('catalog')}
           onNavigateToRoommates={navigateToRoommates}
+          onNavigateToMap={() => setCurrentView('map')}
         />
       )}
 
