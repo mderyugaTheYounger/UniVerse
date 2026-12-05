@@ -281,6 +281,12 @@ export function createUsersRouter({
     const userId = getCurrentUserId(req);
     if (userId === null) return res.status(401).json({ error: 'Authentication required.' });
 
+    if (!roommateDb || !forumDb) {
+      return res.status(503).json({
+        error: 'Personal data export is temporarily unavailable because a required database is offline.',
+      });
+    }
+
     if (!userDb) {
       if (!allowMemoryFallback) {
         return res.status(503).json({ error: 'This feature is temporarily unavailable.' });
@@ -291,6 +297,11 @@ export function createUsersRouter({
         email: req.user?.email || '',
         profile: {},
       };
+      const [roommates, forum] = await Promise.all([
+        exportUserRoommateData(roommateDb, userId),
+        exportUserForumData(forumDb, userId),
+      ]);
+      res.setHeader('Content-Disposition', 'attachment; filename="universe-data-export.json"');
       return res.json({
         exported_at: new Date().toISOString(),
         account: {
@@ -299,14 +310,8 @@ export function createUsersRouter({
           email: existing.email,
         },
         profile: existing.profile || null,
-        roommates: { preference: null, saved_roommate_ids: [], requests: { incoming: [], outgoing: [] } },
-        forum: { reviews: [], posted_course_plans: [], roommate_posts: [], roommate_post_comments: [] },
-      });
-    }
-
-    if (!allowMemoryFallback && (!roommateDb || !forumDb)) {
-      return res.status(503).json({
-        error: 'Personal data export is temporarily unavailable because a required database is offline.',
+        roommates,
+        forum,
       });
     }
 

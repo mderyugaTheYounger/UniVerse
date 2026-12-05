@@ -768,6 +768,36 @@ test('GET /api/users/me/export returns 503 when roommateDb or forumDb is unavail
   }
 });
 
+test('GET /api/users/me/export returns 503 when roommateDb or forumDb is unavailable even with allowMemoryFallback=true', async () => {
+  const users = new Map([
+    [1, { user_id: 1, university_id: 1, email: 'user1@charlotte.edu', display_name: 'User One' }],
+  ]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1 }]]);
+  const { roommateDb, forumDb } = createMockRelatedDbs();
+
+  const cases = [
+    { userDb: createMockUserDb({ users, profiles }), roommateDb: null, forumDb },
+    { userDb: createMockUserDb({ users, profiles }), roommateDb, forumDb: null },
+    { userDb: null, roommateDb: null, forumDb: null },
+  ];
+
+  for (const deps of cases) {
+    const srv = await startTestServer(deps.userDb, {
+      roommateDb: deps.roommateDb,
+      forumDb: deps.forumDb,
+      allowMemoryFallback: true,
+    });
+    try {
+      const res = await fetch(`${srv.baseUrl}/api/users/me/export`, {
+        headers: { Authorization: 'Bearer user-1' },
+      });
+      assert.equal(res.status, 503);
+    } finally {
+      await srv.close();
+    }
+  }
+});
+
 test('DELETE /api/users/me deletes reviews on deleted user course plans without touching unrelated reviews', async () => {
   const users = new Map([
     [1, { user_id: 1, university_id: 1, email: 'user1@charlotte.edu', display_name: 'User One' }],
