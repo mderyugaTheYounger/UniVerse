@@ -14,7 +14,11 @@ import {
 } from '../src/database/userDB.ts';
 import { createS3Router } from './s3Routes.ts';
 import { createCourseRouter } from './courseRoutes.js';
-import { createRoommateDB, up as migrateRoommateDB } from '../src/database/roommateDB.ts';
+import {
+  createRoommateDB,
+  getRoommatePreferenceByUserId,
+  up as migrateRoommateDB,
+} from '../src/database/roommateDB.ts';
 import {
   createForumDB,
   up as migrateForumDB,
@@ -913,6 +917,10 @@ if (db) {
       db,
       authenticate: authenticateToken,
       webhookSecret: process.env.S3_WEBHOOK_SECRET,
+      isSeekingRoommate: async (userId) =>
+        roommateDb
+          ? (await getRoommatePreferenceByUserId(roommateDb, userId))?.is_seeking === true
+          : false,
     })
   );
 } else {
