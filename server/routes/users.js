@@ -361,6 +361,12 @@ export function createUsersRouter({
       return res.json({ success: true, deleted_user_id: userId });
     }
 
+    if (!allowMemoryFallback && (!roommateDb || !forumDb)) {
+      return res.status(503).json({
+        error: 'Account deletion is temporarily unavailable because a required database is offline.',
+      });
+    }
+
     try {
       // 1. Delete S3 profile picture objects BEFORE removing DB records so a
       //    storage failure never leaves orphaned S3 objects with no DB pointer.
@@ -373,7 +379,12 @@ export function createUsersRouter({
         (k) => typeof k === 'string' && k.length > 0
       );
 
-      if (s3Keys.length > 0 && isS3ConfiguredFn() && deleteS3Object) {
+      if (s3Keys.length > 0) {
+        if (!isS3ConfiguredFn() || !deleteS3Object) {
+          return res.status(503).json({
+            error: 'Profile picture storage is unavailable. Account was not deleted; please try again later.',
+          });
+        }
         try {
           await Promise.all(s3Keys.map((key) => deleteS3Object(key)));
         } catch (s3Err) {

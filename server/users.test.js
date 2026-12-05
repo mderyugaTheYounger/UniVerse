@@ -592,3 +592,127 @@ test('DELETE /api/users/me requires auth and confirmation, cleans S3 + all DBs, 
     await close();
   }
 });
+
+test('DELETE /api/users/me returns 503 when S3 or a related database is unavailable', async () => {
+  const users = new Map([
+    [
+      1,
+      {
+        user_id: 1,
+        university_id: 1,
+        email: 'user1@charlotte.edu',
+        display_name: 'User One',
+        s3_object_key: 'profile-pictures/1/a.jpg',
+        pending_s3_object_key: null,
+        upload_status: 'UPLOADED',
+      },
+    ],
+  ]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1 }]]);
+  const { roommateDb, forumDb } = createMockRelatedDbs();
+
+  // 1. Missing related DB (forumDb: null) -> 503, user untouched
+  const missingDbServer = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb: null,
+    isS3ConfiguredFn: () => true,
+    deleteS3Object: async () => {},
+  });
+  try {
+    const res = await fetch(`${missingDbServer.baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 503);
+    assert.equal(users.has(1), true);
+  } finally {
+    await missingDbServer.close();
+  }
+
+  // 2. S3 unconfigured when user has S3 object -> 503, user untouched
+  const missingS3Server = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb,
+    isS3ConfiguredFn: () => false,
+    deleteS3Object: null,
+  });
+  try {
+    const res = await fetch(`${missingS3Server.baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 503);
+    assert.equal(users.has(1), true);
+  } finally {
+    await missingS3Server.close();
+  }
+});
+
+test('DELETE /api/users/me preserves user for idempotent retry after partial DB failure', async () => {
+  const users = new Map([
+    [
+      1,
+      {
+        user_id: 1,
+        university_id: 1,
+        email: 'user1@charlotte.edu',
+        display_name: 'User One',
+        s3_object_key: 'profile-pictures/1/a.jpg',
+        pending_s3_object_key: null,
+        upload_status: 'UPLOADED',
+      },
+    ],
+  ]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1 }]]);
+  const { roommateDb, forumDb, state } = createMockRelatedDbs();
+
+  let failForum = true;
+  const origForumTx = forumDb.transaction.bind(forumDb);
+  forumDb.transaction = () => ({
+    async execute(cb) {
+      if (failForum) throw new Error('Forum DB timeout');
+      return origForumTx().execute(cb);
+    },
+  });
+
+  let s3DeleteCalls = 0;
+  const { baseUrl, close } = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb,
+    isS3ConfiguredFn: () => true,
+    deleteS3Object: async () => {
+      s3DeleteCalls += 1;
+    },
+  });
+
+  try {
+    // First attempt: S3 & roommateDb succeed, forumDb fails -> 500, user row & cookie preserved
+    let res = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 500);
+    assert.equal(users.has(1), true);
+    assert.equal(state.roommatePrefs.has(1), false);
+    assert.equal(state.reviews.some((r) => r.user_id === 1), true);
+    assert.equal(res.headers.get('set-cookie'), null);
+
+    // Retry after forumDb recovers: succeeds idempotently -> 200
+    failForum = false;
+    res = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(s3DeleteCalls, 2);
+    assert.equal(users.has(1), false);
+    assert.equal(state.reviews.some((r) => r.user_id === 1), false);
+    assert.match(res.headers.get('set-cookie') || '', /universe_session=;/);
+  } finally {
+    await close();
+  }
+});
