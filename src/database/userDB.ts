@@ -9,6 +9,7 @@ import {
 } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { Pool, type PoolConfig } from 'pg';
+import { newAccountTermsAcceptance } from '../auth/terms.ts';
 
 // ============================================================================
 // Table Schema Interfaces (as described in UniVerse/docs/ERD.md)
@@ -54,6 +55,8 @@ export interface UserTable {
   avatar_url?: string | null;
   /** Auth provider (e.g. 'local' | 'google') */
   auth_provider?: string;
+  terms_version?: string | null;
+  terms_accepted_at?: Date | null;
   /** S3 object key of the profile picture; null until an upload is requested */
   s3_object_key: string | null;
   /** Upload in progress; replaces `s3_object_key` once confirmed */
@@ -142,8 +145,8 @@ export type Profile = Selectable<ProfileTable>;
 export type NewProfile = Insertable<ProfileTable>;
 export type ProfileUpdate = Updateable<ProfileTable>;
 
-/** A user without the password hash: safe to return from API responses */
-export type PublicUser = Omit<User, 'password_hash'>;
+/** A user without private authentication and acceptance fields. */
+export type PublicUser = Omit<User, 'password_hash' | 'terms_version' | 'terms_accepted_at'>;
 
 /** Joined User with optional Profile details */
 export interface UserWithProfile extends PublicUser {
@@ -251,6 +254,11 @@ export async function up(db: Kysely<any>): Promise<void> {
   // Added after the first release, so existing tables need it too
   await sql`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_s3_object_key VARCHAR(512) UNIQUE
+  `.execute(db);
+  await sql`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS terms_version TEXT,
+      ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ
   `.execute(db);
   // Rows left mid-upload by the old scheme kept the unconfirmed key in s3_object_key
   await sql`
@@ -637,6 +645,7 @@ export async function findOrCreateGoogleUser(
     email: string;
     displayName: string;
     avatarUrl?: string | null;
+    acceptedTermsVersion?: unknown;
   }
 ): Promise<UserWithProfile> {
   const normalizedEmail = userInfo.email.toLowerCase();
@@ -674,6 +683,9 @@ export async function findOrCreateGoogleUser(
     const userWithProfile = await getUserWithProfile(db, existingUser.user_id);
     if (userWithProfile) return userWithProfile;
   }
+
+  // Only new accounts need acceptance. Store it in the same insert as the account.
+  const termsAcceptance = newAccountTermsAcceptance(userInfo.acceptedTermsVersion);
 
   // 3. User does not exist yet: find or default university
   const domain = normalizedEmail.split('@')[1];
@@ -721,6 +733,7 @@ export async function findOrCreateGoogleUser(
       google_id: userInfo.googleId,
       avatar_url: userInfo.avatarUrl ?? null,
       auth_provider: 'google',
+      ...termsAcceptance,
     },
     {
       bio: null,

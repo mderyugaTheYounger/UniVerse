@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../src/auth/campusEmail.js';
+import { newAccountTermsAcceptance, TERMS_VERSION, TermsAcceptanceRequiredError } from '../src/auth/terms.ts';
 import {
   createUserDB,
   findOrCreateGoogleUser,
@@ -152,7 +153,7 @@ app.post('/api/auth/google', async (req, res) => {
     return res.status(503).json({ error: 'Google sign-in is not configured.' });
   }
 
-  const { credential } = req.body;
+  const { credential, acceptedTermsVersion } = req.body ?? {};
 
   if (!credential) {
     return res.status(400).json({ error: 'Missing credential (ID token) in request body.' });
@@ -213,9 +214,11 @@ app.post('/api/auth/google', async (req, res) => {
           email: normalizedEmail,
           displayName: displayName || normalizedEmail.split('@')[0],
           avatarUrl: avatarUrl || null,
+          acceptedTermsVersion,
         });
       } catch (dbErr) {
-        if (dbErr instanceof GoogleAccountConflictError) throw dbErr;
+        if (dbErr instanceof GoogleAccountConflictError ||
+            dbErr instanceof TermsAcceptanceRequiredError) throw dbErr;
         console.error('[UniVerse Server] Sign-in database error:', dbErr);
         if (dbErr.code === '23505') {
           return res.status(409).json({ error: 'This account could not be linked. Please try again.' });
@@ -237,6 +240,7 @@ app.post('/api/auth/google', async (req, res) => {
         existing.display_name = existing.display_name || displayName;
         userRecord = existing;
       } else {
+        const termsAcceptance = newAccountTermsAcceptance(acceptedTermsVersion);
         userRecord = {
           user_id: nextUserId++,
           university_id: 1,
@@ -245,6 +249,7 @@ app.post('/api/auth/google', async (req, res) => {
           avatar_url: avatarUrl || null,
           google_id: googleId,
           auth_provider: 'google',
+          ...termsAcceptance,
           created_at: new Date().toISOString(),
           profile: {
             bio: null,
@@ -286,6 +291,12 @@ app.post('/api/auth/google', async (req, res) => {
       },
     });
   } catch (err) {
+    if (err instanceof TermsAcceptanceRequiredError) {
+      return res.status(428).json({
+        error: err.message,
+        requiredTermsVersion: TERMS_VERSION,
+      });
+    }
     if (err instanceof GoogleAccountConflictError) {
       return res.status(409).json({ error: err.message });
     }
@@ -346,7 +357,10 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
   // In-memory development mode
   const inMem = inMemoryUsers.get(userId);
   if (inMem) {
-    return res.json({ user: { ...inMem, id: inMem.user_id, fullName: inMem.display_name } });
+    const user = { ...inMem, id: inMem.user_id, fullName: inMem.display_name };
+    delete user.terms_version;
+    delete user.terms_accepted_at;
+    return res.json({ user });
   }
   return res.json({
     user: {
