@@ -24,6 +24,7 @@ export interface BaseUserProfile {
   degreeLevel: DegreeLevel;
   genderIdentity: string;
   bio: string;
+  interests?: string;
   contact: UserContact;
 }
 
@@ -251,6 +252,7 @@ export function loadUserProfile(currentUser?: any): UserProfile {
       saved?.genderIdentity ??
       '',
     bio: saved?.base?.bio ?? saved?.bio ?? '',
+    interests: saved?.base?.interests ?? saved?.interests ?? '',
     contact: {
       preferred:
         saved?.base?.contact?.preferred ??

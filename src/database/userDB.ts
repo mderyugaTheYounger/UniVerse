@@ -89,6 +89,18 @@ export interface ProfileTable {
   interests: string | null;
   /** Expected graduation year */
   graduation_year: number | null;
+  /** Academic major (e.g. 'Computer Science') */
+  major: string | null;
+  /** Degree level (e.g. 'Undergraduate', 'Graduate', 'Doctoral') */
+  degree_level: string | null;
+  /** Self-reported gender identity (private to owner) */
+  gender_identity: string | null;
+  /** Preferred contact method ('email' | 'phone' | 'social') */
+  contact_preferred: string | null;
+  /** Contact phone number (private to owner) */
+  contact_phone: string | null;
+  /** Contact social handle (private to owner) */
+  contact_social_handle: string | null;
 }
 
 // ============================================================================
@@ -279,6 +291,14 @@ export async function up(db: Kysely<any>): Promise<void> {
     .column('user_id')
     .unique()
     .execute();
+
+  // Add extended profile columns idempotently for existing databases
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS major VARCHAR(150)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS degree_level VARCHAR(50)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS gender_identity VARCHAR(100)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS contact_preferred VARCHAR(30)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(30)`.execute(db);
+  await sql`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS contact_social_handle VARCHAR(100)`.execute(db);
 
   // Views for compatibility with singular ERD entity names.
   // (No view for `user`: it is a reserved word in PostgreSQL.)

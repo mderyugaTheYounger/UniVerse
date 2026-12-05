@@ -42,9 +42,10 @@ import {
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
 import { createRoommatesRouter } from './routes/roommates.js';
+import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
 import { SESSION_COOKIE_NAME, readSessionToken } from './lib/session.js';
-import { openDatabase, requireStore } from './storage.js';
+import { allowMemoryFallback, openDatabase, requireStore } from './storage.js';
 
 dotenv.config();
 
@@ -116,6 +117,7 @@ const roommateDb = await openDatabase({
 });
 
 app.use(['/api/auth/google', '/api/auth/me'], requireStore(db));
+app.use('/api/users', requireStore(db));
 app.use(['/api/reviews', '/api/map-reviews', '/api/course-plans', '/api/forum'], requireStore(forumDb));
 app.use('/api/roommates', requireStore(roommateDb));
 
@@ -909,6 +911,16 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
 
 // Course catalog and course plan (mock data, in-memory plans)
 app.use(createCourseRouter({ authenticateToken }));
+
+// User profile routes (/api/users/me/profile)
+app.use(
+  '/api/users',
+  createUsersRouter({
+    userDb: db,
+    authenticateToken,
+    allowMemoryFallback: allowMemoryFallback(),
+  })
+);
 
 // Profile pictures in S3 (presigned POST/GET + S3 event webhook). Needs the database.
 if (db) {

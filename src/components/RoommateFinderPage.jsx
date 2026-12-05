@@ -167,6 +167,7 @@ export default function RoommateFinderPage({
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [apiErrorNotice, setApiErrorNotice] = useState(null);
   const [authRequired, setAuthRequired] = useState(false);
+  const [myServerPref, setMyServerPref] = useState(null);
 
   // Connect / Message Modal State
   const [messageTarget, setMessageTarget] = useState(null);
@@ -199,6 +200,7 @@ export default function RoommateFinderPage({
       .then((data) => {
         if (cancelled || !data?.preference) return;
         const p = data.preference;
+        setMyServerPref(p);
         setMyPreferences((prev) => ({
           ...prev,
           budget_max: p.budget_max ?? prev.budget_max,
@@ -320,37 +322,50 @@ export default function RoommateFinderPage({
     });
   }, [userProfile, currentUser]);
 
-  // The current user's own listing (only when actively seeking)
+  // The current user's own listing (only when actively seeking and signed in)
   const userCandidate = useMemo(() => {
     if (!isUserSeeking) return null;
     const base = userProfile?.base;
     const prefs = userProfile?.preferences;
-    const userId = currentUser?.user_id || currentUser?.id;
+    const userId = currentUser?.user_id ?? currentUser?.id;
+    if (!userId) return null;
 
     return {
-      user_id: userId || 9999,
-      preference_id: 9999,
-      display_name: base?.displayName || currentUser?.fullName || 'Current Student',
-      major: base?.major || 'Undergraduate Studies',
-      graduation_year: base?.gradYear || '2027',
-      bio: base?.bio || 'Charlotte student seeking off-campus roommates.',
-      interests:
-        prefs?.amenities && prefs.amenities.length > 0
-          ? prefs.amenities.join(', ')
-          : 'Off-campus housing, Study groups',
-      budget_max: prefs?.budgetMax || 850,
-      sleep_schedule: mapSleepScheduleToDb(prefs?.sleepSchedule),
-      cleanliness: mapCleanlinessToDb(prefs?.cleanliness),
-      pets_ok: prefs?.petPolicy !== 'No pets',
-      smoking_ok: prefs?.smoking === 'Yes',
-      preferred_move_in: prefs?.moveInTerm || 'Fall 2027',
+      user_id: userId,
+      preference_id: myServerPref?.preference_id ?? userId,
+      display_name:
+        myServerPref?.display_name ||
+        base?.displayName ||
+        currentUser?.fullName ||
+        'Current Student',
+      major: myServerPref?.major || base?.major || 'Undergraduate Studies',
+      graduation_year: myServerPref?.graduation_year ?? (base?.gradYear || '2027'),
+      bio:
+        myServerPref?.bio ||
+        base?.bio ||
+        'Charlotte student seeking off-campus roommates.',
+      interests: base?.interests || myServerPref?.interests || '',
+      amenities: Array.isArray(myServerPref?.amenities)
+        ? myServerPref.amenities
+        : Array.isArray(prefs?.amenities)
+          ? prefs.amenities
+          : [],
+      budget_max: myServerPref?.budget_max ?? (prefs?.budgetMax || 850),
+      sleep_schedule:
+        myServerPref?.sleep_schedule || mapSleepScheduleToDb(prefs?.sleepSchedule),
+      cleanliness: myServerPref?.cleanliness || mapCleanlinessToDb(prefs?.cleanliness),
+      pets_ok: myServerPref?.pets_ok ?? prefs?.petPolicy !== 'No pets',
+      smoking_ok: myServerPref?.smoking_ok ?? prefs?.smoking === 'Yes',
+      preferred_move_in:
+        myServerPref?.preferred_move_in || prefs?.moveInTerm || 'Fall 2027',
       housing_preference:
-        prefs?.preferredAreas && prefs.preferredAreas.length > 0
+        myServerPref?.housing_preference ||
+        (prefs?.preferredAreas && prefs.preferredAreas.length > 0
           ? prefs.preferredAreas.join(', ')
-          : '2 Bed / 2 Bath near campus',
+          : '2 Bed / 2 Bath near campus'),
       is_current_user: true,
     };
-  }, [userProfile, currentUser, isUserSeeking]);
+  }, [userProfile, currentUser, isUserSeeking, myServerPref]);
 
   // Filtered other students (prefer live API results; fall back to client filter if API unavailable)
   const matchingRoommates = useMemo(() => {
@@ -981,20 +996,35 @@ export default function RoommateFinderPage({
 
                             <p className="roommate-bio-text">{candidate.bio}</p>
 
-                            <div className="roommate-interests-section">
-                              <div className="roommate-interests-label">
-                                {candidate.is_current_user
-                                  ? 'Preferred Amenities:'
-                                  : 'Interests & Hobbies:'}
+                            {splitInterests(candidate.interests).length > 0 && (
+                              <div className="roommate-interests-section">
+                                <div className="roommate-interests-label">
+                                  Interests &amp; Hobbies:
+                                </div>
+                                <div className="roommate-interest-tags">
+                                  {splitInterests(candidate.interests).map((interest, idx) => (
+                                    <span key={`${interest}-${idx}`} className="roommate-interest-tag">
+                                      {interest}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
-                              <div className="roommate-interest-tags">
-                                {splitInterests(candidate.interests).map((interest, idx) => (
-                                  <span key={`${interest}-${idx}`} className="roommate-interest-tag">
-                                    {interest}
-                                  </span>
-                                ))}
+                            )}
+
+                            {Array.isArray(candidate.amenities) && candidate.amenities.length > 0 && (
+                              <div className="roommate-interests-section">
+                                <div className="roommate-interests-label">
+                                  Preferred Amenities:
+                                </div>
+                                <div className="roommate-interest-tags">
+                                  {candidate.amenities.map((amenity, idx) => (
+                                    <span key={`${amenity}-${idx}`} className="roommate-interest-tag">
+                                      {amenity}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
+                            )}
 
                             <div
                               style={{

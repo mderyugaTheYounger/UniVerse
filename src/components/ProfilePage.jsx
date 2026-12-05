@@ -1,10 +1,19 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import './ProfilePage.css';
 import ProfilePictureEditor from './ProfilePictureEditor';
+import { apiFetch } from '../api/http';
 import {
   buildRoommateSyncPayload,
+  fetchMyRoommatePreference,
   saveMyRoommatePreference,
 } from '../api/roommates';
+import {
+  buildUserProfileUpdatePayload,
+  hasLocalProfileToMigrate,
+  hasServerProfileData,
+  mergeServerProfile,
+  syncProfileAndRoommate,
+} from '../utils/profileSync';
 import {
   loadUserProfile,
   saveUserProfile,
@@ -33,20 +42,104 @@ export default function ProfilePage({
   onNavigateToLanding,
   onNavigateToCatalog,
   onNavigateToRoommates,
+  onNavigateToMap,
 }) {
-  // Initialize state cleanly from local storage without hardcoded dummy values
+  // Initialize state cleanly from user-scoped localStorage cache as initial/fallback state
   const [profile, setProfile] = useState(() => loadUserProfile(currentUser));
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [roommateSyncError, setRoommateSyncError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [prevUser, setPrevUser] = useState(currentUser);
+  const dirtyFieldsRef = useRef(new Set());
+  const requestSeqRef = useRef(0);
 
   // Sync if currentUser context updates from auth session without effect cascade
   if (currentUser !== prevUser) {
     setPrevUser(currentUser);
     setProfile(loadUserProfile(currentUser));
+    setSaveError('');
+    setRoommateSyncError('');
+    setShowSaveSuccess(false);
   }
+
+  // Hydrate from server (/api/users/me/profile + /api/roommates/me); fall back to user-scoped localStorage on failure
+  useEffect(() => {
+    dirtyFieldsRef.current.clear();
+    const reqId = ++requestSeqRef.current;
+    if (!currentUser) return;
+    let cancelled = false;
+    const userId = currentUser?.user_id ?? currentUser?.id;
+
+    async function loadFromServer() {
+      try {
+        const [userRes, prefData] = await Promise.all([
+          apiFetch('/api/users/me/profile'),
+          fetchMyRoommatePreference().catch((err) => {
+            if (err?.status === 401 || err?.status === 403) throw err;
+            return null;
+          }),
+        ]);
+
+        if (cancelled || reqId !== requestSeqRef.current) return;
+        if (userRes.status === 401 || userRes.status === 403) {
+          setSaveError('Your session has expired. Please sign in again.');
+          return;
+        }
+        if (!userRes.ok) {
+          return; // Keep user-scoped localStorage fallback
+        }
+
+        const userData = await userRes.json();
+        const serverUser = userData?.profile;
+        const serverPref = prefData?.preference;
+        if (!serverUser || cancelled || reqId !== requestSeqRef.current) return;
+
+        let profileToMigrate = null;
+        setProfile((prev) => {
+          const merged = mergeServerProfile({
+            localProfile: prev,
+            serverUser,
+            serverPref,
+            currentUser,
+            dirtyFields: dirtyFieldsRef.current,
+          });
+          saveUserProfile(merged, userId);
+
+          if (!hasServerProfileData(serverUser) && hasLocalProfileToMigrate(merged, currentUser)) {
+            profileToMigrate = merged;
+          }
+          return merged;
+        });
+
+        // One-time migration: if the server profile was empty and local data existed, upload it once
+        if (profileToMigrate && !cancelled && reqId === requestSeqRef.current) {
+          await apiFetch('/api/users/me/profile', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildUserProfileUpdatePayload(profileToMigrate)),
+          }).catch(() => {
+            // Non-fatal: local data remains preserved in state and user-scoped localStorage
+          });
+        }
+      } catch (err) {
+        if (cancelled || reqId !== requestSeqRef.current) return;
+        if (err?.status === 401 || err?.status === 403) {
+          setSaveError('Your session has expired. Please sign in again.');
+        }
+        // Otherwise keep user-scoped localStorage fallback
+      }
+    }
+
+    loadFromServer();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
 
   // Handlers for Universal Base Attributes
   const handleBaseChange = (field, value) => {
+    dirtyFieldsRef.current.add(`base.${field}`);
     setProfile((prev) => ({
       ...prev,
       base: {
@@ -57,6 +150,7 @@ export default function ProfilePage({
   };
 
   const handleContactChange = (field, value) => {
+    dirtyFieldsRef.current.add(`base.contact.${field}`);
     setProfile((prev) => ({
       ...prev,
       base: {
@@ -72,6 +166,7 @@ export default function ProfilePage({
   // Handlers for Roommate Preferences
   const handleRoommateToggle = (e) => {
     const isSeeking = e.target.checked;
+    dirtyFieldsRef.current.add('preferences.isSeekingRoommate');
     const updated = {
       ...profile,
       preferences: {
@@ -84,12 +179,15 @@ export default function ProfilePage({
     saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
     if (currentUser) {
       saveMyRoommatePreference(buildRoommateSyncPayload(updated)).catch((err) => {
-        console.warn('[ProfilePage] Background roommate sync failed:', err.message);
+        setRoommateSyncError(
+          `Roommate sync failed: ${err?.message || 'Unable to sync roommate status.'}`
+        );
       });
     }
   };
 
   const handlePreferenceChange = (field, value) => {
+    dirtyFieldsRef.current.add(`preferences.${field}`);
     setProfile((prev) => ({
       ...prev,
       preferences: {
@@ -100,6 +198,7 @@ export default function ProfilePage({
   };
 
   const handleAreaToggle = (area) => {
+    dirtyFieldsRef.current.add('preferences.preferredAreas');
     setProfile((prev) => {
       const currentAreas = prev.preferences.preferredAreas || [];
       const nextAreas = currentAreas.includes(area)
@@ -116,6 +215,7 @@ export default function ProfilePage({
   };
 
   const handleAmenityToggle = (amenity) => {
+    dirtyFieldsRef.current.add('preferences.amenities');
     setProfile((prev) => {
       const currentAmenities = prev.preferences.amenities || [];
       const nextAmenities = currentAmenities.includes(amenity)
@@ -131,19 +231,89 @@ export default function ProfilePage({
     });
   };
 
-  // Save profile to persistent storage
-  const handleSaveProfile = (e) => {
-    e.preventDefault();
-    saveUserProfile(profile, currentUser?.user_id ?? currentUser?.id);
-    if (currentUser) {
-      saveMyRoommatePreference(buildRoommateSyncPayload(profile)).catch((err) => {
-        console.warn('[ProfilePage] Roommate preference API sync failed:', err.message);
-      });
+  const persistUserProfileToServer = async () => {
+    const userRes = await apiFetch('/api/users/me/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildUserProfileUpdatePayload(profile)),
+    });
+    if (!userRes.ok) {
+      const body = await userRes.json().catch(() => ({}));
+      const err = new Error(body?.error || `Failed to save profile (${userRes.status}).`);
+      err.status = userRes.status;
+      throw err;
     }
-    setShowSaveSuccess(true);
-    setTimeout(() => {
-      setShowSaveSuccess(false);
-    }, 4500);
+    return userRes.json();
+  };
+
+  const handleRetryRoommateSync = async () => {
+    if (!currentUser) return;
+    setRoommateSyncError('');
+    setIsSaving(true);
+    try {
+      await saveMyRoommatePreference(buildRoommateSyncPayload(profile));
+      setShowSaveSuccess(true);
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setSaveError('Your session has expired. Please sign in again.');
+      } else {
+        setRoommateSyncError(
+          `Profile saved, but roommate preferences failed to sync: ${err?.message || 'Try again.'}`
+        );
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Save profile to both backend endpoints separately and preserve unsynced roommate changes on failure
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSaveError('');
+    setRoommateSyncError('');
+    setShowSaveSuccess(false);
+
+    const userId = currentUser?.user_id ?? currentUser?.id;
+    saveUserProfile(profile, userId);
+
+    if (!currentUser) {
+      setSaveError('Please sign in to save your profile to the server.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const result = await syncProfileAndRoommate({
+        saveUserProfileFn: persistUserProfileToServer,
+        saveRoommatePrefFn: () => saveMyRoommatePreference(buildRoommateSyncPayload(profile)),
+      });
+
+      if (result.authExpired) {
+        setSaveError('Your session has expired. Please sign in again.');
+        return;
+      }
+
+      if (!result.profileSaved) {
+        setSaveError(result.profileError);
+        return;
+      }
+
+      dirtyFieldsRef.current.clear();
+
+      if (!result.roommateSynced) {
+        setRoommateSyncError(
+          `Your profile was saved, but roommate preferences failed to sync: ${result.roommateError}. Your roommate changes are preserved—click Retry Roommate Sync to try again.`
+        );
+        return;
+      }
+
+      setShowSaveSuccess(true);
+      setTimeout(() => {
+        setShowSaveSuccess(false);
+      }, 4500);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Reset to last saved state
@@ -173,6 +343,11 @@ export default function ProfilePage({
           {onNavigateToCatalog && (
             <button type="button" className="profile-nav-btn" onClick={onNavigateToCatalog}>
               Course Catalog
+            </button>
+          )}
+          {onNavigateToMap && (
+            <button type="button" className="profile-nav-btn" onClick={onNavigateToMap}>
+              Housing Map
             </button>
           )}
           {profile.preferences.isSeekingRoommate && onNavigateToRoommates && (
@@ -225,6 +400,70 @@ export default function ProfilePage({
 
       {/* Main Profile Form */}
       <main className="profile-container">
+        {saveError && (
+          <div
+            className="profile-error-alert"
+            role="alert"
+            style={{
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fca5a5',
+              color: '#991b1b',
+              padding: '12px 16px',
+              borderRadius: '6px',
+              marginBottom: '16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span>{saveError}</span>
+            <button
+              type="button"
+              onClick={() => setSaveError('')}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
+            >
+              &times;
+            </button>
+          </div>
+        )}
+        {roommateSyncError && (
+          <div
+            className="profile-error-alert"
+            role="alert"
+            style={{
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fcd34d',
+              color: '#92400e',
+              padding: '12px 16px',
+              borderRadius: '6px',
+              marginBottom: '16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <span>{roommateSyncError}</span>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleRetryRoommateSync}
+                disabled={isSaving}
+                style={{ fontSize: '12px', padding: '4px 10px' }}
+              >
+                Retry Roommate Sync
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoommateSyncError('')}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
+              >
+                &times;
+              </button>
+            </div>
+          </div>
+        )}
         {showSaveSuccess && (
           <div className="profile-success-alert" role="status">
             <span>
@@ -337,6 +576,17 @@ export default function ProfilePage({
                   placeholder="Share a short bio, study interests, campus clubs, or academic goals..."
                   value={profile.base.bio}
                   onChange={(e) => handleBaseChange('bio', e.target.value)}
+                />
+              </div>
+
+              <div className="form-field full-width">
+                <label htmlFor="interests">Interests &amp; Hobbies</label>
+                <input
+                  id="interests"
+                  type="text"
+                  placeholder="e.g. Hiking, Intramural soccer, Board games (comma-separated)"
+                  value={profile.base.interests || ''}
+                  onChange={(e) => handleBaseChange('interests', e.target.value)}
                 />
               </div>
 
@@ -694,8 +944,8 @@ export default function ProfilePage({
           {/* Form Actions Footer */}
           <div className="profile-actions">
             <div>
-              <button type="submit" className="save-profile-btn">
-                Save Profile
+              <button type="submit" className="save-profile-btn" disabled={isSaving}>
+                {isSaving ? 'Saving...' : 'Save Profile'}
               </button>
             </div>
             <div>
