@@ -21,6 +21,9 @@ import {
   getRoommatePreferenceByUserId,
   up as migrateRoommateDB,
 } from '../src/database/roommateDB.ts';
+import { createCourseDB, up as migrateCourseDB } from '../src/database/courseDB.ts';
+import { createCoursePlanDB, up as migrateCoursePlanDB } from '../src/database/coursePlanDB.ts';
+import { createMapTackDB, up as migrateMapTackDB } from '../src/database/mapTackDB.ts';
 import {
   createForumDB,
   up as migrateForumDB,
@@ -43,6 +46,7 @@ import {
   deleteComment,
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
+import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
@@ -122,6 +126,40 @@ app.use(['/api/auth/google', '/api/auth/me'], requireStore(db));
 app.use('/api/users', requireStore(db));
 app.use(['/api/reviews', '/api/map-reviews', '/api/course-plans', '/api/forum'], requireStore(forumDb));
 app.use('/api/roommates', requireStore(roommateDb));
+
+// Course DB connection (STORY-17)
+const courseDb = await openDatabase({
+  name: 'course',
+  url: process.env.COURSE_DATABASE_URL,
+  create: createCourseDB,
+  migrate: migrateCourseDB,
+});
+
+// Course plan DB connection (STORY-17)
+const coursePlanDb = await openDatabase({
+  name: 'course-plan',
+  url: process.env.COURSE_PLAN_DATABASE_URL,
+  create: createCoursePlanDB,
+  migrate: migrateCoursePlanDB,
+});
+
+// Map tack DB connection (STORY-17)
+const mapTackDb = await openDatabase({
+  name: 'map-tack',
+  url: process.env.MAP_TACK_DATABASE_URL,
+  create: createMapTackDB,
+  migrate: migrateMapTackDB,
+});
+
+if (mapTackDb) {
+  const row = await mapTackDb
+    .selectFrom('map_tacks')
+    .select((eb) => eb.fn.countAll().as('count'))
+    .executeTakeFirst();
+  if (Number(row?.count ?? 0) === 0) {
+    console.warn('[UniVerse Server] Map tack database is empty: run npm run db:seed to populate the campus map.');
+  }
+}
 
 // In-memory forum fallback stores
 let inMemoryReviews = [];
@@ -924,8 +962,11 @@ app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, r
   return res.json({ success: true, deleted_id: commentId });
 });
 
-// Course catalog and course plan (mock data, in-memory plans)
-app.use(createCourseRouter({ authenticateToken }));
+// Map place pins (STORY-17): PostgreSQL-backed with mock fallback when unconfigured
+app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb, allowMemoryFallback: allowMemoryFallback() }));
+
+// Course catalog and course plan: real DBs when configured, mock/in-memory otherwise
+app.use(createCourseRouter({ courseDb, coursePlanDb, authenticateToken, allowMemoryFallback: allowMemoryFallback() }));
 
 // User profile, export, and account deletion routes (/api/users/me/*)
 app.use(

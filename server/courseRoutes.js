@@ -1,17 +1,34 @@
 import { Router } from 'express';
 import { getCurrentUserId } from './lib/getCurrentUserId.js';
 import {
+  getDepartments,
+  getCourses,
+  getPrerequisitesForCourse,
+  getMajors,
+  getCoursesForMajor,
+  getMinors,
+  getCoursesForMinor,
+} from '../src/database/courseDB.ts';
+import {
+  getPlanEntriesByUserId,
+  createPlanEntry,
+  updatePlanEntry,
+  deletePlanEntry,
+} from '../src/database/coursePlanDB.ts';
+import {
   mockDepartments,
   mockCourses,
   mockMajors,
   mockMinors,
+  mockPrerequisites,
   getPrerequisiteCourses,
-  getCoursesForMajor,
-  getCoursesForMinor,
+  getCoursesForMajor as getMockCoursesForMajor,
+  getCoursesForMinor as getMockCoursesForMinor,
 } from '../src/data/mockCourseData.js';
 
 const VALID_PLAN_SEMESTERS = new Set(['unassigned', 'fall', 'spring', 'summer']);
 const MAX_NOTES_LENGTH = 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Validates optional/partial plan entry fields shared by POST and PUT /api/plan.
@@ -69,7 +86,15 @@ function requireUserId(req, res) {
 }
 
 /**
- * Looks up a plan entry by ID and verifies ownership by `userId`.
+ * Parses a positive integer route parameter, returning null if invalid.
+ */
+function parsePositiveInt(val) {
+  const n = Number(val);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Looks up a plan entry by ID and verifies ownership by `userId` (in-memory store).
  * Sends 404 or 403 and returns null if missing or owned by another user.
  */
 function findOwnedEntryIndex(planEntries, entryId, userId, res) {
@@ -86,14 +111,45 @@ function findOwnedEntryIndex(planEntries, entryId, userId, res) {
 }
 
 /**
+ * Fetches an entry from course_plan_db and enforces ownership (404 / 403).
+ */
+async function fetchOwnedDbEntry(coursePlanDb, rawEntryId, userId, res) {
+  const entryId = parsePositiveInt(rawEntryId);
+  if (entryId === null) {
+    res.status(404).json({ error: 'Plan entry not found.' });
+    return null;
+  }
+
+  const existing = await coursePlanDb
+    .selectFrom('course_plan_entries')
+    .selectAll()
+    .where('entry_id', '=', entryId)
+    .executeTakeFirst();
+
+  if (!existing) {
+    res.status(404).json({ error: 'Plan entry not found.' });
+    return null;
+  }
+  if (existing.user_id !== userId) {
+    res.status(403).json({ error: 'Forbidden: you do not own this plan entry.' });
+    return null;
+  }
+  return existing;
+}
+
+/**
  * Course catalog and course plan API.
  *
- * Serves the mock catalog data and keeps plan entries in memory, so plans
- * reset when the server restarts. Swap these handlers for the course and
- * course plan databases (src/database/courseDB.ts, coursePlanDB.ts) once
- * those are deployed.
+ * Uses courseDB and coursePlanDB when configured, returning 500 on DB errors
+ * without silently falling back to memory. In-memory mock stores are only used
+ * when the corresponding DB handle is null and allowMemoryFallback is enabled.
  */
-export function createCourseRouter({ authenticateToken } = {}) {
+export function createCourseRouter({
+  courseDb = null,
+  coursePlanDb = null,
+  authenticateToken,
+  allowMemoryFallback = false,
+} = {}) {
   if (typeof authenticateToken !== 'function') {
     throw new Error('createCourseRouter requires an authenticateToken middleware.');
   }
@@ -102,66 +158,177 @@ export function createCourseRouter({ authenticateToken } = {}) {
   let planEntries = [];
   let nextEntryId = 1;
 
-  router.get('/api/departments', (req, res) => {
-    res.json(mockDepartments);
-  });
+  async function handleCatalogRead(res, dbHandler, mockHandler, errorMessage) {
+    if (courseDb) {
+      try {
+        const data = await dbHandler(courseDb);
+        return res.json(data);
+      } catch (err) {
+        if (err?.statusCode === 400) {
+          return res.status(400).json({ error: err.message });
+        }
+        console.error(`[UniVerse CourseAPI] ${errorMessage}:`, err);
+        return res.status(500).json({ error: errorMessage });
+      }
+    }
+
+    if (!allowMemoryFallback) {
+      return res.status(503).json({ error: 'Course database is not configured.' });
+    }
+
+    return res.json(mockHandler());
+  }
+
+  router.get('/api/departments', (_req, res) =>
+    handleCatalogRead(
+      res,
+      (db) => getDepartments(db),
+      () => mockDepartments,
+      'Failed to load departments.'
+    )
+  );
 
   router.get('/api/courses', (req, res) => {
     const { department, level, credits, q } = req.query;
-    let results = [...mockCourses];
 
-    if (department && department !== 'ALL') {
-      results = results.filter((c) => c.alpha_code === department);
-    }
-    if (level && level !== 'ALL') {
-      results = results.filter((c) => c.numeric_code.charAt(0) === String(level).charAt(0));
-    }
-    if (credits && credits !== 'ALL') {
-      results = results.filter((c) => c.credit_hours === parseInt(credits, 10));
-    }
-    if (typeof q === 'string' && q.trim() !== '') {
-      const term = q.toLowerCase();
-      results = results.filter((c) => {
-        const code = `${c.alpha_code} ${c.numeric_code}`.toLowerCase();
-        return (
-          code.includes(term) ||
-          c.title.toLowerCase().includes(term) ||
-          (c.description || '').toLowerCase().includes(term)
-        );
-      });
-    }
-    res.json(results);
+    return handleCatalogRead(
+      res,
+      (db) =>
+        getCourses(db, {
+          department: typeof department === 'string' ? department : undefined,
+          level: typeof level === 'string' ? level : undefined,
+          credits:
+            credits && credits !== 'ALL' && Number.isFinite(Number(credits))
+              ? Number(credits)
+              : undefined,
+          q: typeof q === 'string' ? q : undefined,
+        }),
+      () => {
+        let results = [...mockCourses];
+        if (department && department !== 'ALL') {
+          results = results.filter((c) => c.alpha_code === department);
+        }
+        if (level && level !== 'ALL') {
+          results = results.filter((c) => c.numeric_code.charAt(0) === String(level).charAt(0));
+        }
+        if (credits && credits !== 'ALL') {
+          results = results.filter((c) => c.credit_hours === parseInt(credits, 10));
+        }
+        if (typeof q === 'string' && q.trim() !== '') {
+          const term = q.toLowerCase();
+          results = results.filter((c) => {
+            const code = `${c.alpha_code} ${c.numeric_code}`.toLowerCase();
+            return (
+              code.includes(term) ||
+              c.title.toLowerCase().includes(term) ||
+              (c.description || '').toLowerCase().includes(term)
+            );
+          });
+        }
+        return results;
+      },
+      'Failed to load courses.'
+    );
   });
 
-  router.get('/api/courses/:courseId/prerequisites', (req, res) => {
-    res.json(getPrerequisiteCourses(req.params.courseId));
-  });
+  router.get('/api/courses/prerequisites', (_req, res) =>
+    handleCatalogRead(
+      res,
+      (db) => db.selectFrom('prerequisites').select(['course_id', 'required_course_id']).execute(),
+      () => mockPrerequisites,
+      'Failed to load prerequisites.'
+    )
+  );
 
-  router.get('/api/majors', (req, res) => {
-    res.json(mockMajors);
-  });
+  router.get('/api/courses/:courseId/prerequisites', (req, res) =>
+    handleCatalogRead(
+      res,
+      async (db) => {
+        if (!UUID_RE.test(req.params.courseId)) {
+          const err = new Error('courseId must be a valid UUID.');
+          err.statusCode = 400;
+          throw err;
+        }
+        return getPrerequisitesForCourse(db, req.params.courseId);
+      },
+      () => getPrerequisiteCourses(req.params.courseId),
+      'Failed to load course prerequisites.'
+    )
+  );
 
-  router.get('/api/majors/:majorId/courses', (req, res) => {
-    res.json(getCoursesForMajor(req.params.majorId));
-  });
+  router.get('/api/majors', (_req, res) =>
+    handleCatalogRead(
+      res,
+      (db) => getMajors(db),
+      () => mockMajors,
+      'Failed to load majors.'
+    )
+  );
 
-  router.get('/api/minors', (req, res) => {
-    res.json(mockMinors);
-  });
+  router.get('/api/majors/:majorId/courses', (req, res) =>
+    handleCatalogRead(
+      res,
+      async (db) => {
+        if (!UUID_RE.test(req.params.majorId)) {
+          const err = new Error('majorId must be a valid UUID.');
+          err.statusCode = 400;
+          throw err;
+        }
+        return getCoursesForMajor(db, req.params.majorId);
+      },
+      () => getMockCoursesForMajor(req.params.majorId),
+      'Failed to load major courses.'
+    )
+  );
 
-  router.get('/api/minors/:minorId/courses', (req, res) => {
-    res.json(getCoursesForMinor(req.params.minorId));
-  });
+  router.get('/api/minors', (_req, res) =>
+    handleCatalogRead(
+      res,
+      (db) => getMinors(db),
+      () => mockMinors,
+      'Failed to load minors.'
+    )
+  );
 
-  router.get('/api/plan', authenticateToken, (req, res) => {
+  router.get('/api/minors/:minorId/courses', (req, res) =>
+    handleCatalogRead(
+      res,
+      async (db) => {
+        if (!UUID_RE.test(req.params.minorId)) {
+          const err = new Error('minorId must be a valid UUID.');
+          err.statusCode = 400;
+          throw err;
+        }
+        return getCoursesForMinor(db, req.params.minorId);
+      },
+      () => getMockCoursesForMinor(req.params.minorId),
+      'Failed to load minor courses.'
+    )
+  );
+
+  router.get('/api/plan', authenticateToken, async (req, res) => {
     const userId = requireUserId(req, res);
     if (userId === null) return;
 
+    if (coursePlanDb) {
+      try {
+        const entries = await getPlanEntriesByUserId(coursePlanDb, userId);
+        return res.json(entries);
+      } catch (err) {
+        console.error('[UniVerse CoursePlan] Failed to fetch plan entries:', err);
+        return res.status(500).json({ error: 'Failed to load plan entries.' });
+      }
+    }
+
+    if (!allowMemoryFallback) {
+      return res.status(503).json({ error: 'Course plan database is not configured.' });
+    }
+
     const entries = planEntries.filter((e) => e.user_id === userId);
-    res.json(entries);
+    return res.json(entries);
   });
 
-  router.post('/api/plan', authenticateToken, (req, res) => {
+  router.post('/api/plan', authenticateToken, async (req, res) => {
     const userId = requireUserId(req, res);
     if (userId === null) return;
 
@@ -169,6 +336,44 @@ export function createCourseRouter({ authenticateToken } = {}) {
     const { fields, error } = validatePlanFields(body, { requireCourseId: true });
     if (error) {
       return res.status(400).json({ error });
+    }
+
+    if (coursePlanDb) {
+      if (courseDb && !UUID_RE.test(fields.course_id)) {
+        return res.status(400).json({ error: 'course_id must be a valid UUID.' });
+      }
+
+      try {
+        const existing = await coursePlanDb
+          .selectFrom('course_plan_entries')
+          .selectAll()
+          .where('user_id', '=', userId)
+          .where('course_id', '=', fields.course_id)
+          .executeTakeFirst();
+
+        if (existing) {
+          return res.status(200).json(existing);
+        }
+
+        const newEntry = await createPlanEntry(coursePlanDb, {
+          user_id: userId,
+          course_id: fields.course_id,
+          plan_year: fields.plan_year ?? 0,
+          plan_semester: fields.plan_semester ?? 'unassigned',
+          notes: fields.notes ?? null,
+        });
+        return res.status(201).json(newEntry);
+      } catch (err) {
+        if (err?.code === '23505') {
+          return res.status(409).json({ error: 'Course plan entry already exists in this slot.' });
+        }
+        console.error('[UniVerse CoursePlan] Failed to create plan entry:', err);
+        return res.status(500).json({ error: 'Failed to create plan entry.' });
+      }
+    }
+
+    if (!allowMemoryFallback) {
+      return res.status(503).json({ error: 'Course plan database is not configured.' });
     }
 
     const existing = planEntries.find(
@@ -191,14 +396,44 @@ export function createCourseRouter({ authenticateToken } = {}) {
     return res.status(201).json(newEntry);
   });
 
-  router.put('/api/plan/:entryId', authenticateToken, (req, res) => {
+  router.put('/api/plan/:entryId', authenticateToken, async (req, res) => {
     const userId = requireUserId(req, res);
     if (userId === null) return;
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+
+    if (coursePlanDb) {
+      try {
+        const existing = await fetchOwnedDbEntry(coursePlanDb, req.params.entryId, userId, res);
+        if (!existing) return;
+
+        const { fields, error } = validatePlanFields(body);
+        if (error) {
+          return res.status(400).json({ error });
+        }
+
+        if (Object.keys(fields).length === 0) {
+          return res.json(existing);
+        }
+
+        const updated = await updatePlanEntry(coursePlanDb, existing.entry_id, fields);
+        return res.json(updated ?? existing);
+      } catch (err) {
+        if (err?.code === '23505') {
+          return res.status(409).json({ error: 'Course already exists in the target semester slot.' });
+        }
+        console.error('[UniVerse CoursePlan] Failed to update plan entry:', err);
+        return res.status(500).json({ error: 'Failed to update plan entry.' });
+      }
+    }
+
+    if (!allowMemoryFallback) {
+      return res.status(503).json({ error: 'Course plan database is not configured.' });
+    }
 
     const index = findOwnedEntryIndex(planEntries, req.params.entryId, userId, res);
     if (index === null) return;
 
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
     const { fields, error } = validatePlanFields(body);
     if (error) {
       return res.status(400).json({ error });
@@ -211,9 +446,26 @@ export function createCourseRouter({ authenticateToken } = {}) {
     return res.json(planEntries[index]);
   });
 
-  router.delete('/api/plan/:entryId', authenticateToken, (req, res) => {
+  router.delete('/api/plan/:entryId', authenticateToken, async (req, res) => {
     const userId = requireUserId(req, res);
     if (userId === null) return;
+
+    if (coursePlanDb) {
+      try {
+        const existing = await fetchOwnedDbEntry(coursePlanDb, req.params.entryId, userId, res);
+        if (!existing) return;
+
+        await deletePlanEntry(coursePlanDb, existing.entry_id);
+        return res.json({ success: true });
+      } catch (err) {
+        console.error('[UniVerse CoursePlan] Failed to delete plan entry:', err);
+        return res.status(500).json({ error: 'Failed to delete plan entry.' });
+      }
+    }
+
+    if (!allowMemoryFallback) {
+      return res.status(503).json({ error: 'Course plan database is not configured.' });
+    }
 
     const index = findOwnedEntryIndex(planEntries, req.params.entryId, userId, res);
     if (index === null) return;
