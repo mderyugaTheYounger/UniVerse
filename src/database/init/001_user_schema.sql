@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS users (
   google_id     VARCHAR(255) UNIQUE,
   avatar_url    TEXT,
   auth_provider VARCHAR(50) NOT NULL DEFAULT 'local',
+  terms_version TEXT,
+  terms_accepted_at TIMESTAMPTZ,
   s3_object_key VARCHAR(512) UNIQUE,
   upload_status upload_status NOT NULL DEFAULT 'PENDING',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
