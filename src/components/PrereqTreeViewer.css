@@ -117,6 +117,11 @@
   outline: none; /* handled via rect stroke */
 }
 
+.prereq-node:focus .prereq-node-rect {
+  stroke: #005035;
+  stroke-width: 3px;
+}
+
 .prereq-node--dim {
   opacity: 0.28;
 }

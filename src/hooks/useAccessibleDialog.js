@@ -14,6 +14,8 @@ export default function useAccessibleDialog(isOpen, onClose) {
 
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const focusableSelector = [
       'a[href]', 'button:not([disabled])', 'input:not([disabled])',
       'select:not([disabled])', 'textarea:not([disabled])',
@@ -52,6 +54,7 @@ export default function useAccessibleDialog(isOpen, onClose) {
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, [isOpen]);

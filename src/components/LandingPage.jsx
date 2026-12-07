@@ -22,6 +22,7 @@ export default function LandingPage({
     }
   });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [forumNotice, setForumNotice] = useState('');
 
   const acknowledgePrivacyNotice = () => {
     setShowPrivacyNotice(false);
@@ -230,10 +231,11 @@ export default function LandingPage({
         <button
           type="button"
           className="service-nav-item"
-          onClick={() => alert('Forum coming soon')}
+          onClick={() => setForumNotice('The forum is coming soon.')}
         >
           <span>Forum</span>
         </button>
+        {forumNotice && <p className="services-status" role="status" aria-live="polite">{forumNotice}</p>}
       </section>
 
       {/* Hero Section */}

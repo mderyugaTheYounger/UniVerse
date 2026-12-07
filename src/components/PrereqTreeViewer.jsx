@@ -368,6 +368,7 @@ export default function PrereqTreeViewer({
                   aria-pressed={isSelected}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.key === ' ') e.preventDefault();
                       setSelectedId((prev) => (prev === id ? null : id));
                     }
                   }}

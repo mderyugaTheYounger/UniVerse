@@ -22,7 +22,7 @@
   --border-color: #C8C8C0;
   --text-primary: #1A1A1A;
   --text-secondary: #4A4A48;
-  --text-muted: #626260;
+  --text-muted: #5C5C5A;
   --error: #B33030;
   --focus-ring: rgba(0, 80, 53, 0.5);
 
@@ -356,6 +356,13 @@ main > aside[aria-label="Privacy notice"] > button:hover {
 #features .service-nav-item:focus-visible {
   outline: 2px solid var(--niner-green);
   outline-offset: -2px;
+}
+
+.services-status {
+  align-self: center;
+  margin: 0 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 
