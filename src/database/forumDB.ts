@@ -15,6 +15,13 @@ import { Pool, type PoolConfig } from 'pg';
 // ============================================================================
 
 export type ReviewTargetType = 'map_tack' | 'course' | 'major' | 'minor' | 'course_plan';
+
+/**
+ * Target types that may appear in a public review feed. `course_plan` is
+ * excluded because a plan can be private, and reviews do not record whether
+ * the plan they point at is public.
+ */
+export const PUBLIC_REVIEW_TARGET_TYPES: ReviewTargetType[] = ['map_tack', 'course', 'major', 'minor'];
 export type HousingStatus = 'have_place' | 'need_place' | 'flexible';
 export type SleepSchedule = 'early_bird' | 'night_owl' | 'flexible';
 export type CleanlinessLevel = 'neat' | 'moderate' | 'relaxed';
@@ -414,6 +421,38 @@ export async function getReviewsByTarget(
   const reviews = await baseQuery
     .selectAll()
     .orderBy('created_at', 'desc')
+    .limit(limit)
+    .offset(offset)
+    .execute();
+
+  const countResult = await baseQuery
+    .select(db.fn.countAll<number>().as('count'))
+    .executeTakeFirstOrThrow();
+
+  return { reviews, total: Number(countResult.count) };
+}
+
+/**
+ * Recent reviews across target types, newest first, for the Forum page.
+ * `course_plan` is always excluded (see PUBLIC_REVIEW_TARGET_TYPES).
+ */
+export async function getRecentReviews(
+  db: Kysely<ForumDatabase>,
+  {
+    types,
+    limit = 20,
+    offset = 0,
+  }: { types?: ReviewTargetType[]; limit?: number; offset?: number } = {}
+): Promise<{ reviews: Review[]; total: number }> {
+  const requested = types?.length ? types : PUBLIC_REVIEW_TARGET_TYPES;
+  const allowed = requested.filter((type) => PUBLIC_REVIEW_TARGET_TYPES.includes(type));
+
+  const baseQuery = db.selectFrom('reviews').where('target_type', 'in', allowed);
+
+  const reviews = await baseQuery
+    .selectAll()
+    .orderBy('created_at', 'desc')
+    .orderBy('review_id', 'desc')
     .limit(limit)
     .offset(offset)
     .execute();

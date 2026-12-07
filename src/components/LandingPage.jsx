@@ -12,6 +12,7 @@ export default function LandingPage({
   onNavigateToCatalog,
   onNavigateToRoommates,
   onNavigateToMap,
+  onNavigateToForum,
   onLogout
 }) {
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => {
@@ -236,8 +237,8 @@ export default function LandingPage({
         <article
           role="button"
           tabIndex={0}
-          onClick={() => alert('Forum coming soon')}
-          onKeyDown={e => e.key === 'Enter' && alert('Forum coming soon')}
+          onClick={onNavigateToForum}
+          onKeyDown={e => e.key === 'Enter' && onNavigateToForum && onNavigateToForum()}
         >
           <h3>Forum</h3>
           <p>Discuss housing, courses, and campus life with other students.</p>

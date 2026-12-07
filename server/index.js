@@ -43,6 +43,7 @@ import {
   deleteComment,
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
+import { createReviewFeedRouter } from './routes/reviewFeed.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
@@ -379,6 +380,16 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 
 // Map-place reviews (target_type = 'map_tack') – dedicated router
 app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken }));
+
+// Recent reviews across every public target – the Forum page's read-only feed
+app.use(
+  createReviewFeedRouter({
+    forumDb,
+    inMemoryReviews,
+    enrichReviews: enrichReviewsWithNames,
+    allowMemoryFallback: allowMemoryFallback(),
+  })
+);
 
 // Roommate matching, saved bookmarks, and connection requests – dedicated router
 app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authenticateToken }));

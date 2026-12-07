@@ -5,6 +5,7 @@ import ProfilePage from './components/ProfilePage';
 import CourseCatalogPage from './components/CourseCatalogPage';
 import RoommateFinderPage from './components/RoommateFinderPage';
 import HousingMap from './components/Map';
+import ForumPage from './components/ForumPage';
 import { loadUserProfile } from './types/profile';
 import { apiFetch } from './api/http';
 import './App.css';
@@ -96,6 +97,7 @@ export default function App() {
           onNavigateToCatalog={() => setCurrentView('catalog')}
           onNavigateToRoommates={navigateToRoommates}
           onNavigateToMap={() => setCurrentView('map')}
+          onNavigateToForum={() => setCurrentView('forum')}
           onLogout={handleLogout}
         />
       )}
@@ -148,6 +150,19 @@ export default function App() {
 
       {currentView === 'map' && (
         <HousingMap onNavigateBack={() => setCurrentView('landing')} currentUser={currentUser} onNavigateToSignIn={() => setCurrentView('signin')} />
+      )}
+
+      {currentView === 'forum' && (
+        <ForumPage
+          currentUser={currentUser}
+          isSeekingRoommate={isSeekingRoommate}
+          onNavigateToLanding={() => setCurrentView('landing')}
+          onNavigateToCatalog={() => setCurrentView('catalog')}
+          onNavigateToRoommates={navigateToRoommates}
+          onNavigateToProfile={() => setCurrentView('profile')}
+          onNavigateToSignIn={() => setCurrentView('signin')}
+          onLogout={handleLogout}
+        />
       )}
     </div>
   );
