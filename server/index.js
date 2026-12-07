@@ -1062,6 +1062,7 @@ function shutdown(signal) {
   });
 
   if (typeof server.closeIdleConnections === 'function') {
+    // An in-flight request can still keep the server open until the 10-second forced-exit timeout.
     server.closeIdleConnections();
   }
 }
