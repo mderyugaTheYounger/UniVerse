@@ -1030,7 +1030,48 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: 'Internal server error.' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`[UniVerse Server] Express backend running on http://localhost:${PORT}`);
   console.log(`[UniVerse Server] Google OAuth Client ID: ${GOOGLE_CLIENT_ID ? 'Loaded' : 'Not configured'}`);
 });
+
+// Graceful shutdown: close HTTP server, then destroy all active DB pools.
+const dbPools = [db, forumDb, roommateDb, courseDb, coursePlanDb, mapTackDb].filter(Boolean);
+let shuttingDown = false;
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[UniVerse Server] Received ${signal}; starting graceful shutdown...`);
+
+  const forceTimer = setTimeout(() => {
+    console.error('[UniVerse Server] Shutdown timed out after 10s; forcing exit.');
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  server.close(async (closeErr) => {
+    if (closeErr) {
+      console.error('[UniVerse Server] Error closing HTTP server:', closeErr);
+    }
+
+    const results = await Promise.allSettled(dbPools.map((pool) => pool?.destroy()));
+    for (const res of results) {
+      if (res.status === 'rejected') {
+        console.error('[UniVerse Server] Failed to close DB pool:', res.reason);
+      }
+    }
+
+    clearTimeout(forceTimer);
+    console.log('[UniVerse Server] Shutdown complete.');
+    process.exitCode = 0;
+  });
+
+  if (typeof server.closeIdleConnections === 'function') {
+    // An in-flight request can still keep the server open until the 10-second forced-exit timeout.
+    server.closeIdleConnections();
+  }
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

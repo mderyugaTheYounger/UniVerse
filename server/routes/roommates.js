@@ -494,7 +494,39 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken })
 
     const data = validation.data;
 
+    let savedPreference;
+    if (roommateDb) {
+      savedPreference = await upsertRoommatePreference(roommateDb, {
+        user_id: userId,
+        ...data,
+      });
+    } else {
+      // In-memory development mode
+      const now = new Date().toISOString();
+      const existing = inMemoryPrefs.get(userId);
+      savedPreference = {
+        preference_id: existing?.preference_id ?? inMemoryPrefIdSeq++,
+        user_id: userId,
+        display_name: req.user?.displayName || existing?.display_name || 'UNCC Student',
+        is_seeking: false,
+        budget_max: 850,
+        sleep_schedule: 'flexible',
+        cleanliness: 'moderate',
+        pets_ok: false,
+        smoking_ok: false,
+        preferred_areas: [],
+        amenities: [],
+        created_at: existing?.created_at ?? now,
+        ...existing,
+        ...data,
+        updated_at: now,
+      };
+      inMemoryPrefs.set(userId, savedPreference);
+    }
+
     // Best-effort sync of shared profile fields (bio, interests, graduation_year) to user_db
+    // after roommateDb write succeeds. Failure does not roll back roommateDb or return 500.
+    let profileSynced = true;
     if (
       userDb &&
       (data.bio !== undefined || data.interests !== undefined || data.graduation_year !== undefined)
@@ -506,42 +538,17 @@ export function createRoommatesRouter({ roommateDb, userDb, authenticateToken })
           ...(data.graduation_year !== undefined && { graduation_year: data.graduation_year }),
         });
       } catch (syncErr) {
-        console.warn('[roommates] user_db profile sync skipped:', syncErr.message);
+        profileSynced = false;
+        console.warn('[roommates] user_db profile sync failed:', syncErr.message);
       }
     }
 
-    if (roommateDb) {
-      const saved = await upsertRoommatePreference(roommateDb, {
-        user_id: userId,
-        ...data,
-      });
-      const profileMap = await loadUserSummaryMap([userId]);
-      return res.json({ success: true, preference: await formatCandidate(saved, profileMap) });
-    }
-
-    // In-memory development mode
-    const now = new Date().toISOString();
-    const existing = inMemoryPrefs.get(userId);
-    const updated = {
-      preference_id: existing?.preference_id ?? inMemoryPrefIdSeq++,
-      user_id: userId,
-      display_name: req.user?.displayName || existing?.display_name || 'UNCC Student',
-      is_seeking: false,
-      budget_max: 850,
-      sleep_schedule: 'flexible',
-      cleanliness: 'moderate',
-      pets_ok: false,
-      smoking_ok: false,
-      preferred_areas: [],
-      amenities: [],
-      created_at: existing?.created_at ?? now,
-      ...existing,
-      ...data,
-      updated_at: now,
-    };
-    inMemoryPrefs.set(userId, updated);
     const profileMap = await loadUserSummaryMap([userId]);
-    return res.json({ success: true, preference: await formatCandidate(updated, profileMap) });
+    return res.json({
+      success: true,
+      profileSynced,
+      preference: await formatCandidate(savedPreference, profileMap),
+    });
   });
 
   // -------------------------------------------------------------------------
