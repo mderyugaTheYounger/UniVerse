@@ -143,6 +143,11 @@ const coursePlanDb = await openDatabase({
   migrate: migrateCoursePlanDB,
 });
 
+// Plan entries store course ids as UUIDs, which only the seeded catalog provides
+if (coursePlanDb && !courseDb) {
+  throw new Error('COURSE_PLAN_DATABASE_URL requires COURSE_DATABASE_URL: saved plans can only reference catalog courses.');
+}
+
 // Map tack DB connection (STORY-17)
 const mapTackDb = await openDatabase({
   name: 'map-tack',
@@ -975,6 +980,7 @@ app.use(
     userDb: db,
     roommateDb,
     forumDb,
+    coursePlanDb,
     authenticateToken,
     allowMemoryFallback: allowMemoryFallback(),
     deleteS3Object: deleteObject,

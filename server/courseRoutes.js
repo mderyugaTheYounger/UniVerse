@@ -339,7 +339,7 @@ export function createCourseRouter({
     }
 
     if (coursePlanDb) {
-      if (courseDb && !UUID_RE.test(fields.course_id)) {
+      if (!UUID_RE.test(fields.course_id)) {
         return res.status(400).json({ error: 'course_id must be a valid UUID.' });
       }
 

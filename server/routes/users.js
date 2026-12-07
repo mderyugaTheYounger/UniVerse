@@ -22,6 +22,7 @@ import {
   deleteUserForumData,
   exportUserForumData,
 } from '../../src/database/forumDB.ts';
+import { deleteUserPlanEntries, getPlanEntriesByUserId } from '../../src/database/coursePlanDB.ts';
 
 const MAX_TEXT_FIELD = 2000;
 const MIN_GRAD_YEAR = 1900;
@@ -136,6 +137,7 @@ const inMemoryProfiles = new Map();
  *   userDb: import('kysely').Kysely<any> | null,
  *   roommateDb?: import('kysely').Kysely<any> | null,
  *   forumDb?: import('kysely').Kysely<any> | null,
+ *   coursePlanDb?: import('kysely').Kysely<any> | null,
  *   authenticateToken: import('express').RequestHandler,
  *   allowMemoryFallback?: boolean,
  *   deleteS3Object?: (key: string) => Promise<void>,
@@ -148,6 +150,7 @@ export function createUsersRouter({
   userDb,
   roommateDb = null,
   forumDb = null,
+  coursePlanDb = null,
   authenticateToken,
   allowMemoryFallback = false,
   deleteS3Object = null,
@@ -297,9 +300,10 @@ export function createUsersRouter({
         email: req.user?.email || '',
         profile: {},
       };
-      const [roommates, forum] = await Promise.all([
+      const [roommates, forum, course_plan] = await Promise.all([
         exportUserRoommateData(roommateDb, userId),
         exportUserForumData(forumDb, userId),
+        coursePlanDb ? getPlanEntriesByUserId(coursePlanDb, userId) : Promise.resolve([]),
       ]);
       res.setHeader('Content-Disposition', 'attachment; filename="universe-data-export.json"');
       return res.json({
@@ -312,6 +316,7 @@ export function createUsersRouter({
         profile: existing.profile || null,
         roommates,
         forum,
+        course_plan,
       });
     }
 
@@ -319,7 +324,7 @@ export function createUsersRouter({
       const userData = await exportUserAccountData(userDb, userId);
       if (!userData) return res.status(404).json({ error: 'User not found.' });
 
-      const [roommates, forum] = await Promise.all([
+      const [roommates, forum, course_plan] = await Promise.all([
         roommateDb
           ? exportUserRoommateData(roommateDb, userId)
           : Promise.resolve({
@@ -335,6 +340,7 @@ export function createUsersRouter({
               roommate_posts: [],
               roommate_post_comments: [],
             }),
+        coursePlanDb ? getPlanEntriesByUserId(coursePlanDb, userId) : Promise.resolve([]),
       ]);
 
       res.setHeader('Content-Disposition', 'attachment; filename="universe-data-export.json"');
@@ -344,6 +350,7 @@ export function createUsersRouter({
         profile: userData.profile,
         roommates,
         forum,
+        course_plan,
       });
     } catch (err) {
       console.error('[users] GET /me/export DB error:', err);
@@ -412,6 +419,9 @@ export function createUsersRouter({
       }
       if (forumDb) {
         await deleteUserForumData(forumDb, userId);
+      }
+      if (coursePlanDb) {
+        await deleteUserPlanEntries(coursePlanDb, userId);
       }
 
       // 3. Delete user row (cascades to profiles)

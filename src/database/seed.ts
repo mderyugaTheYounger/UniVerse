@@ -393,12 +393,14 @@ export async function seedMapTacks(db: Kysely<MapTackDatabase>): Promise<void> {
 
 async function runSeed(): Promise<void> {
   let failed = false;
+  let catalogSeeded = false;
 
   if (process.env.COURSE_DATABASE_URL) {
     const courseDb = createCourseDB(process.env.COURSE_DATABASE_URL);
     try {
       await migrateCourseDB(courseDb);
       await seedCourseCatalog(courseDb);
+      catalogSeeded = true;
       console.log('[db:seed] Seeded course-db successfully.');
     } catch (err) {
       failed = true;
@@ -410,7 +412,8 @@ async function runSeed(): Promise<void> {
     console.log('[db:seed] Skipping course-db (COURSE_DATABASE_URL is not set).');
   }
 
-  if (process.env.FORUM_DATABASE_URL) {
+  // Reviews may only move to UUIDs once the catalog serves those UUIDs
+  if (process.env.FORUM_DATABASE_URL && catalogSeeded) {
     const forumDb = createForumDB(process.env.FORUM_DATABASE_URL);
     try {
       await migrateForumDB(forumDb);
@@ -432,7 +435,7 @@ async function runSeed(): Promise<void> {
       await forumDb.destroy().catch(() => {});
     }
   } else {
-    console.log('[db:seed] Skipping forum-db review target rewrite (FORUM_DATABASE_URL is not set).');
+    console.log('[db:seed] Skipping forum-db review target rewrite (needs FORUM_DATABASE_URL and a successful course-db seed).');
   }
 
   if (process.env.MAP_TACK_DATABASE_URL) {
