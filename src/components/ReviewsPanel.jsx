@@ -404,7 +404,7 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
   // ── Main render ────────────────────────────────────────────────────────
   return (
     <section className="rp-root" aria-label={`Reviews for ${placeName}`}>
-      <h3 className="rp-heading">⭐ Community Reviews</h3>
+      <h3 className="rp-heading">Community Reviews</h3>
 
       {/* Summary */}
       {renderSummary()}
@@ -437,7 +437,7 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
           className="rp-write-btn"
           onClick={() => { setShowForm(true); setActionError(''); }}
         >
-          ✏️ Write a Review
+          Write a Review
         </button>
       ) : null}
 

@@ -18,20 +18,15 @@ const MAX_MILES = 13;
 
 function makeIcon(place, selected) {
   let color = '#2563eb';
-  let emoji = '🏠';
 
   if (place.category === 'hub') {
     color = '#7c3aed'; // Purple badge for food plazas/hubs
-    emoji = '🏬';
   } else if (place.category === 'food') {
     color = '#d97706'; // Amber for standalone food
-    emoji = '🍔';
   } else if (place.tier === 'Gold Standard') {
     color = '#ca8a04'; // Gold accent
-    emoji = '⭐';
   } else if (place.tier === 'Green Standard') {
     color = '#15803d'; // Green accent
-    emoji = '🌿';
   }
 
   const size = selected ? 38 : 30;
@@ -42,11 +37,6 @@ function makeIcon(place, selected) {
   el.style.background = color;
   el.style.border = `2px solid ${selected ? '#000' : '#fff'}`;
   el.style.boxShadow = '0 2px 6px rgba(0,0,0,.45)';
-  el.style.display = 'flex';
-  el.style.alignItems = 'center';
-  el.style.justifyContent = 'center';
-  el.style.fontSize = `${selected ? 18 : 14}px`;
-  el.textContent = emoji;
 
   return L.divIcon({
     className: '',
@@ -577,18 +567,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                     fontSize: '0.85rem',
                   }}
                 >
-                  <span>
-                    {place.category === 'hub'
-                      ? '🏬 '
-                      : place.tier === 'Gold Standard'
-                      ? '⭐ '
-                      : place.tier === 'Green Standard'
-                      ? '🌿 '
-                      : place.category === 'food'
-                      ? '🍔 '
-                      : '🏠 '}
-                    <strong>{place.name}</strong>
-                  </span>
+                  <strong>{place.name}</strong>
                   <span style={{ float: 'right', color: '#666' }}>
                     {place.distanceMiles.toFixed(2)} mi
                   </span>
