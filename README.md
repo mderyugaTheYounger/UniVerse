@@ -101,7 +101,7 @@ Docker Compose runs six PostgreSQL 16 services on localhost. The domain schemas 
 | `forum-db` | 5437 | `FORUM_DATABASE_URL` |
 | `course-plan-db` | 5438 | `COURSE_PLAN_DATABASE_URL` |
 
-Express runs migrations for configured user, roommate, and forum databases at startup. Those features have in-memory fallbacks when the corresponding database is unavailable. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or switch the map and personal planner to PostgreSQL.
+Express runs migrations for configured user, roommate, and forum databases at startup. Those features have in-memory fallbacks when the corresponding database is unavailable. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or switch the map and personal planner to PostgreSQL; course and map features need `npm run db:seed` to populate their databases. `COURSE_PLAN_DATABASE_URL` requires `COURSE_DATABASE_URL` (startup fails otherwise).
 
 ### Backend API & Dev Server Integration
 
