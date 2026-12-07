@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import LandingPage from './components/LandingPage';
 import LoginPage from './components/LoginPage';
 import ProfilePage from './components/ProfilePage';
@@ -14,6 +14,13 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [userProfile, setUserProfile] = useState(() => loadUserProfile(null));
   const [prevUser, setPrevUser] = useState(currentUser);
+  const previousView = useRef(currentView);
+
+  useEffect(() => {
+    if (previousView.current === currentView) return;
+    previousView.current = currentView;
+    document.querySelector('[data-page-title]')?.focus();
+  }, [currentView]);
 
   // Sync profile when currentUser updates
   if (currentUser !== prevUser) {

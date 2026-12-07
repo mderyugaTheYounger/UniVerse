@@ -21,6 +21,9 @@ import {
   getRoommatePreferenceByUserId,
   up as migrateRoommateDB,
 } from '../src/database/roommateDB.ts';
+import { createCourseDB, up as migrateCourseDB } from '../src/database/courseDB.ts';
+import { createCoursePlanDB, up as migrateCoursePlanDB } from '../src/database/coursePlanDB.ts';
+import { createMapTackDB, up as migrateMapTackDB } from '../src/database/mapTackDB.ts';
 import {
   createForumDB,
   up as migrateForumDB,
@@ -33,6 +36,7 @@ import {
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
 import { createForumRouter } from './routes/forum.js';
+import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
@@ -113,6 +117,45 @@ app.use('/api/users', requireStore(db));
 app.use(['/api/reviews', '/api/map-reviews', '/api/course-plans', '/api/forum'], requireStore(forumDb));
 app.use('/api/roommates', requireStore(roommateDb));
 
+// Course DB connection (STORY-17)
+const courseDb = await openDatabase({
+  name: 'course',
+  url: process.env.COURSE_DATABASE_URL,
+  create: createCourseDB,
+  migrate: migrateCourseDB,
+});
+
+// Course plan DB connection (STORY-17)
+const coursePlanDb = await openDatabase({
+  name: 'course-plan',
+  url: process.env.COURSE_PLAN_DATABASE_URL,
+  create: createCoursePlanDB,
+  migrate: migrateCoursePlanDB,
+});
+
+// Plan entries store course ids as UUIDs, which only the seeded catalog provides
+if (coursePlanDb && !courseDb) {
+  throw new Error('COURSE_PLAN_DATABASE_URL requires COURSE_DATABASE_URL: saved plans can only reference catalog courses.');
+}
+
+// Map tack DB connection (STORY-17)
+const mapTackDb = await openDatabase({
+  name: 'map-tack',
+  url: process.env.MAP_TACK_DATABASE_URL,
+  create: createMapTackDB,
+  migrate: migrateMapTackDB,
+});
+
+if (mapTackDb) {
+  const row = await mapTackDb
+    .selectFrom('map_tacks')
+    .select((eb) => eb.fn.countAll().as('count'))
+    .executeTakeFirst();
+  if (Number(row?.count ?? 0) === 0) {
+    console.warn('[UniVerse Server] Map tack database is empty: run npm run db:seed to populate the campus map.');
+  }
+}
+
 // In-memory fallback store for the review routes below
 let inMemoryReviews = [];
 let inMemoryReviewIdSeq = 1;
@@ -123,7 +166,13 @@ const VALID_TARGET_TYPES = ['map_tack', 'course', 'major', 'minor', 'course_plan
  * Health check endpoint
  */
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'UniVerse Auth Server', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    service: 'UniVerse Auth Server',
+    // Commit Render deployed (unset locally); the Deploy workflow checks it.
+    commit: process.env.RENDER_GIT_COMMIT || null,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 /**
@@ -638,8 +687,11 @@ app.use(
   })
 );
 
-// Course catalog and course plan (mock data, in-memory plans)
-app.use(createCourseRouter({ authenticateToken }));
+// Map place pins (STORY-17): PostgreSQL-backed with mock fallback when unconfigured
+app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb, allowMemoryFallback: allowMemoryFallback() }));
+
+// Course catalog and course plan: real DBs when configured, mock/in-memory otherwise
+app.use(createCourseRouter({ courseDb, coursePlanDb, authenticateToken, allowMemoryFallback: allowMemoryFallback() }));
 
 // User profile, export, and account deletion routes (/api/users/me/*)
 app.use(
@@ -648,6 +700,7 @@ app.use(
     userDb: db,
     roommateDb,
     forumDb,
+    coursePlanDb,
     authenticateToken,
     allowMemoryFallback: allowMemoryFallback(),
     deleteS3Object: deleteObject,
@@ -691,7 +744,48 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: 'Internal server error.' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`[UniVerse Server] Express backend running on http://localhost:${PORT}`);
   console.log(`[UniVerse Server] Google OAuth Client ID: ${GOOGLE_CLIENT_ID ? 'Loaded' : 'Not configured'}`);
 });
+
+// Graceful shutdown: close HTTP server, then destroy all active DB pools.
+const dbPools = [db, forumDb, roommateDb, courseDb, coursePlanDb, mapTackDb].filter(Boolean);
+let shuttingDown = false;
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[UniVerse Server] Received ${signal}; starting graceful shutdown...`);
+
+  const forceTimer = setTimeout(() => {
+    console.error('[UniVerse Server] Shutdown timed out after 10s; forcing exit.');
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  server.close(async (closeErr) => {
+    if (closeErr) {
+      console.error('[UniVerse Server] Error closing HTTP server:', closeErr);
+    }
+
+    const results = await Promise.allSettled(dbPools.map((pool) => pool?.destroy()));
+    for (const res of results) {
+      if (res.status === 'rejected') {
+        console.error('[UniVerse Server] Failed to close DB pool:', res.reason);
+      }
+    }
+
+    clearTimeout(forceTimer);
+    console.log('[UniVerse Server] Shutdown complete.');
+    process.exitCode = 0;
+  });
+
+  if (typeof server.closeIdleConnections === 'function') {
+    // An in-flight request can still keep the server open until the 10-second forced-exit timeout.
+    server.closeIdleConnections();
+  }
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

@@ -26,7 +26,7 @@ function createJwtAuthMiddleware(secret = TEST_JWT_SECRET) {
 async function startTestServer(authenticateToken = createJwtAuthMiddleware()) {
   const app = express();
   app.use(express.json());
-  app.use(createCourseRouter({ authenticateToken }));
+  app.use(createCourseRouter({ authenticateToken, allowMemoryFallback: true }));
 
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
