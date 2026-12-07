@@ -1,0 +1,39 @@
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  height: 620px;
+  min-width: 0;
+}
+
+.map-canvas {
+  min-width: 0;
+  min-height: 300px;
+}
+
+.map-inspector {
+  min-width: 0;
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .map-canvas {
+    height: min(62vh, 500px);
+  }
+
+  .map-inspector {
+    height: auto;
+    max-height: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .map-canvas {
+    height: 360px;
+  }
+}

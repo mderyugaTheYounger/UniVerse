@@ -452,7 +452,7 @@ export default function ProfilePage({
               canEdit={Boolean(currentUser)}
             />
             <div className="profile-titles">
-              <h1>{profile.base.displayName || 'Charlotte Student'}</h1>
+              <h1 data-page-title tabIndex={-1}>{profile.base.displayName || 'Charlotte Student'}</h1>
               <p className="profile-subline">
                 {profile.base.campusEmail || currentUser?.email || 'Campus email not set'} &bull;{' '}
                 {profile.base.degreeLevel || 'Student'} &bull; Class of {profile.base.gradYear || '2027'}
@@ -763,8 +763,8 @@ export default function ProfilePage({
 
                 <div className="form-grid">
                   {/* Cleanliness */}
-                  <div className="form-field full-width">
-                    <label>Cleanliness Standards</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Cleanliness Standards</legend>
                     <div className="radio-button-group">
                       {CLEANLINESS_OPTIONS.map((opt) => (
                         <label
@@ -784,11 +784,11 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Sleep Schedule */}
-                  <div className="form-field full-width">
-                    <label>Sleep &amp; Wake Schedule</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Sleep &amp; Wake Schedule</legend>
                     <div className="radio-button-group">
                       {SLEEP_SCHEDULE_OPTIONS.map((opt) => (
                         <label
@@ -808,11 +808,11 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Study Habit */}
-                  <div className="form-field full-width">
-                    <label>Study Habit</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Study Habit</legend>
                     <div className="radio-button-group">
                       {STUDY_HABIT_OPTIONS.map((opt) => (
                         <label
@@ -832,11 +832,11 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Social Habit */}
-                  <div className="form-field full-width">
-                    <label>Social Habits at Home</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Social Habits at Home</legend>
                     <div className="radio-button-group">
                       {SOCIAL_HABIT_OPTIONS.map((opt) => (
                         <label
@@ -856,11 +856,11 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Smoking */}
-                  <div className="form-field full-width">
-                    <label>Smoking / Vaping Tolerance</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Smoking / Vaping Tolerance</legend>
                     <div className="radio-button-group">
                       {SMOKING_OPTIONS.map((opt) => (
                         <label
@@ -880,11 +880,11 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Overnight Guests */}
-                  <div className="form-field full-width">
-                    <label>Overnight Guests Policy</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Overnight Guests Policy</legend>
                     <div className="radio-button-group">
                       {OVERNIGHT_GUEST_OPTIONS.map((opt) => (
                         <label
@@ -904,11 +904,11 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Pet Policy */}
-                  <div className="form-field full-width">
-                    <label>Pet Policy &amp; Ownership</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Pet Policy &amp; Ownership</legend>
                     <div className="radio-button-group">
                       {PET_POLICY_OPTIONS.map((opt) => (
                         <label
@@ -928,7 +928,7 @@ export default function ProfilePage({
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
                 </div>
               </section>
 
@@ -976,8 +976,8 @@ export default function ProfilePage({
                   </div>
 
                   {/* Preferred Areas */}
-                  <div className="form-field full-width">
-                    <label>Preferred Areas near Campus</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Preferred Areas near Campus</legend>
                     <div className="tags-group">
                       {AVAILABLE_CAMPUS_AREAS.map((area) => {
                         const isChecked = (profile.preferences.preferredAreas || []).includes(area);
@@ -993,11 +993,11 @@ export default function ProfilePage({
                         );
                       })}
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Amenities */}
-                  <div className="form-field full-width">
-                    <label>Desired Amenities</label>
+                  <fieldset className="form-field full-width choice-field">
+                    <legend>Desired Amenities</legend>
                     <div className="tags-group">
                       {AVAILABLE_AMENITIES.map((amenity) => {
                         const isChecked = (profile.preferences.amenities || []).includes(amenity);
@@ -1016,7 +1016,7 @@ export default function ProfilePage({
                         );
                       })}
                     </div>
-                  </div>
+                  </fieldset>
                 </div>
               </section>
             </div>
