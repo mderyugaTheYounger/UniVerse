@@ -58,7 +58,11 @@ const MAX_COMMENT_LEN = 2000;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
 
+// 'unassigned' is a real term value: courseRoutes.js accepts it for saved plan
+// entries and 002_forum_schema.sql documents the same set. Course ids are
+// opaque strings ('c-101'), not UUIDs, so they are validated by shape only.
 const PLAN_SEMESTERS = ['unassigned', 'fall', 'spring', 'summer'];
+const MAX_COURSE_ID_LEN = 64;
 const HOUSING_STATUSES = ['have_place', 'need_place', 'flexible'];
 const SLEEP_SCHEDULES = ['early_bird', 'night_owl', 'flexible'];
 const CLEANLINESS_LEVELS = ['neat', 'moderate', 'relaxed'];
@@ -120,8 +124,13 @@ function validatePlanData(planData) {
     if (!PLAN_SEMESTERS.includes(term.semester)) {
       return `Each plan_data semester must be one of: ${PLAN_SEMESTERS.join(', ')}.`;
     }
-    if (!Array.isArray(term.courses) || term.courses.some((c) => typeof c !== 'string')) {
-      return 'Each plan_data term needs a courses array of strings.';
+    if (
+      !Array.isArray(term.courses) ||
+      term.courses.some(
+        (c) => typeof c !== 'string' || c.trim().length === 0 || c.length > MAX_COURSE_ID_LEN
+      )
+    ) {
+      return `Each plan_data term needs a courses array of non-empty strings up to ${MAX_COURSE_ID_LEN} characters.`;
     }
     if (term.courses.length > MAX_PLAN_COURSES) {
       return `Each plan_data term must contain at most ${MAX_PLAN_COURSES} courses.`;
