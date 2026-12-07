@@ -142,6 +142,7 @@ const inMemoryProfiles = new Map();
  *   allowMemoryFallback?: boolean,
  *   deleteS3Object?: (key: string) => Promise<void>,
  *   isS3ConfiguredFn?: () => boolean,
+ *   revokeAuthenticatedSession?: (req: import('express').Request, transaction?: import('kysely').Kysely<any>) => Promise<void>,
  *   sessionCookieName?: string,
  *   sessionCookieOptions?: object,
  * }} deps
@@ -155,6 +156,7 @@ export function createUsersRouter({
   allowMemoryFallback = false,
   deleteS3Object = null,
   isS3ConfiguredFn = () => false,
+  revokeAuthenticatedSession,
   sessionCookieName = 'universe_session',
   sessionCookieOptions = {
     httpOnly: true,
@@ -374,6 +376,7 @@ export function createUsersRouter({
       if (!allowMemoryFallback) {
         return res.status(503).json({ error: 'This feature is temporarily unavailable.' });
       }
+      await revokeAuthenticatedSession?.(req);
       inMemoryProfiles.delete(userId);
       res.clearCookie(sessionCookieName, sessionCookieOptions);
       return res.json({ success: true, deleted_user_id: userId });
@@ -424,8 +427,12 @@ export function createUsersRouter({
         await deleteUserPlanEntries(coursePlanDb, userId);
       }
 
-      // 3. Delete user row (cascades to profiles)
-      const result = await deleteUserAccount(userDb, userId);
+      // 3. Revoke the session and delete the user in the same transaction.
+      const result = await deleteUserAccount(
+        userDb,
+        userId,
+        async (transaction) => revokeAuthenticatedSession?.(req, transaction)
+      );
       if (!result.deleted) {
         return res.status(404).json({ error: 'User not found.' });
       }

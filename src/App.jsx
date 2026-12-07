@@ -64,9 +64,14 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    let revocationFailed = false;
     try {
       const response = await apiFetch('/api/auth/logout', { method: 'POST' });
-      if (!response.ok) throw new Error('Sign out failed');
+      if (!response.ok) {
+        const result = await response.json();
+        if (result.signedOut !== true) throw new Error('Sign out failed');
+        revocationFailed = true;
+      }
     } catch {
       window.alert('Unable to sign out. Please try again.');
       return;
@@ -74,6 +79,9 @@ export default function App() {
     setCurrentUser(null);
     setUserProfile(loadUserProfile(null));
     setCurrentView('landing');
+    if (revocationFailed) {
+      window.alert('Signed out in this browser. The server could not invalidate the session token.');
+    }
   };
 
   const handleAccountDeleted = () => {

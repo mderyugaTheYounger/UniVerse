@@ -51,7 +51,7 @@ import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
-import { SESSION_COOKIE_NAME, createSessionRevocations, readSessionToken } from './lib/session.js';
+import { SESSION_COOKIE_NAME, createSessionRevocations, createSessionHandlers } from './lib/session.js';
 import { allowMemoryFallback, openDatabase, requireStore } from './storage.js';
 
 dotenv.config();
@@ -110,7 +110,11 @@ const db = await openDatabase({
   create: createUserDB,
   migrate: migrateUserDB,
 });
-const sessionRevocations = createSessionRevocations(db);
+const { authenticateToken, logout, revokeAuthenticatedSession } = createSessionHandlers({
+  jwtSecret: JWT_SECRET,
+  sessionRevocations: createSessionRevocations(db),
+  cookieOptions: SESSION_COOKIE_OPTIONS,
+});
 const forumDb = await openDatabase({
   name: 'forum',
   url: process.env.FORUM_DATABASE_URL,
@@ -352,62 +356,7 @@ app.post('/api/auth/google', async (req, res) => {
   }
 });
 
-/**
- * POST /api/auth/logout
- * Revokes the session token and clears the HttpOnly cookie.
- */
-app.post('/api/auth/logout', async (req, res) => {
-  const token = readSessionToken(req);
-  const session = token && verifySessionToken(token);
-  if (session) {
-    try {
-      await sessionRevocations.revoke(token, session.exp);
-    } catch (err) {
-      console.error('[UniVerse Server] Session revocation failed:', err);
-      return res.status(503).json({ error: 'Sign out is temporarily unavailable.' });
-    }
-  }
-
-  res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
-  return res.json({ success: true });
-});
-
-function verifySessionToken(token) {
-  try {
-    const session = jwt.verify(token, JWT_SECRET);
-    return Number.isFinite(session?.exp) ? session : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Middleware: Verify JWT from HttpOnly cookie (or Bearer header fallback)
- */
-async function authenticateToken(req, res, next) {
-  const token = readSessionToken(req);
-
-  if (!token) {
-    return res.status(401).json({ error: 'No authorization token provided.' });
-  }
-
-  const session = verifySessionToken(token);
-  if (!session) {
-    return res.status(403).json({ error: 'Invalid or expired token.' });
-  }
-
-  try {
-    if (await sessionRevocations.has(token)) {
-      return res.status(403).json({ error: 'Session has been signed out.' });
-    }
-  } catch (err) {
-    console.error('[UniVerse Server] Session verification failed:', err);
-    return res.status(503).json({ error: 'Session verification is temporarily unavailable.' });
-  }
-
-  req.user = session;
-  next();
-}
+app.post('/api/auth/logout', logout);
 
 /**
  * GET /api/auth/me
@@ -1016,6 +965,7 @@ app.use(
     allowMemoryFallback: allowMemoryFallback(),
     deleteS3Object: deleteObject,
     isS3ConfiguredFn: isS3Configured,
+    revokeAuthenticatedSession,
     sessionCookieName: SESSION_COOKIE_NAME,
     sessionCookieOptions: SESSION_COOKIE_OPTIONS,
   })

@@ -931,7 +931,8 @@ export async function exportUserAccountData(
  */
 export async function deleteUserAccount(
   db: Kysely<UserDatabase>,
-  userId: number
+  userId: number,
+  beforeDelete?: (transaction: Kysely<UserDatabase>) => Promise<void>
 ): Promise<{ deleted: boolean; s3Keys: string[] }> {
   return await db.transaction().execute(async (trx) => {
     const existing = await trx
@@ -948,6 +949,7 @@ export async function deleteUserAccount(
       (k): k is string => typeof k === 'string' && k.length > 0
     );
 
+    await beforeDelete?.(trx);
     await trx.deleteFrom('users').where('user_id', '=', userId).executeTakeFirst();
     return { deleted: true, s3Keys };
   });
