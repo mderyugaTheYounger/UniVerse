@@ -1,0 +1,49 @@
+# Records each Render release as a GitHub deployment, so the repo's
+# Deployments section links to the live site.
+#
+# Render builds and deploys main on its own (Auto-Deploy). This workflow
+# doesn't deploy anything: it waits until the live site answers, then marks
+# the "production" deployment as active with the site's URL.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Only the newest push matters; an older run still waiting is cancelled.
+concurrency:
+  group: production
+  cancel-in-progress: true
+
+env:
+  SITE_URL: https://universe-51aq.onrender.com/
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ env.SITE_URL }}
+    timeout-minutes: 20
+    steps:
+      # Render needs a few minutes to build, and a free instance needs up to a
+      # minute to wake, so wait for the build to land before checking.
+      - name: Wait for Render to deploy
+        run: sleep 240
+
+      - name: Check the live site
+        run: |
+          # /api/health goes through the static site's rewrite to the backend,
+          # so a 200 here means both Render services are up.
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error --max-time 60 "$SITE_URL/api/health"; then
+              echo
+              echo "Live at $SITE_URL"
+              exit 0
+            fi
+            echo "Attempt $attempt: not ready yet, retrying in 30s"
+            sleep 30
+          done
+          echo "The site didn't answer $SITE_URL/api/health in time."
+          exit 1
