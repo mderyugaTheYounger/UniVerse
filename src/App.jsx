@@ -65,9 +65,11 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
+      const response = await apiFetch('/api/auth/logout', { method: 'POST' });
+      if (!response.ok) throw new Error('Sign out failed');
     } catch {
-      // Ignore network errors during logout cleanup
+      window.alert('Unable to sign out. Please try again.');
+      return;
     }
     setCurrentUser(null);
     setUserProfile(loadUserProfile(null));

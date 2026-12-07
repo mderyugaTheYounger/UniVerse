@@ -161,6 +161,20 @@ export interface UserWithProfile extends PublicUser {
  * Migration up: creates PostgreSQL tables, constraints, indexes, and views for the User domain.
  */
 export async function up(db: Kysely<any>): Promise<void> {
+  await db.schema
+    .createTable('revoked_sessions')
+    .ifNotExists()
+    .addColumn('token_hash', 'text', (col) => col.primaryKey())
+    .addColumn('expires_at', 'timestamptz', (col) => col.notNull())
+    .execute();
+
+  await db.schema
+    .createIndex('revoked_sessions_expires_at_idx')
+    .ifNotExists()
+    .on('revoked_sessions')
+    .column('expires_at')
+    .execute();
+
   // 0. Legacy schema upgrade: detect singular BASE TABLEs ('university', 'profile')
   await db.transaction().execute(async (trx) => {
     const existingBaseTables = await sql<{ table_name: string }>`
@@ -336,6 +350,8 @@ export async function up(db: Kysely<any>): Promise<void> {
  * Migration down: drops views and tables in reverse dependency order.
  */
 export async function down(db: Kysely<any>): Promise<void> {
+  await db.schema.dropTable('revoked_sessions').ifExists().execute();
+
   // Drop views first
   await db.schema.dropView('profile').ifExists().execute();
   await db.schema.dropView('university').ifExists().execute();
