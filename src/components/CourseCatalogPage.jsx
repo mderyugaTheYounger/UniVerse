@@ -3,6 +3,7 @@ import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
 import CourseReviewsPanel from './CourseReviewsPanel';
 import { apiFetch } from '../api/http';
+import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import {
   mockDepartments,
   mockCourses,
@@ -730,7 +731,7 @@ export default function CourseCatalogPage({
       <section className="catalog-banner">
         <div className="catalog-banner-inner">
           <span className="catalog-badge-institution">UNC Charlotte Academic Registry</span>
-          <h1>Course Catalog &amp; Degree Pathways</h1>
+          <h1 data-page-title tabIndex={-1}>Course Catalog &amp; Degree Pathways</h1>
           <p>
             Explore academic departments, course prerequisites, and official degree requirements
             modeled from the UniVerse course database. Plan ahead for upcoming semesters.
@@ -744,6 +745,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'courses' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'courses'}
             onClick={() => setActiveTab('courses')}
           >
             All Courses
@@ -754,6 +756,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'majors' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'majors'}
             onClick={() => setActiveTab('majors')}
           >
             Majors &amp; Requirements
@@ -762,6 +765,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'minors' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'minors'}
             onClick={() => setActiveTab('minors')}
           >
             Minors
@@ -770,6 +774,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'plans' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'plans'}
             onClick={() => setActiveTab('plans')}
           >
             Saved Plans
@@ -886,7 +891,7 @@ export default function CourseCatalogPage({
               </div>
 
               {/* Results status bar */}
-              <div className="catalog-results-status">
+              <div className="catalog-results-status" role="status" aria-live="polite" aria-atomic="true">
                 {loadingCourses ? (
                   <span className="status-loading">Fetching courses…</span>
                 ) : courseError ? (
@@ -1161,10 +1166,13 @@ function MinorRow({ minor, reqCourses, totalCredits }) {
 // Shown when a guest tries to add a course to their plan.
 // ============================================================================
 function LoginPromptModal({ course, onSignIn, onDismiss }) {
+  const dialogRef = useAccessibleDialog(true, onDismiss);
   return (
     <div
       className="catalog-modal-overlay"
       role="dialog"
+      ref={dialogRef}
+      tabIndex={-1}
       aria-modal="true"
       aria-labelledby="login-prompt-title"
       onClick={onDismiss}

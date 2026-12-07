@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
 import ReviewsPanel from './ReviewsPanel';
+import './Map.css';
 
 const DEFAULT_CAMPUS_CENTER = {
   name: 'UNC Charlotte Main Campus',
@@ -174,7 +175,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
         >
           &larr; Back to Home
         </button>
-        <h1>UniVerse Campus, Housing &amp; Food Explorer</h1>
+        <h1 data-page-title tabIndex={-1}>UniVerse Campus, Housing &amp; Food Explorer</h1>
         <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
       </header>
 
@@ -216,6 +217,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
             <button
               key={tab.id}
               type="button"
+              aria-pressed={filterType === tab.id}
               onClick={() => {
                 setFilterType(tab.id);
                 setSelectedSpot(null);
@@ -235,7 +237,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
           ))}
         </div>
 
-        <span style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
+        <span role="status" aria-live="polite" aria-atomic="true" style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
           {places.length} locations visible
         </span>
       </section>
@@ -247,11 +249,11 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
       )}
 
       {/* Map & Inspector Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: '16px', height: '620px' }}>
+      <div className="map-layout">
         <div
+          className="map-canvas"
           style={{
             position: 'relative',
-            height: '100%',
             borderRadius: '8px',
             overflow: 'hidden',
             border: '1px solid #ccc',
@@ -305,6 +307,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
 
         {/* Spot Details Panel */}
         <aside
+          className="map-inspector"
           style={{
             border: '1px solid #ddd',
             borderRadius: '8px',
@@ -330,7 +333,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                       borderRadius: '4px',
                       fontSize: '0.75rem',
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: selectedSpot.tier === 'Gold Standard' ? '#1a1a1a' : '#fff',
                       background:
                         selectedSpot.tier === 'Gold Standard'
                           ? '#ca8a04'
@@ -399,7 +402,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                       borderRadius: '4px',
                       fontSize: '0.75rem',
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: '#1a1a1a',
                       background: '#d97706',
                     }}
                   >

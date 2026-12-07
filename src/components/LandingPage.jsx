@@ -50,7 +50,7 @@ export default function LandingPage({
       {/* Header — logo + profile button only */}
       <header>
         <div>
-          <h1>UniVerse</h1>
+          <h1 data-page-title tabIndex={-1}>UniVerse</h1>
         </div>
 
         <nav aria-label="Main Navigation">
@@ -204,44 +204,36 @@ export default function LandingPage({
       {/* Services Nav Bar — directly below topbar, above hero */}
       <section id="features" aria-label="Services Navigation">
         <h2>Services</h2>
-        <article
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
+          className="service-nav-item"
           onClick={onNavigateToMap}
-          onKeyDown={e => e.key === 'Enter' && onNavigateToMap && onNavigateToMap()}
         >
-          <h3>Campus &amp; Housing Map</h3>
-          <p>Explore off-campus complexes with crime and noise statistics.</p>
-        </article>
-        <article
-          role="button"
-          tabIndex={0}
+          <span>Campus &amp; Housing Map</span>
+        </button>
+        <button
+          type="button"
+          className="service-nav-item"
           onClick={onNavigateToCatalog}
-          onKeyDown={e => e.key === 'Enter' && onNavigateToCatalog && onNavigateToCatalog()}
         >
-          <h3>Course Catalog</h3>
-          <p>Degree requirements, majors, minors, and prerequisite trees.</p>
-        </article>
+          <span>Course Catalog</span>
+        </button>
         {isSeekingRoommate !== false && onNavigateToRoommates && (
-          <article
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
+            className="service-nav-item"
             onClick={onNavigateToRoommates}
-            onKeyDown={e => e.key === 'Enter' && onNavigateToRoommates && onNavigateToRoommates()}
           >
-            <h3>Roommate Matching</h3>
-            <p>Find roommates based on living habits, cleanliness, and budgets.</p>
-          </article>
+            <span>Roommate Matching</span>
+          </button>
         )}
-        <article
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
+          className="service-nav-item"
           onClick={() => alert('Forum coming soon')}
-          onKeyDown={e => e.key === 'Enter' && alert('Forum coming soon')}
         >
-          <h3>Forum</h3>
-          <p>Discuss housing, courses, and campus life with other students.</p>
-        </article>
+          <span>Forum</span>
+        </button>
       </section>
 
       {/* Hero Section */}

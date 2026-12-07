@@ -56,10 +56,12 @@ async function extractErrorMessage(res) {
 function StarPicker({ value, onChange, disabled }) {
   const [hovered, setHovered] = useState(0);
   const display = hovered || value;
+  const groupRef = useRef(null);
 
   return (
     <div
       className="rp-star-picker"
+      ref={groupRef}
       role="radiogroup"
       aria-label="Rating"
       onMouseLeave={() => setHovered(0)}
@@ -70,14 +72,20 @@ function StarPicker({ value, onChange, disabled }) {
           type="button"
           role="radio"
           aria-checked={value === n}
+          tabIndex={value === n || (value === 0 && n === 1) ? 0 : -1}
           aria-label={`${n} star${n > 1 ? 's' : ''}`}
           className={`rp-star-btn${n <= display ? ' active' : ''}`}
           disabled={disabled}
           onMouseEnter={() => setHovered(n)}
           onClick={() => onChange(n)}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' && value < 5) onChange(value + 1);
-            if (e.key === 'ArrowLeft' && value > 1) onChange(value - 1);
+            const direction = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1
+              : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 0;
+            if (!direction) return;
+            e.preventDefault();
+            const nextValue = Math.max(1, Math.min(5, n + direction));
+            onChange(nextValue);
+            groupRef.current?.querySelectorAll('[role="radio"]')[nextValue - 1]?.focus();
           }}
         >
           ★
