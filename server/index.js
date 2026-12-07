@@ -139,7 +139,13 @@ const VALID_TARGET_TYPES = ['map_tack', 'course', 'major', 'minor', 'course_plan
  * Health check endpoint
  */
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'UniVerse Auth Server', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    service: 'UniVerse Auth Server',
+    // Commit Render deployed (unset locally); the Deploy workflow checks it.
+    commit: process.env.RENDER_GIT_COMMIT || null,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 /**
