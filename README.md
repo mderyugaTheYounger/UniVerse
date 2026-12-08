@@ -123,7 +123,7 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
 
 ### Prerequisites
 
-- Node.js 24.19.0 (pinned in `.nvmrc`) and npm
+- Node.js 24.19.0 or newer and npm
 - Docker with Compose for optional local PostgreSQL services
 - A Google OAuth web client for campus sign-in
 
@@ -138,7 +138,7 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
    cp .env.example .env
    ```
 
-   Use Node.js 24.19.0 from `.nvmrc` (with nvm, run `nvm install && nvm use`). `package.json` requires Node.js `>=24.19.0 <25`; npm enforces this range during install.
+   Node.js 24.19.0 is pinned in `.nvmrc` for the project's supported CI runtime (with nvm, run `nvm install && nvm use`). npm does not block installs on other Node versions.
    GitHub Actions uses the exact version in `.nvmrc` for pull request checks.
 
 2. Generate a signing secret and paste the output as the value of `JWT_SECRET` in the root `.env`. Express refuses to start with a missing or blank secret. It trims surrounding whitespace before using the secret for signing and verification.
@@ -183,7 +183,7 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
 | `npm run db:migrate` | Applies migrations for configured PostgreSQL databases. |
 | `npm run lint` | Runs ESLint across the codebase to check syntax and code quality. |
 
-GitHub Actions runs the tests, lint, and production build on every pull request and every push to `main`.
+GitHub Actions runs the tests, TypeScript check, dependency audit, lint, and production build on every pull request and every push to `main`.
 
 ---
 

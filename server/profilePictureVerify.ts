@@ -9,10 +9,6 @@ import { deleteObject, inspectUpload } from '../src/s3.ts';
 
 export type VerifyResult = 'confirmed' | 'rejected' | 'missing' | 'orphaned';
 
-async function deleteQuietly(key: string): Promise<void> {
-  await deleteObject(key).catch((err) => console.warn(`Could not delete picture ${key}:`, err));
-}
-
 /**
  * Checks the object at `key` and updates its owner to match. Used by both the
  * S3 notification and the client's confirm fallback, and safe to run twice.
@@ -22,21 +18,28 @@ async function deleteQuietly(key: string): Promise<void> {
  *   missing    nothing uploaded (yet)
  *   orphaned   no user refers to this key any more: deleted
  */
-export async function verifyUpload(db: Kysely<UserDatabase>, key: string): Promise<VerifyResult> {
-  if (!(await findProfilePictureOwner(db, key))) {
+export async function verifyUpload(
+  db: Kysely<UserDatabase>,
+  key: string,
+  operations = { findProfilePictureOwner, inspectUpload, discardProfilePictureKey, markProfilePictureUploaded, deleteObject }
+): Promise<VerifyResult> {
+  const deleteQuietly = async (objectKey: string) =>
+    operations.deleteObject(objectKey).catch((err) => console.warn(`Could not delete picture ${objectKey}:`, err));
+
+  if (!(await operations.findProfilePictureOwner(db, key))) {
     await deleteQuietly(key);
     return 'orphaned';
   }
 
-  const inspection = await inspectUpload(key);
+  const inspection = await operations.inspectUpload(key);
   if (inspection === 'missing') return 'missing';
   if (inspection === 'invalid') {
-    await discardProfilePictureKey(db, key);
+    await operations.discardProfilePictureKey(db, key);
     await deleteQuietly(key);
     return 'rejected';
   }
 
-  const marked = await markProfilePictureUploaded(db, key);
+  const marked = await operations.markProfilePictureUploaded(db, key);
   if (!marked) {
     await deleteQuietly(key); // superseded while it was being checked
     return 'orphaned';

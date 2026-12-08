@@ -33,6 +33,12 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Check TypeScript
+        run: npx tsc --noEmit
+
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
+
       - name: Check lint
         run: npm run lint
 
