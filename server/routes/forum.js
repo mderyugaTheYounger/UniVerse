@@ -20,6 +20,7 @@
  */
 
 import { Router } from 'express';
+import { inMemoryReviews as sharedInMemoryReviews } from './reviewStore.js';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
 import {
   createPostedCoursePlan,
@@ -322,7 +323,7 @@ export function createForumRouter({
   authenticateToken,
   optionalAuth = null,
   allowMemoryFallback = false,
-  inMemoryReviews = [],
+  inMemoryReviews = sharedInMemoryReviews,
 } = {}) {
   const router = Router();
   const store = createMemoryStores(inMemoryReviews);
