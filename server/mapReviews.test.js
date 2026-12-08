@@ -12,10 +12,13 @@ async function startServer(t) {
     req.user = { userId };
     next();
   };
+  // Mirrors the app mount (server/index.js), which restricts this alias to
+  // target_type 'map_tack' via mapTackOnly.
   app.use('/api/map-reviews', createReviewsRouter({
     forumDb: null,
     userDb: null,
     authenticateToken,
+    mapTackOnly: true,
   }));
   const server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
