@@ -31,6 +31,26 @@ main .legal-links button {
   background: rgb(0 0 0 / 55%);
 }
 
+.legal-page {
+  box-sizing: border-box;
+  width: min(48rem, calc(100% - 2rem));
+  margin: 2rem auto;
+  padding: 1.5rem;
+  border: 1px solid var(--silver-light);
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--charcoal);
+  text-align: left;
+}
+
+.legal-page > header {
+  margin-bottom: 1.5rem;
+}
+
+.legal-page h1 {
+  margin: 1rem 0 0;
+}
+
 .legal-dialog > header {
   display: flex;
   align-items: start;

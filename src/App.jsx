@@ -6,6 +6,7 @@ import ProfilePage from './components/ProfilePage';
 import CourseCatalogPage from './components/CourseCatalogPage';
 import RoommateFinderPage from './components/RoommateFinderPage';
 import HousingMap from './components/Map';
+import { LegalPage } from './components/LegalLinks';
 import { loadUserProfile } from './types/profile';
 import { apiFetch } from './api/http';
 import './App.css';
@@ -199,6 +200,8 @@ export default function App() {
             />
           )}
         />
+        <Route path="/privacy" element={<LegalPage policy="privacy" />} />
+        <Route path="/terms" element={<LegalPage policy="terms" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
