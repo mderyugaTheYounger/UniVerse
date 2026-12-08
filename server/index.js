@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
@@ -50,7 +51,7 @@ import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
-import { SESSION_COOKIE_NAME, readSessionToken } from './lib/session.js';
+import { SESSION_COOKIE_NAME, createSessionRevocations, createSessionHandlers } from './lib/session.js';
 import { allowMemoryFallback, openDatabase, requireStore } from './storage.js';
 
 dotenv.config();
@@ -108,6 +109,11 @@ const db = await openDatabase({
   url: process.env.USER_DATABASE_URL,
   create: createUserDB,
   migrate: migrateUserDB,
+});
+const { authenticateToken, logout, revokeAuthenticatedSession } = createSessionHandlers({
+  jwtSecret: JWT_SECRET,
+  sessionRevocations: createSessionRevocations(db),
+  cookieOptions: SESSION_COOKIE_OPTIONS,
 });
 const forumDb = await openDatabase({
   name: 'forum',
@@ -318,7 +324,7 @@ app.post('/api/auth/google', async (req, res) => {
         displayName: userRecord.display_name,
       },
       JWT_SECRET,
-      { expiresIn: '7d' }
+      { expiresIn: '7d', jwtid: randomUUID() }
     );
 
     res.cookie(SESSION_COOKIE_NAME, token, {
@@ -356,33 +362,7 @@ app.post('/api/auth/google', async (req, res) => {
   }
 });
 
-/**
- * POST /api/auth/logout
- * Clears the HttpOnly session cookie.
- */
-app.post('/api/auth/logout', (req, res) => {
-  res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
-  return res.json({ success: true });
-});
-
-/**
- * Middleware: Verify JWT from HttpOnly cookie (or Bearer header fallback)
- */
-function authenticateToken(req, res, next) {
-  const token = readSessionToken(req);
-
-  if (!token) {
-    return res.status(401).json({ error: 'No authorization token provided.' });
-  }
-
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token.' });
-    }
-    req.user = user;
-    next();
-  });
-}
+app.post('/api/auth/logout', logout);
 
 /**
  * GET /api/auth/me
@@ -991,6 +971,7 @@ app.use(
     allowMemoryFallback: allowMemoryFallback(),
     deleteS3Object: deleteObject,
     isS3ConfiguredFn: isS3Configured,
+    revokeAuthenticatedSession,
     sessionCookieName: SESSION_COOKIE_NAME,
     sessionCookieOptions: SESSION_COOKIE_OPTIONS,
   })
