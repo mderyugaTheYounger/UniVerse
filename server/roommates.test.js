@@ -20,14 +20,14 @@ function createAuthMiddleware() {
   };
 }
 
-async function startTestServer(roommateDb) {
+async function startTestServer(roommateDb, userDb = null) {
   const app = express();
   app.use(express.json());
   app.use(
     '/api/roommates',
     createRoommatesRouter({
       roommateDb,
-      userDb: null,
+      userDb,
       authenticateToken: createAuthMiddleware(),
     })
   );
@@ -46,8 +46,10 @@ async function startTestServer(roommateDb) {
 function createMockRoommateDb({
   prefs = new Map(),
   requests = new Map(),
+  callOrder = null,
   simulateUniqueViolationOnInsert = false,
   simulateConcurrentUpdateRace = false,
+  simulatePreferenceUpsertError = false,
 } = {}) {
   let seq = 100;
 
@@ -124,10 +126,27 @@ function createMockRoommateDb({
           valuesObj = v;
           return this;
         },
+        onConflict() {
+          return this;
+        },
         returningAll() {
           return this;
         },
         async executeTakeFirstOrThrow() {
+          if (table === 'roommate_preferences') {
+            callOrder?.push('roommateDb:upsert');
+            if (simulatePreferenceUpsertError) {
+              throw new Error('roommateDb write failed');
+            }
+            const existing = prefs.get(valuesObj.user_id) || {};
+            const row = {
+              ...existing,
+              ...valuesObj,
+              updated_at: new Date().toISOString(),
+            };
+            prefs.set(valuesObj.user_id, row);
+            return row;
+          }
           if (table === 'roommate_requests') {
             if (simulateUniqueViolationOnInsert) {
               const err = new Error('duplicate key value violates unique constraint "uq_roommate_pending_request"');
@@ -363,5 +382,183 @@ test('PATCH /requests/:requestId enforces 404, 403, and 409 on non-pending or ra
     assert.equal(res.status, 409);
   } finally {
     await raced.close();
+  }
+});
+
+function createMockUserDb({
+  profiles = new Map(),
+  callOrder = null,
+  simulateUpsertError = false,
+} = {}) {
+  return {
+    insertInto(table) {
+      let valuesObj = null;
+      return {
+        values(v) {
+          valuesObj = v;
+          return this;
+        },
+        onConflict() {
+          return this;
+        },
+        async execute() {
+          if (table === 'profiles') {
+            callOrder?.push('userDb:upsert');
+            if (simulateUpsertError) {
+              throw new Error('userDb sync failed');
+            }
+            const existing = profiles.get(valuesObj.user_id) || {};
+            profiles.set(valuesObj.user_id, { ...existing, ...valuesObj });
+            return [];
+          }
+          throw new Error(`Unexpected insertInto(${table})`);
+        },
+      };
+    },
+    selectFrom() {
+      return {
+        leftJoin() {
+          return this;
+        },
+        select() {
+          return this;
+        },
+        where() {
+          return this;
+        },
+        async execute() {
+          return [];
+        },
+      };
+    },
+  };
+}
+
+test('PUT /api/roommates/me writes roommateDb before userDb and returns profileSynced: true on success', async () => {
+  const prefs = new Map();
+  const profiles = new Map();
+  const callOrder = [];
+  const roommateDb = createMockRoommateDb({ prefs, callOrder });
+  const userDb = createMockUserDb({ profiles, callOrder });
+  const { baseUrl, close } = await startTestServer(roommateDb, userDb);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/roommates/me`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        is_seeking: true,
+        budget_max: 1200,
+        bio: 'Quiet grad student',
+        interests: 'Reading, hiking',
+        graduation_year: 2027,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.profileSynced, true);
+    assert.equal(data.preference?.user_id, 1);
+    assert.deepEqual(callOrder, ['roommateDb:upsert', 'userDb:upsert']);
+    assert.equal(prefs.get(1)?.budget_max, 1200);
+    assert.equal(profiles.get(1)?.bio, 'Quiet grad student');
+  } finally {
+    await close();
+  }
+});
+
+test('PUT /api/roommates/me returns 200 with profileSynced: false when userDb sync throws and keeps roommateDb write', async () => {
+  const prefs = new Map();
+  const callOrder = [];
+  const roommateDb = createMockRoommateDb({ prefs, callOrder });
+  const userDb = createMockUserDb({ callOrder, simulateUpsertError: true });
+  const { baseUrl, close } = await startTestServer(roommateDb, userDb);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/roommates/me`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        is_seeking: true,
+        budget_max: 1100,
+        bio: 'Updated bio',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.profileSynced, false);
+    assert.equal(data.preference?.user_id, 1);
+    assert.deepEqual(callOrder, ['roommateDb:upsert', 'userDb:upsert']);
+    assert.equal(prefs.get(1)?.budget_max, 1100);
+  } finally {
+    await close();
+  }
+});
+
+test('PUT /api/roommates/me returns 500 when roommateDb throws and never calls userDb', async () => {
+  const callOrder = [];
+  const roommateDb = createMockRoommateDb({ callOrder, simulatePreferenceUpsertError: true });
+  const userDb = createMockUserDb({ callOrder });
+  const { baseUrl, close } = await startTestServer(roommateDb, userDb);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/roommates/me`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        is_seeking: true,
+        budget_max: 1000,
+        bio: 'Should not sync',
+      }),
+    });
+    assert.equal(res.status, 500);
+    assert.deepEqual(callOrder, ['roommateDb:upsert']);
+  } finally {
+    await close();
+  }
+});
+
+test('PUT /api/roommates/me rejects missing/invalid token and uses token userId instead of req.body', async () => {
+  const prefs = new Map();
+  const profiles = new Map();
+  const roommateDb = createMockRoommateDb({ prefs });
+  const userDb = createMockUserDb({ profiles });
+  const { baseUrl, close } = await startTestServer(roommateDb, userDb);
+
+  try {
+    const unauthRes = await fetch(`${baseUrl}/api/roommates/me`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_seeking: true }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    const invalidRes = await fetch(`${baseUrl}/api/roommates/me`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer bad-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_seeking: true }),
+    });
+    assert.equal(invalidRes.status, 403);
+
+    const validRes = await fetch(`${baseUrl}/api/roommates/me`, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer user-42', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: 999,
+        is_seeking: true,
+        budget_max: 950,
+        bio: 'Token user',
+      }),
+    });
+    assert.equal(validRes.status, 200);
+    const data = await validRes.json();
+    assert.equal(data.preference?.user_id, 42);
+    assert.equal(prefs.has(42), true);
+    assert.equal(prefs.has(999), false);
+    assert.equal(profiles.has(42), true);
+    assert.equal(profiles.has(999), false);
+  } finally {
+    await close();
   }
 });

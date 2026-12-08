@@ -101,7 +101,7 @@ Docker Compose runs six PostgreSQL 16 services on localhost. The domain schemas 
 | `forum-db` | 5437 | `FORUM_DATABASE_URL` |
 | `course-plan-db` | 5438 | `COURSE_PLAN_DATABASE_URL` |
 
-Express runs migrations for configured user, roommate, and forum databases at startup. Those features have in-memory fallbacks when the corresponding database is unavailable. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or switch the map and personal planner to PostgreSQL.
+Express runs migrations for configured user, roommate, and forum databases at startup. Those features have in-memory fallbacks when the corresponding database is unavailable. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or switch the map and personal planner to PostgreSQL; course and map features need `npm run db:seed` to populate their databases. `COURSE_PLAN_DATABASE_URL` requires `COURSE_DATABASE_URL` (startup fails otherwise).
 
 ### Backend API & Dev Server Integration
 
@@ -123,7 +123,7 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
 
 ### Prerequisites
 
-- Node.js 24 and npm
+- Node.js 24.19.0 or newer and npm
 - Docker with Compose for optional local PostgreSQL services
 - A Google OAuth web client for campus sign-in
 
@@ -137,6 +137,9 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
    npm ci
    cp .env.example .env
    ```
+
+   Node.js 24.19.0 is pinned in `.nvmrc` for the project's supported CI runtime (with nvm, run `nvm install && nvm use`). npm does not block installs on other Node versions.
+   GitHub Actions uses the exact version in `.nvmrc` for pull request checks.
 
 2. Generate a signing secret and paste the output as the value of `JWT_SECRET` in the root `.env`. Express refuses to start with a missing or blank secret. It trims surrounding whitespace before using the secret for signing and verification.
 
@@ -175,10 +178,12 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
 | `npm run client` | Starts only the Vite frontend dev server (port `5173`). |
 | `npm run server` | Starts only the Express backend authentication server (port `5001`) via `tsx`. |
 | `npm run build` | Compiles and bundles production assets into `dist/`. |
+| `npm test` | Runs the full automated test suite with Node's built-in test runner. |
 | `npm run preview` | Locally serves and previews the production build from `dist/`. |
 | `npm run db:migrate` | Applies migrations for configured PostgreSQL databases. |
-| `node --test server/courseRoutes.test.js` | Runs the degree plan API integration tests. |
 | `npm run lint` | Runs ESLint across the codebase to check syntax and code quality. |
+
+GitHub Actions runs the tests, TypeScript check, dependency audit, lint, and production build on every pull request and every push to `main`.
 
 ---
 

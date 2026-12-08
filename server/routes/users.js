@@ -22,6 +22,7 @@ import {
   deleteUserForumData,
   exportUserForumData,
 } from '../../src/database/forumDB.ts';
+import { deleteUserPlanEntries, getPlanEntriesByUserId } from '../../src/database/coursePlanDB.ts';
 
 const MAX_TEXT_FIELD = 2000;
 const MIN_GRAD_YEAR = 1900;
@@ -136,10 +137,12 @@ const inMemoryProfiles = new Map();
  *   userDb: import('kysely').Kysely<any> | null,
  *   roommateDb?: import('kysely').Kysely<any> | null,
  *   forumDb?: import('kysely').Kysely<any> | null,
+ *   coursePlanDb?: import('kysely').Kysely<any> | null,
  *   authenticateToken: import('express').RequestHandler,
  *   allowMemoryFallback?: boolean,
  *   deleteS3Object?: (key: string) => Promise<void>,
  *   isS3ConfiguredFn?: () => boolean,
+ *   revokeAuthenticatedSession?: (req: import('express').Request, transaction?: import('kysely').Kysely<any>) => Promise<void>,
  *   sessionCookieName?: string,
  *   sessionCookieOptions?: object,
  * }} deps
@@ -148,10 +151,12 @@ export function createUsersRouter({
   userDb,
   roommateDb = null,
   forumDb = null,
+  coursePlanDb = null,
   authenticateToken,
   allowMemoryFallback = false,
   deleteS3Object = null,
   isS3ConfiguredFn = () => false,
+  revokeAuthenticatedSession,
   sessionCookieName = 'universe_session',
   sessionCookieOptions = {
     httpOnly: true,
@@ -297,9 +302,10 @@ export function createUsersRouter({
         email: req.user?.email || '',
         profile: {},
       };
-      const [roommates, forum] = await Promise.all([
+      const [roommates, forum, course_plan] = await Promise.all([
         exportUserRoommateData(roommateDb, userId),
         exportUserForumData(forumDb, userId),
+        coursePlanDb ? getPlanEntriesByUserId(coursePlanDb, userId) : Promise.resolve([]),
       ]);
       res.setHeader('Content-Disposition', 'attachment; filename="universe-data-export.json"');
       return res.json({
@@ -312,6 +318,7 @@ export function createUsersRouter({
         profile: existing.profile || null,
         roommates,
         forum,
+        course_plan,
       });
     }
 
@@ -319,7 +326,7 @@ export function createUsersRouter({
       const userData = await exportUserAccountData(userDb, userId);
       if (!userData) return res.status(404).json({ error: 'User not found.' });
 
-      const [roommates, forum] = await Promise.all([
+      const [roommates, forum, course_plan] = await Promise.all([
         roommateDb
           ? exportUserRoommateData(roommateDb, userId)
           : Promise.resolve({
@@ -335,6 +342,7 @@ export function createUsersRouter({
               roommate_posts: [],
               roommate_post_comments: [],
             }),
+        coursePlanDb ? getPlanEntriesByUserId(coursePlanDb, userId) : Promise.resolve([]),
       ]);
 
       res.setHeader('Content-Disposition', 'attachment; filename="universe-data-export.json"');
@@ -344,6 +352,7 @@ export function createUsersRouter({
         profile: userData.profile,
         roommates,
         forum,
+        course_plan,
       });
     } catch (err) {
       console.error('[users] GET /me/export DB error:', err);
@@ -367,6 +376,7 @@ export function createUsersRouter({
       if (!allowMemoryFallback) {
         return res.status(503).json({ error: 'This feature is temporarily unavailable.' });
       }
+      await revokeAuthenticatedSession?.(req);
       inMemoryProfiles.delete(userId);
       res.clearCookie(sessionCookieName, sessionCookieOptions);
       return res.json({ success: true, deleted_user_id: userId });
@@ -413,9 +423,16 @@ export function createUsersRouter({
       if (forumDb) {
         await deleteUserForumData(forumDb, userId);
       }
+      if (coursePlanDb) {
+        await deleteUserPlanEntries(coursePlanDb, userId);
+      }
 
-      // 3. Delete user row (cascades to profiles)
-      const result = await deleteUserAccount(userDb, userId);
+      // 3. Revoke the session and delete the user in the same transaction.
+      const result = await deleteUserAccount(
+        userDb,
+        userId,
+        async (transaction) => revokeAuthenticatedSession?.(req, transaction)
+      );
       if (!result.deleted) {
         return res.status(404).json({ error: 'User not found.' });
       }

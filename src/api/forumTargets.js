@@ -3,9 +3,9 @@
  *
  * A review row stores only `target_type` + `target_id`, so the Forum page
  * resolves the human-readable name itself. Course, major, and minor labels
- * come from the same endpoints the catalog uses (so they follow the database
- * wiring when it lands); map place labels come from the bundled place list the
- * map renders from today.
+ * come from the same endpoints the catalog uses; map place labels come from
+ * /api/map-tacks (the list the map renders), with the bundled place list as a
+ * fallback when that request fails.
  */
 
 import { apiJson } from './http.js';
@@ -14,15 +14,23 @@ import { allMockPlaces } from '../data/mappingData';
 /** Forum page categories, each one request against /api/reviews/recent. */
 export const FORUM_TABS = [
   { id: 'all', label: 'All Reviews', type: 'all' },
-  { id: 'places', label: 'Housing & Food', type: 'map_tack' },
+  { id: 'housing', label: 'Housing', type: 'map_tack', place: 'housing' },
+  { id: 'food', label: 'Food', type: 'map_tack', place: 'food' },
   { id: 'majors', label: 'Majors & Minors', type: 'major,minor' },
   { id: 'courses', label: 'Courses', type: 'course' },
 ];
 
-/** Place id -> { label, badge }, from the bundled campus place list. */
-function buildPlaceLabels() {
+/** Builds the /api/reviews/recent URL for one tab and page. */
+export function recentReviewsUrl(tab, { limit, offset }) {
+  const params = new URLSearchParams({ type: tab.type, limit: String(limit), offset: String(offset) });
+  if (tab.place) params.set('place', tab.place);
+  return `/api/reviews/recent?${params}`;
+}
+
+/** Place id -> { label, badge }, from a list of map places. */
+function buildPlaceLabels(places) {
   const labels = {};
-  for (const place of allMockPlaces) {
+  for (const place of places) {
     labels[place.id] = {
       label: place.name,
       badge: place.category === 'housing' ? 'Housing' : 'Food',
@@ -36,13 +44,15 @@ function buildPlaceLabels() {
  * A failed lookup never blocks the feed: unknown targets fall back to their id.
  */
 export async function loadTargetLabels() {
-  const labels = { map_tack: buildPlaceLabels(), course: {}, major: {}, minor: {} };
-
-  const [courses, majors, minors] = await Promise.all([
+  const [mapTacks, courses, majors, minors] = await Promise.all([
+    apiJson('/api/map-tacks').catch(() => null),
     apiJson('/api/courses').catch(() => []),
     apiJson('/api/majors').catch(() => []),
     apiJson('/api/minors').catch(() => []),
   ]);
+
+  const places = Array.isArray(mapTacks?.places) ? mapTacks.places : allMockPlaces;
+  const labels = { map_tack: buildPlaceLabels(places), course: {}, major: {}, minor: {} };
 
   for (const course of Array.isArray(courses) ? courses : []) {
     const code = [course.alpha_code, course.numeric_code].filter(Boolean).join(' ');

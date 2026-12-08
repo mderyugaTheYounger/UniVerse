@@ -23,6 +23,7 @@ import {
   saveRoommateProfile,
   sendRoommateConnectRequest,
 } from '../api/roommates';
+import useAccessibleDialog from '../hooks/useAccessibleDialog';
 
 /**
  * RoommateFinderPage Component
@@ -107,6 +108,7 @@ export default function RoommateFinderPage({
   onNavigateToCatalog,
   onNavigateToProfile,
   onNavigateToSignIn,
+  onNavigateToForum,
   onLogout,
 }) {
   // Navigation & View Tabs
@@ -114,25 +116,12 @@ export default function RoommateFinderPage({
 
   // Dynamic Profile Context & Persistence
   const [userProfile, setUserProfile] = useState(() => loadUserProfile(currentUser));
-  const [prevUser, setPrevUser] = useState(currentUser);
 
   // User's own living habits form state (mirrors RoommatePreferenceTable, synced with userProfile)
   const [myPreferences, setMyPreferences] = useState(() =>
     buildMyPreferences(loadUserProfile(currentUser))
   );
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
-
-  // Re-sync profile and form when the logged-in user changes
-  if (currentUser !== prevUser) {
-    const fresh = loadUserProfile(currentUser);
-    setPrevUser(currentUser);
-    setUserProfile(fresh);
-    setMyPreferences(buildMyPreferences(fresh));
-    if (!currentUser) {
-      setSavedCandidatesList(null);
-      setRequestsState({ incoming: [], outgoing: [] });
-    }
-  }
 
   // Re-sync profile and form when the profile is saved elsewhere
   useEffect(() => {
@@ -171,6 +160,7 @@ export default function RoommateFinderPage({
 
   // Connect / Message Modal State
   const [messageTarget, setMessageTarget] = useState(null);
+  const messageDialogRef = useAccessibleDialog(Boolean(messageTarget), () => setMessageTarget(null));
   const [messageText, setMessageText] = useState('');
   const [messageSentNotice, setMessageSentNotice] = useState(null);
 
@@ -255,10 +245,6 @@ export default function RoommateFinderPage({
   // Fetch filtered candidates from /api/roommates (debounced for keyword input)
   useEffect(() => {
     if (!currentUser) {
-      setApiCandidates(null);
-      setApiErrorNotice(null);
-      setAuthRequired(false);
-      setIsLoadingCandidates(false);
       return;
     }
 
@@ -597,6 +583,11 @@ export default function RoommateFinderPage({
               Roommate Finder
             </button>
           )}
+          {onNavigateToForum && (
+            <button type="button" className="roommate-nav-link" onClick={onNavigateToForum}>
+              Forum
+            </button>
+          )}
           {currentUser ? (
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
@@ -628,7 +619,7 @@ export default function RoommateFinderPage({
       <section className="roommate-banner">
         <div className="roommate-banner-inner">
           <span className="roommate-badge-institution">UNC Charlotte Housing Network</span>
-          <h1>Roommate Matching &amp; Off-Campus Living</h1>
+          <h1 data-page-title tabIndex={-1}>Roommate Matching &amp; Off-Campus Living</h1>
           <p>
             Find compatible student roommates based on living habits, cleanliness levels, sleep
             schedules, and monthly budgets. Connect directly with verified 49er classmates.
@@ -642,6 +633,7 @@ export default function RoommateFinderPage({
           <button
             type="button"
             className={`roommate-tab-btn ${activeTab === 'browse' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'browse'}
             onClick={() => setActiveTab('browse')}
           >
             Browse Candidates ({otherCandidateCount})
@@ -649,6 +641,7 @@ export default function RoommateFinderPage({
           <button
             type="button"
             className={`roommate-tab-btn ${activeTab === 'preferences' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'preferences'}
             onClick={() => setActiveTab('preferences')}
           >
             My Living Preferences
@@ -656,6 +649,7 @@ export default function RoommateFinderPage({
           <button
             type="button"
             className={`roommate-tab-btn ${activeTab === 'saved' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'saved'}
             onClick={() => setActiveTab('saved')}
           >
             Saved Profiles ({savedRoommates.length})
@@ -887,7 +881,7 @@ export default function RoommateFinderPage({
                     </label>
                   </div>
 
-                  <div className="roommate-results-status">
+                  <div className="roommate-results-status" role="status" aria-live="polite" aria-atomic="true">
                     <span>
                       {isLoadingCandidates ? (
                         'Loading matching candidates...'
@@ -1450,6 +1444,8 @@ export default function RoommateFinderPage({
         <div
           className="roommate-modal-overlay"
           role="dialog"
+          ref={messageDialogRef}
+          tabIndex={-1}
           aria-modal="true"
           aria-labelledby="message-modal-title"
           onClick={() => setMessageTarget(null)}

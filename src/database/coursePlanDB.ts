@@ -279,3 +279,11 @@ export async function deletePlanEntry(
   return Number(result.numDeletedRows) > 0;
 }
 
+
+/** Deletes every saved plan entry belonging to `userId` (account deletion). */
+export async function deleteUserPlanEntries(
+  db: Kysely<CoursePlanDatabase>,
+  userId: number
+): Promise<void> {
+  await db.deleteFrom('course_plan_entries').where('user_id', '=', userId).execute();
+}

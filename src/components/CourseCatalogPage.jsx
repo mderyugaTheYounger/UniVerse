@@ -3,12 +3,12 @@ import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
 import CourseReviewsPanel from './CourseReviewsPanel';
 import { apiFetch } from '../api/http';
+import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import {
   mockDepartments,
   mockCourses,
   mockMajors,
   mockMinors,
-  getPrerequisiteCourses,
   getCoursesForMajor,
   getCoursesForMinor,
 } from '../data/mockCourseData';
@@ -108,8 +108,24 @@ async function apiFetchPrerequisites(courseId) {
     if (!res.ok) throw new Error('Failed to fetch prerequisites');
     return await res.json();
   } catch (err) {
-    console.warn('apiFetchPrerequisites failed, using fallback:', err);
-    return getPrerequisiteCourses(courseId);
+    console.warn('apiFetchPrerequisites failed:', err);
+    return [];
+  }
+}
+
+/**
+ * Fetches all prerequisite edges ({ course_id, required_course_id }) in one batch.
+ * @returns {Promise<Array<{ course_id: string, required_course_id: string }>>}
+ */
+async function apiFetchAllPrerequisites() {
+  try {
+    const res = await fetch('/api/courses/prerequisites');
+    if (!res.ok) throw new Error('Failed to fetch prerequisite graph');
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.warn('apiFetchAllPrerequisites failed:', err);
+    return [];
   }
 }
 
@@ -394,6 +410,7 @@ export default function CourseCatalogPage({
   onNavigateToRoommates,
   onNavigateToProfile,
   onNavigateToSignIn,
+  onNavigateToForum,
   onLogout,
 }) {
   // ---- Tab state ----
@@ -409,6 +426,8 @@ export default function CourseCatalogPage({
   // ---- API data state ----
   const [departments, setDepartments] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [allCatalogCourses, setAllCatalogCourses] = useState([]);
+  const [prerequisiteEdges, setPrerequisiteEdges] = useState([]);
   const [majorsData, setMajorsData] = useState([]);
   const [minorsData, setMinorsData] = useState([]);
   const [loadingDepts, setLoadingDepts] = useState(false);
@@ -416,6 +435,7 @@ export default function CourseCatalogPage({
   const [loadingMajors, setLoadingMajors] = useState(false);
   const [loadingMinors, setLoadingMinors] = useState(false);
   const [courseError, setCourseError] = useState(null);
+  const [courseRefreshKey, setCourseRefreshKey] = useState(0);
 
   // ---- Saved Plan state ----
   // planEntries shape: { entry_id, course_id, plan_year, plan_semester, notes }
@@ -425,46 +445,99 @@ export default function CourseCatalogPage({
   const [planLoading, setPlanLoading] = useState(false);
   const [loginPromptCourse, setLoginPromptCourse] = useState(null); // course awaiting auth
 
-  // Load departments once on mount
+  // Courses lookup map for plan display (merge API list + mock fallback).
+  // Keep this separate from planEntries so loading the plan cannot retrigger
+  // the plan request whenever an entry is merged into state.
+  const catalogCourseMap = useMemo(() => {
+    const map = {};
+    mockCourses.forEach((c) => { map[c.course_id] = c; });
+    allCatalogCourses.forEach((c) => { map[c.course_id] = c; });
+    return map;
+  }, [allCatalogCourses]);
+
+  // Load departments, full course lookup, and prerequisite edges once on mount
   useEffect(() => {
-    setLoadingDepts(true);
-    apiFetchDepartments()
-      .then(setDepartments)
-      .finally(() => setLoadingDepts(false));
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (!cancelled) setLoadingDepts(true);
+      try {
+        const [nextDepartments, allCourses, prerequisites] = await Promise.all([
+          apiFetchDepartments(),
+          apiFetchCourses(),
+          apiFetchAllPrerequisites(),
+        ]);
+        if (cancelled) return;
+        setDepartments(nextDepartments);
+        setAllCatalogCourses(allCourses);
+        setPrerequisiteEdges(prerequisites);
+      } finally {
+        if (!cancelled) setLoadingDepts(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Load courses whenever filters change (debounced query)
   useEffect(() => {
     if (activeTab !== 'courses') return;
-    setLoadingCourses(true);
-    setCourseError(null);
-    apiFetchCourses({
-      department: selectedDept,
-      level: selectedLevel,
-      credits: selectedCredits,
-      q: debouncedQuery,
-    })
-      .then(setCourses)
-      .catch((err) => setCourseError(err.message))
-      .finally(() => setLoadingCourses(false));
-  }, [activeTab, selectedDept, selectedLevel, selectedCredits, debouncedQuery]);
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingCourses(true);
+      setCourseError(null);
+      try {
+        const nextCourses = await apiFetchCourses({
+          department: selectedDept,
+          level: selectedLevel,
+          credits: selectedCredits,
+          q: debouncedQuery,
+        });
+        if (!cancelled) setCourses(nextCourses);
+      } catch (err) {
+        if (!cancelled) setCourseError(err.message);
+      } finally {
+        if (!cancelled) setLoadingCourses(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeTab, selectedDept, selectedLevel, selectedCredits, debouncedQuery, courseRefreshKey]);
 
   // Load majors when that tab becomes active
   useEffect(() => {
     if (activeTab !== 'majors' || majorsData.length > 0) return;
-    setLoadingMajors(true);
-    apiFetchMajorsWithCourses()
-      .then(setMajorsData)
-      .finally(() => setLoadingMajors(false));
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingMajors(true);
+      try {
+        const data = await apiFetchMajorsWithCourses();
+        if (!cancelled) setMajorsData(data);
+      } finally {
+        if (!cancelled) setLoadingMajors(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [activeTab, majorsData.length]);
 
   // Load minors when that tab becomes active
   useEffect(() => {
     if (activeTab !== 'minors' || minorsData.length > 0) return;
-    setLoadingMinors(true);
-    apiFetchMinorsWithCourses()
-      .then(setMinorsData)
-      .finally(() => setLoadingMinors(false));
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingMinors(true);
+      try {
+        const data = await apiFetchMinorsWithCourses();
+        if (!cancelled) setMinorsData(data);
+      } finally {
+        if (!cancelled) setLoadingMinors(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [activeTab, minorsData.length]);
 
   // Load saved plan when authenticated and that tab becomes active
@@ -472,11 +545,12 @@ export default function CourseCatalogPage({
     if (!currentUser || activeTab !== 'plans') return;
     let cancelled = false;
 
-    if (planEntries.length === 0) {
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
       setPlanLoading(true);
-    }
-    apiFetchPlan()
-      .then((serverEntries) => {
+      try {
+        const serverEntries = await apiFetchPlan();
         if (cancelled || !Array.isArray(serverEntries)) return;
         const activeUserId = currentUser.user_id ?? currentUser.id;
         setPlanEntries((prev) => {
@@ -491,21 +565,22 @@ export default function CourseCatalogPage({
             const existing = prev.find((p) => p.course_id === e.course_id);
             return {
               ...e,
-              _course: existing?._course ?? courseMap[e.course_id],
+              _course: existing?._course ?? catalogCourseMap[e.course_id],
             };
           });
           return [...merged, ...pendingLocal];
         });
-      })
-      .catch((err) => console.warn('Failed to load plan entries:', err))
-      .finally(() => {
+      } catch (err) {
+        if (!cancelled) console.warn('Failed to load plan entries:', err);
+      } finally {
         if (!cancelled) setPlanLoading(false);
-      });
+      }
 
+    })();
     return () => {
       cancelled = true;
     };
-  }, [activeTab, currentUser]);
+  }, [activeTab, currentUser, catalogCourseMap]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -626,16 +701,25 @@ export default function CourseCatalogPage({
 
   // Courses lookup map for plan display (merge API list + mock fallback + plan entry refs)
   const courseMap = useMemo(() => {
-    const map = {};
-    mockCourses.forEach((c) => { map[c.course_id] = c; });
-    courses.forEach((c) => { map[c.course_id] = c; });
+    const map = { ...catalogCourseMap };
     planEntries.forEach((e) => {
       if (e._course && e._course.course_id) {
         map[e._course.course_id] = e._course;
       }
     });
     return map;
-  }, [courses, planEntries]);
+  }, [catalogCourseMap, planEntries]);
+
+  const prereqCoursesById = useMemo(() => {
+    const grouped = {};
+    for (const edge of prerequisiteEdges) {
+      const reqCourse = courseMap[edge.required_course_id];
+      if (!reqCourse) continue;
+      if (!grouped[edge.course_id]) grouped[edge.course_id] = [];
+      grouped[edge.course_id].push(reqCourse);
+    }
+    return grouped;
+  }, [prerequisiteEdges, courseMap]);
 
   return (
     <div className="catalog-page">
@@ -666,6 +750,11 @@ export default function CourseCatalogPage({
           {isSeekingRoommate !== false && onNavigateToRoommates && (
             <button type="button" className="catalog-nav-link" onClick={onNavigateToRoommates}>
               Roommate Finder
+            </button>
+          )}
+          {onNavigateToForum && (
+            <button type="button" className="catalog-nav-link" onClick={onNavigateToForum}>
+              Forum
             </button>
           )}
           {currentUser ? (
@@ -699,7 +788,7 @@ export default function CourseCatalogPage({
       <section className="catalog-banner">
         <div className="catalog-banner-inner">
           <span className="catalog-badge-institution">UNC Charlotte Academic Registry</span>
-          <h1>Course Catalog &amp; Degree Pathways</h1>
+          <h1 data-page-title tabIndex={-1}>Course Catalog &amp; Degree Pathways</h1>
           <p>
             Explore academic departments, course prerequisites, and official degree requirements
             modeled from the UniVerse course database. Plan ahead for upcoming semesters.
@@ -713,6 +802,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'courses' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'courses'}
             onClick={() => setActiveTab('courses')}
           >
             All Courses
@@ -723,6 +813,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'majors' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'majors'}
             onClick={() => setActiveTab('majors')}
           >
             Majors &amp; Requirements
@@ -731,6 +822,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'minors' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'minors'}
             onClick={() => setActiveTab('minors')}
           >
             Minors
@@ -739,6 +831,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'plans' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'plans'}
             onClick={() => setActiveTab('plans')}
           >
             Saved Plans
@@ -855,7 +948,7 @@ export default function CourseCatalogPage({
               </div>
 
               {/* Results status bar */}
-              <div className="catalog-results-status">
+              <div className="catalog-results-status" role="status" aria-live="polite" aria-atomic="true">
                 {loadingCourses ? (
                   <span className="status-loading">Fetching courses…</span>
                 ) : courseError ? (
@@ -886,7 +979,7 @@ export default function CourseCatalogPage({
                   <button
                     type="button"
                     className="btn-primary"
-                    onClick={() => setSelectedDept(selectedDept)}
+                    onClick={() => setCourseRefreshKey((key) => key + 1)}
                   >
                     Retry
                   </button>
@@ -966,7 +1059,7 @@ export default function CourseCatalogPage({
                         </thead>
                         <tbody>
                           {reqCourses.map((rc) => {
-                            const prereqs = getPrerequisiteCourses(rc.course_id);
+                            const prereqs = prereqCoursesById[rc.course_id] ?? [];
                             return (
                               <tr key={rc.course_id}>
                                 <td>
@@ -1049,11 +1142,10 @@ export default function CourseCatalogPage({
             setPlanYears={setPlanYears}
             planLoading={planLoading}
             courseMap={courseMap}
+            prerequisiteEdges={prerequisiteEdges}
             onMove={handleMovePlanEntry}
             onRemove={handleRemovePlanEntry}
             onNavigateToSignIn={onNavigateToSignIn}
-            loginPromptCourse={loginPromptCourse}
-            onDismissLoginPrompt={() => setLoginPromptCourse(null)}
           />
         )}
       </main>
@@ -1129,10 +1221,13 @@ function MinorRow({ minor, reqCourses, totalCredits }) {
 // Shown when a guest tries to add a course to their plan.
 // ============================================================================
 function LoginPromptModal({ course, onSignIn, onDismiss }) {
+  const dialogRef = useAccessibleDialog(true, onDismiss);
   return (
     <div
       className="catalog-modal-overlay"
       role="dialog"
+      ref={dialogRef}
+      tabIndex={-1}
       aria-modal="true"
       aria-labelledby="login-prompt-title"
       onClick={onDismiss}
@@ -1367,13 +1462,22 @@ function SavedPlansView({
   setPlanYears,
   planLoading,
   courseMap,
+  prerequisiteEdges,
   onMove,
   onRemove,
   onNavigateToSignIn,
-  loginPromptCourse,
-  onDismissLoginPrompt,
 }) {
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [planYearsDraft, setPlanYearsDraft] = useState(String(planYears));
+
+  const commitPlanYears = () => {
+    const parsedYears = Number(planYearsDraft);
+    const nextYears = Number.isFinite(parsedYears)
+      ? Math.max(4, Math.min(8, Math.round(parsedYears)))
+      : 4;
+    setPlanYears(nextYears);
+    setPlanYearsDraft(String(nextYears));
+  };
 
   // If not logged in, show a gate
   if (!currentUser) {
@@ -1434,8 +1538,13 @@ function SavedPlansView({
             className="plan-years-input"
             min={4}
             max={8}
-            value={planYears}
-            onChange={(e) => setPlanYears(Math.max(4, Math.min(8, Number(e.target.value))))}
+            step={1}
+            value={planYearsDraft}
+            onChange={(e) => setPlanYearsDraft(e.target.value)}
+            onBlur={commitPlanYears}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
           />
         </div>
       </div>
@@ -1550,6 +1659,7 @@ function SavedPlansView({
         <PrereqTreeViewer
           planEntries={planEntries}
           courseMap={courseMap}
+          prerequisites={prerequisiteEdges}
           currentUser={currentUser}
           onNavigateToSignIn={onNavigateToSignIn}
         />

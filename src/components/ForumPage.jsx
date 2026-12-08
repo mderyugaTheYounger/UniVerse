@@ -8,38 +8,21 @@
 
 import { useState, useEffect } from 'react';
 import { apiJson } from '../api/http';
-import { FORUM_TABS, loadTargetLabels, describeTarget } from '../api/forumTargets';
+import { FORUM_TABS, loadTargetLabels, describeTarget, recentReviewsUrl } from '../api/forumTargets';
+import { StarDisplay } from './shared/ReviewWidgets';
+import { formatDate } from './shared/reviewUtils';
+import './shared/ReviewWidgets.css';
 import './ForumPage.css';
 
 const PAGE_SIZE = 10;
 
 const EMPTY_MESSAGES = {
   all: 'No reviews have been posted yet.',
-  places: 'No housing or food places have been reviewed yet.',
+  housing: 'No housing has been reviewed yet.',
+  food: 'No food places have been reviewed yet.',
   majors: 'No majors or minors have been reviewed yet.',
   courses: 'No courses have been reviewed yet.',
 };
-
-function StarDisplay({ rating }) {
-  return (
-    <span className="forum-stars" aria-label={`${rating} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} className={n <= rating ? 'forum-star-filled' : 'forum-star-empty'} aria-hidden="true">
-          ★
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function formatDate(iso) {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  } catch {
-    return '';
-  }
-}
 
 export default function ForumPage({
   currentUser,
@@ -47,6 +30,7 @@ export default function ForumPage({
   onNavigateToLanding,
   onNavigateToCatalog,
   onNavigateToRoommates,
+  onNavigateToMap,
   onNavigateToProfile,
   onNavigateToSignIn,
   onLogout,
@@ -75,7 +59,7 @@ export default function ForumPage({
   useEffect(() => {
     let cancelled = false;
 
-    apiJson(`/api/reviews/recent?type=${encodeURIComponent(tab.type)}&limit=${PAGE_SIZE}&offset=${offset}`)
+    apiJson(recentReviewsUrl(tab, { limit: PAGE_SIZE, offset }))
       .then((data) => {
         if (cancelled) return;
         setReviews(Array.isArray(data.reviews) ? data.reviews : []);
@@ -95,7 +79,7 @@ export default function ForumPage({
     return () => {
       cancelled = true;
     };
-  }, [tab.type, offset]);
+  }, [tab, offset]);
 
   const selectTab = (id) => {
     if (id === activeTab) return;
@@ -133,12 +117,17 @@ export default function ForumPage({
           <button type="button" className="forum-nav-link" onClick={onNavigateToCatalog}>
             Course Catalog
           </button>
+          {onNavigateToMap && (
+            <button type="button" className="forum-nav-link" onClick={onNavigateToMap}>
+              Housing Map
+            </button>
+          )}
           {isSeekingRoommate !== false && onNavigateToRoommates && (
             <button type="button" className="forum-nav-link" onClick={onNavigateToRoommates}>
               Roommate Finder
             </button>
           )}
-          <button type="button" className="forum-nav-link active">
+          <button type="button" className="forum-nav-link active" aria-current="page">
             Forum
           </button>
           {currentUser ? (
@@ -163,7 +152,7 @@ export default function ForumPage({
       <section className="forum-banner">
         <div className="forum-banner-inner">
           <span className="forum-badge-institution">UNC Charlotte Student Reviews</span>
-          <h1>Campus Reviews &amp; Student Feedback</h1>
+          <h1 data-page-title tabIndex={-1}>Campus Reviews &amp; Student Feedback</h1>
           <p>
             Read what other 49ers say about courses, majors, minors, housing, and dining. The same
             reviews you find on a course or a map pin, collected here newest first.
@@ -178,6 +167,7 @@ export default function ForumPage({
               key={candidate.id}
               type="button"
               className={`forum-tab-btn ${activeTab === candidate.id ? 'active' : ''}`}
+              aria-pressed={activeTab === candidate.id}
               onClick={() => selectTab(candidate.id)}
             >
               {candidate.label}

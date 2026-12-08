@@ -1,0 +1,54 @@
+.map-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding: 20px;
+  font-family: sans-serif;
+}
+
+.map-page > :not(.map-layout) {
+  flex-shrink: 0;
+}
+
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1 0 300px;
+  gap: 16px;
+  min-width: 0;
+}
+
+.map-canvas {
+  min-width: 0;
+  min-height: 0;
+}
+
+.map-inspector {
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (max-width: 760px) {
+  .map-page {
+    display: block;
+    height: auto;
+  }
+
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .map-canvas {
+    height: min(62vh, 500px);
+    min-height: 300px;
+  }
+}
+
+@media (max-width: 480px) {
+  .map-canvas {
+    height: 360px;
+  }
+}

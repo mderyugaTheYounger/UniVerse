@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ALLOWED_PICTURE_TYPES,
   getProfilePictureUrl,
+  resetProfilePicture,
   uploadProfilePicture,
   validatePicture,
 } from '../api/profilePicture';
@@ -25,7 +26,7 @@ function initialsOf(name) {
 export default function ProfilePictureEditor({ displayName, googleAvatarUrl, canEdit }) {
   const fileInput = useRef(null);
   const [uploadedUrl, setUploadedUrl] = useState(null);
-  const [status, setStatus] = useState('idle'); // idle | uploading | error | success
+  const [status, setStatus] = useState('idle'); // idle | uploading | resetting | error | success
   const [message, setMessage] = useState('');
   const [available, setAvailable] = useState(true); // false when the server has S3 turned off
   const [loaded, setLoaded] = useState(false); // true once the server has answered
@@ -89,10 +90,31 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
     }
   };
 
+  const resetLabel = googleAvatarUrl ? 'Use Google photo' : 'Remove photo';
+
+  const handleReset = async () => {
+    const question = googleAvatarUrl
+      ? 'Go back to your Google profile photo? Your uploaded photo will be deleted.'
+      : 'Remove your uploaded photo? It will be deleted.';
+    if (!window.confirm(question)) return;
+
+    setStatus('resetting');
+    setMessage(googleAvatarUrl ? 'Switching to your Google photo…' : 'Removing photo…');
+    try {
+      await resetProfilePicture();
+      setUploadedUrl(null);
+      setStatus('success');
+      setMessage(googleAvatarUrl ? 'Now using your Google photo.' : 'Photo removed.');
+    } catch (err) {
+      setStatus('error');
+      setMessage(err.message || 'Could not change your photo. Please try again.');
+    }
+  };
+
   // A signed-in user's picture is unknown until the lookup finishes
   const loading = canEdit && !loaded && !uploadedUrl;
   const src = loading ? null : uploadedUrl || googleAvatarUrl;
-  const busy = status === 'uploading';
+  const busy = status === 'uploading' || status === 'resetting';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
@@ -121,9 +143,17 @@ export default function ProfilePictureEditor({ displayName, googleAvatarUrl, can
             style={{ display: 'none' }}
             aria-label="Choose a new profile picture"
           />
-          <button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
-            {busy ? 'Uploading…' : src || loading ? 'Change photo' : 'Add photo'}
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
+            <button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
+              {status === 'uploading' ? 'Uploading…' : src || loading ? 'Change photo' : 'Add photo'}
+            </button>
+            {/* Only an uploaded photo can be reverted; the Google photo is the default */}
+            {uploadedUrl && (
+              <button type="button" onClick={handleReset} disabled={busy}>
+                {resetLabel}
+              </button>
+            )}
+          </div>
           <span style={{ fontSize: '0.75rem', color: '#555' }}>JPEG, PNG or WebP, up to 5 MB</span>
         </>
       )}

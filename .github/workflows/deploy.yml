@@ -1,0 +1,68 @@
+# Records each Render release as a GitHub deployment, so the repo's
+# Deployments section links to the live site.
+#
+# Render builds and deploys main on its own (Auto-Deploy). This workflow
+# doesn't deploy anything: it waits until both Render services report the
+# commit that was pushed, then marks the "production" deployment as active
+# with the site's URL. If Render's build fails, the old release keeps
+# serving, the commits never match, and the run fails.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Only the newest push matters; an older run still waiting is cancelled.
+concurrency:
+  group: production
+  cancel-in-progress: true
+
+env:
+  # No trailing slash: paths below are appended as "$SITE_URL/...".
+  SITE_URL: https://universe-51aq.onrender.com
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ env.SITE_URL }}
+    timeout-minutes: 25
+    steps:
+      - name: Wait for Render to serve this commit
+        env:
+          EXPECTED: ${{ github.sha }}
+        run: |
+          site="${SITE_URL%/}"
+
+          # Prints the "commit" field of a JSON URL, or nothing if the request
+          # fails or the reply isn't that JSON (e.g. index.html, a 502 page).
+          commit_at() {
+            curl --fail --silent --max-time 60 -H 'Cache-Control: no-cache' "$1?check=$(date +%s)" \
+              | jq -r '.commit // empty' 2>/dev/null || true
+          }
+
+          # Render may report a full or shortened SHA; either must match.
+          matches() {
+            [ "${#1}" -ge 7 ] && [ "${EXPECTED#"$1"}" != "$EXPECTED" ]
+          }
+
+          echo "Waiting for $EXPECTED"
+          for attempt in $(seq 1 40); do
+            # /api/health is only served by the backend, through the static
+            # site's /api/* rewrite; version.json comes from the static build.
+            backend="$(commit_at "$site/api/health")"
+            frontend="$(commit_at "$site/version.json")"
+
+            if matches "$backend" && matches "$frontend"; then
+              echo "Both services are serving $EXPECTED at $site"
+              exit 0
+            fi
+
+            echo "Attempt $attempt: backend=${backend:-no answer} frontend=${frontend:-no answer}"
+            sleep 30
+          done
+
+          echo "Render didn't serve $EXPECTED within 20 minutes. Check both services' deploy logs on Render."
+          exit 1

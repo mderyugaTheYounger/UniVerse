@@ -107,7 +107,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         <button type="button" onClick={onNavigateToLanding}>
           &larr; Back to UniVerse Home
         </button>
-        <h1>{isRegistering ? 'Sign Up' : 'Sign In'}</h1>
+        <h1 data-page-title tabIndex={-1}>{isRegistering ? 'Sign Up' : 'Sign In'}</h1>
         <p>
           {isRegistering
             ? 'Create a UniVerse profile with your UNC Charlotte student email.'

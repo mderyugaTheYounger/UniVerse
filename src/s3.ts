@@ -109,7 +109,7 @@ export function createDownloadUrl(key: string): Promise<string> {
 }
 
 /** True if the first bytes of a file are a JPEG, PNG or WebP signature. */
-function isImageHeader(bytes: Uint8Array): boolean {
+export function isImageHeader(bytes: Uint8Array): boolean {
   const head = Buffer.from(bytes);
   const startsWith = (signature: number[]) => signature.every((byte, i) => head[i] === byte);
   return (

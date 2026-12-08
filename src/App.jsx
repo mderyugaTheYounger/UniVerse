@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import LandingPage from './components/LandingPage';
 import LoginPage from './components/LoginPage';
 import ProfilePage from './components/ProfilePage';
@@ -6,15 +7,24 @@ import CourseCatalogPage from './components/CourseCatalogPage';
 import RoommateFinderPage from './components/RoommateFinderPage';
 import HousingMap from './components/Map';
 import ForumPage from './components/ForumPage';
+import { LegalPage } from './components/LegalLinks';
 import { loadUserProfile } from './types/profile';
 import { apiFetch } from './api/http';
 import './App.css';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState('landing');
+  const navigate = useNavigate();
+  const location = useLocation();
   const [currentUser, setCurrentUser] = useState(null);
   const [userProfile, setUserProfile] = useState(() => loadUserProfile(null));
   const [prevUser, setPrevUser] = useState(currentUser);
+  const previousPath = useRef(location.pathname);
+
+  useEffect(() => {
+    if (previousPath.current === location.pathname) return;
+    previousPath.current = location.pathname;
+    document.querySelector('[data-page-title]')?.focus();
+  }, [location.pathname]);
 
   // Sync profile when currentUser updates
   if (currentUser !== prevUser) {
@@ -37,8 +47,6 @@ export default function App() {
     };
   }, [currentUser]);
 
-  const isSeekingRoommate = userProfile?.preferences?.isSeekingRoommate === true;
-
   // Restore authenticated session on page refresh from HttpOnly session cookie
   useEffect(() => {
     try {
@@ -59,111 +67,165 @@ export default function App() {
       });
   }, []);
 
+  const isSeekingRoommate = userProfile?.preferences?.isSeekingRoommate === true;
+
   const handleAuthSuccess = (userData) => {
     setCurrentUser(userData);
-    setCurrentView('profile'); // Switches view to profile upon sign up/in
+    navigate('/profile');
   };
 
   const handleLogout = async () => {
+    let revocationFailed = false;
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
+      const response = await apiFetch('/api/auth/logout', { method: 'POST' });
+      if (!response.ok) {
+        const result = await response.json();
+        if (result.signedOut !== true) throw new Error('Sign out failed');
+        revocationFailed = true;
+      }
     } catch {
-      // Ignore network errors during logout cleanup
+      window.alert('Unable to sign out. Please try again.');
+      return;
     }
     setCurrentUser(null);
     setUserProfile(loadUserProfile(null));
-    setCurrentView('landing');
+    navigate('/');
+    if (revocationFailed) {
+      window.alert('Signed out in this browser. The server could not invalidate the session token.');
+    }
   };
 
   const handleAccountDeleted = () => {
     setCurrentUser(null);
     setUserProfile(loadUserProfile(null));
-    setCurrentView('landing');
+    navigate('/');
   };
 
   const navigateToRoommates = isSeekingRoommate
-    ? () => setCurrentView('roommates')
+    ? () => navigate('/roommates')
     : undefined;
 
   return (
     <div>
-      {currentView === 'landing' && (
-        <LandingPage
-          currentUser={currentUser}
-          isSeekingRoommate={isSeekingRoommate}
-          onNavigateToSignIn={() => setCurrentView('signin')}
-          onNavigateToSignUp={() => setCurrentView('signup')}
-          onNavigateToProfile={() => setCurrentView('profile')}
-          onNavigateToCatalog={() => setCurrentView('catalog')}
-          onNavigateToRoommates={navigateToRoommates}
-          onNavigateToMap={() => setCurrentView('map')}
-          onNavigateToForum={() => setCurrentView('forum')}
-          onLogout={handleLogout}
+      <Routes>
+        <Route
+          path="/"
+          element={(
+            <LandingPage
+              currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onNavigateToSignIn={() => navigate('/signin')}
+              onNavigateToSignUp={() => navigate('/signup')}
+              onNavigateToProfile={() => navigate('/profile')}
+              onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToRoommates={navigateToRoommates}
+              onNavigateToMap={() => navigate('/map')}
+              onNavigateToForum={() => navigate('/forum')}
+              onLogout={handleLogout}
+            />
+          )}
         />
-      )}
-
-      {(currentView === 'signin' || currentView === 'signup') && (
-        <LoginPage
-          initialMode={currentView === 'signup' ? 'register' : 'login'}
-          onNavigateToLanding={() => setCurrentView('landing')}
-          onSwitchMode={(mode) => setCurrentView(mode === 'register' ? 'signup' : 'signin')}
-          onAuthSuccess={handleAuthSuccess}
+        <Route
+          path="/signin"
+          element={(
+            <LoginPage
+              key="signin"
+              initialMode="login"
+              onNavigateToLanding={() => navigate('/')}
+              onSwitchMode={(mode) => navigate(mode === 'register' ? '/signup' : '/signin')}
+              onAuthSuccess={handleAuthSuccess}
+            />
+          )}
         />
-      )}
-
-      {currentView === 'profile' && (
-        <ProfilePage
-          currentUser={currentUser}
-          isSeekingRoommate={isSeekingRoommate}
-          onLogout={handleLogout}
-          onAccountDeleted={handleAccountDeleted}
-          onNavigateToLanding={() => setCurrentView('landing')}
-          onNavigateToCatalog={() => setCurrentView('catalog')}
-          onNavigateToRoommates={navigateToRoommates}
-          onNavigateToMap={() => setCurrentView('map')}
+        <Route
+          path="/signup"
+          element={(
+            <LoginPage
+              key="signup"
+              initialMode="register"
+              onNavigateToLanding={() => navigate('/')}
+              onSwitchMode={(mode) => navigate(mode === 'register' ? '/signup' : '/signin')}
+              onAuthSuccess={handleAuthSuccess}
+            />
+          )}
         />
-      )}
-
-      {currentView === 'catalog' && (
-        <CourseCatalogPage
-          currentUser={currentUser}
-          isSeekingRoommate={isSeekingRoommate}
-          onNavigateToLanding={() => setCurrentView('landing')}
-          onNavigateToRoommates={navigateToRoommates}
-          onNavigateToProfile={() => setCurrentView('profile')}
-          onNavigateToSignIn={() => setCurrentView('signin')}
-          onLogout={handleLogout}
+        <Route
+          path="/profile"
+          element={(
+            <ProfilePage
+              currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onLogout={handleLogout}
+              onAccountDeleted={handleAccountDeleted}
+              onNavigateToLanding={() => navigate('/')}
+              onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToRoommates={navigateToRoommates}
+              onNavigateToMap={() => navigate('/map')}
+              onNavigateToForum={() => navigate('/forum')}
+            />
+          )}
         />
-      )}
-
-      {currentView === 'roommates' && (
-        <RoommateFinderPage
-          currentUser={currentUser}
-          isSeekingRoommate={isSeekingRoommate}
-          onNavigateToLanding={() => setCurrentView('landing')}
-          onNavigateToCatalog={() => setCurrentView('catalog')}
-          onNavigateToProfile={() => setCurrentView('profile')}
-          onNavigateToSignIn={() => setCurrentView('signin')}
-          onLogout={handleLogout}
+        <Route
+          path="/catalog"
+          element={(
+            <CourseCatalogPage
+              currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onNavigateToLanding={() => navigate('/')}
+              onNavigateToRoommates={navigateToRoommates}
+              onNavigateToProfile={() => navigate('/profile')}
+              onNavigateToSignIn={() => navigate('/signin')}
+              onNavigateToForum={() => navigate('/forum')}
+              onLogout={handleLogout}
+            />
+          )}
         />
-      )}
-
-      {currentView === 'map' && (
-        <HousingMap onNavigateBack={() => setCurrentView('landing')} currentUser={currentUser} onNavigateToSignIn={() => setCurrentView('signin')} />
-      )}
-
-      {currentView === 'forum' && (
-        <ForumPage
-          currentUser={currentUser}
-          isSeekingRoommate={isSeekingRoommate}
-          onNavigateToLanding={() => setCurrentView('landing')}
-          onNavigateToCatalog={() => setCurrentView('catalog')}
-          onNavigateToRoommates={navigateToRoommates}
-          onNavigateToProfile={() => setCurrentView('profile')}
-          onNavigateToSignIn={() => setCurrentView('signin')}
-          onLogout={handleLogout}
+        <Route
+          path="/roommates"
+          element={(
+            <RoommateFinderPage
+              key={currentUser?.user_id ?? currentUser?.id ?? 'guest'}
+              currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onNavigateToLanding={() => navigate('/')}
+              onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToProfile={() => navigate('/profile')}
+              onNavigateToSignIn={() => navigate('/signin')}
+              onNavigateToForum={() => navigate('/forum')}
+              onLogout={handleLogout}
+            />
+          )}
         />
-      )}
+        <Route
+          path="/map"
+          element={(
+            <HousingMap
+              onNavigateBack={() => navigate('/')}
+              currentUser={currentUser}
+              onNavigateToSignIn={() => navigate('/signin')}
+            />
+          )}
+        />
+        <Route
+          path="/forum"
+          element={(
+            <ForumPage
+              currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onNavigateToLanding={() => navigate('/')}
+              onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToRoommates={navigateToRoommates}
+              onNavigateToMap={() => navigate('/map')}
+              onNavigateToProfile={() => navigate('/profile')}
+              onNavigateToSignIn={() => navigate('/signin')}
+              onLogout={handleLogout}
+            />
+          )}
+        />
+        <Route path="/privacy" element={<LegalPage policy="privacy" />} />
+        <Route path="/terms" element={<LegalPage policy="terms" />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </div>
   );
 }

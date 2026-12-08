@@ -56,7 +56,8 @@ export interface ReviewTable {
  * User-published course plans table schema.
  * Users can share their semester-by-semester course plan for the community
  * to view and review. plan_data stores the plan as a JSONB array:
- * [{ year: number, semester: 'fall'|'spring'|'summer', courses: uuid[] }]
+ * [{ year: number, semester: 'unassigned'|'fall'|'spring'|'summer', courses: string[] }]
+ * Courses are opaque course ids (e.g. 'c-101'), not UUIDs.
  */
 export interface PostedCoursePlanTable {
   plan_id: Generated<number>;
@@ -435,19 +436,26 @@ export async function getReviewsByTarget(
 /**
  * Recent reviews across target types, newest first, for the Forum page.
  * `course_plan` is always excluded (see PUBLIC_REVIEW_TARGET_TYPES).
+ * When `targetIds` is given, only reviews of those targets are returned
+ * (used to split map places into housing and food).
  */
 export async function getRecentReviews(
   db: Kysely<ForumDatabase>,
   {
     types,
+    targetIds,
     limit = 20,
     offset = 0,
-  }: { types?: ReviewTargetType[]; limit?: number; offset?: number } = {}
+  }: { types?: ReviewTargetType[]; targetIds?: string[]; limit?: number; offset?: number } = {}
 ): Promise<{ reviews: Review[]; total: number }> {
   const requested = types?.length ? types : PUBLIC_REVIEW_TARGET_TYPES;
   const allowed = requested.filter((type) => PUBLIC_REVIEW_TARGET_TYPES.includes(type));
+  if (allowed.length === 0 || (targetIds && targetIds.length === 0)) {
+    return { reviews: [], total: 0 };
+  }
 
-  const baseQuery = db.selectFrom('reviews').where('target_type', 'in', allowed);
+  let baseQuery = db.selectFrom('reviews').where('target_type', 'in', allowed);
+  if (targetIds) baseQuery = baseQuery.where('target_id', 'in', targetIds);
 
   const reviews = await baseQuery
     .selectAll()

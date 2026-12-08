@@ -3,12 +3,14 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
-import {
-  CAMPUS_CENTER,
-  getPlacesByCategory,
-  allMockPlaces,
-} from '../data/mappingData';
 import ReviewsPanel from './ReviewsPanel';
+import './Map.css';
+
+const DEFAULT_CAMPUS_CENTER = {
+  name: 'UNC Charlotte Main Campus',
+  lat: 35.3071,
+  lng: -80.7352,
+};
 
 const METERS_PER_MILE = 1609.34;
 const MIN_MILES = 1;
@@ -16,47 +18,53 @@ const MAX_MILES = 13;
 
 function makeIcon(place, selected) {
   let color = '#2563eb';
-  let emoji = '🏠';
 
   if (place.category === 'hub') {
     color = '#7c3aed'; // Purple badge for food plazas/hubs
-    emoji = '🏬';
   } else if (place.category === 'food') {
     color = '#d97706'; // Amber for standalone food
-    emoji = '🍔';
   } else if (place.tier === 'Gold Standard') {
     color = '#ca8a04'; // Gold accent
-    emoji = '⭐';
   } else if (place.tier === 'Green Standard') {
     color = '#15803d'; // Green accent
-    emoji = '🌿';
   }
 
   const size = selected ? 38 : 30;
+  const el = document.createElement('div');
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.borderRadius = '50%';
+  el.style.background = color;
+  el.style.border = `2px solid ${selected ? '#000' : '#fff'}`;
+  el.style.boxShadow = '0 2px 6px rgba(0,0,0,.45)';
+
   return L.divIcon({
     className: '',
-    html: `<div style="
-      width:${size}px;height:${size}px;border-radius:50%;
-      background:${color};border:2px solid ${selected ? '#000' : '#fff'};
-      box-shadow:0 2px 6px rgba(0,0,0,.45);
-      display:flex;align-items:center;justify-content:center;
-      font-size:${selected ? 18 : 14}px;">${emoji}</div>`,
+    html: el,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
   });
 }
 
-function MapController({ radiusMiles, selectedSpot }) {
+function MapController({ center, radiusMiles, selectedSpot }) {
   const map = useMap();
 
   useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ debounceMoveend: true });
+    });
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+
+  useEffect(() => {
     // Fits strictly within the boundary circle to avoid out-of-bounds pins
-    const bounds = L.latLng(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng).toBounds(
+    const bounds = L.latLng(center.lat, center.lng).toBounds(
       radiusMiles * METERS_PER_MILE * 2
     );
     map.fitBounds(bounds, { animate: true, padding: [20, 20] });
-  }, [radiusMiles, map]);
+  }, [center.lat, center.lng, radiusMiles, map]);
 
   useEffect(() => {
     if (selectedSpot) {
@@ -88,18 +96,59 @@ function DetailRow({ label, value }) {
 export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSignIn }) {
   const [radiusMiles, setRadiusMiles] = useState(5);
   const [filterType, setFilterType] = useState('all');
-  const [selectedSpot, setSelectedSpot] = useState(null);
+  const [selectedSpotId, setSelectedSpotId] = useState(null);
+  const [allPlaces, setAllPlaces] = useState([]);
+  const [campusCenter, setCampusCenter] = useState(DEFAULT_CAMPUS_CENTER);
+  const [mapLoadError, setMapLoadError] = useState('');
 
-  // Instant local data retrieval via mappingData helper
+  useEffect(() => {
+    let active = true;
+    fetch('/api/map-tacks')
+      .then(async (res) => {
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          throw new Error(payload.error || 'Failed to load map locations.');
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        if (data?.center && typeof data.center.lat === 'number' && typeof data.center.lng === 'number') {
+          setCampusCenter(data.center);
+        }
+        setAllPlaces(Array.isArray(data?.places) ? data.places : []);
+        setMapLoadError('');
+      })
+      .catch((err) => {
+        if (active) setMapLoadError(err.message || 'Failed to load map locations.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const places = useMemo(() => {
-    return getPlacesByCategory(filterType, radiusMiles).sort(
-      (a, b) => a.distanceMiles - b.distanceMiles
-    );
-  }, [filterType, radiusMiles]);
+    const inRadius = allPlaces.filter((p) => p.distanceMiles <= radiusMiles);
+    let filtered = inRadius;
+    if (filterType === 'gold') {
+      filtered = inRadius.filter((p) => p.category === 'housing' && p.tier === 'Gold Standard');
+    } else if (filterType === 'green') {
+      filtered = inRadius.filter((p) => p.category === 'housing' && p.tier === 'Green Standard');
+    } else if (filterType === 'housing') {
+      filtered = inRadius.filter((p) => p.category === 'housing');
+    } else if (filterType === 'food') {
+      filtered = inRadius.filter((p) => p.category === 'hub' || p.category === 'food');
+    }
+    return [...filtered].sort((a, b) => a.distanceMiles - b.distanceMiles);
+  }, [allPlaces, filterType, radiusMiles]);
+  const selectedSpot = useMemo(
+    () => places.find((place) => place.id === selectedSpotId) ?? null,
+    [places, selectedSpotId]
+  );
 
   // Aggregate badge counts across the active radius
   const counts = useMemo(() => {
-    const inRadius = allMockPlaces.filter((p) => p.distanceMiles <= radiusMiles);
+    const inRadius = allPlaces.filter((p) => p.distanceMiles <= radiusMiles);
     return {
       all: inRadius.length,
       gold: inRadius.filter((p) => p.category === 'housing' && p.tier === 'Gold Standard').length,
@@ -107,19 +156,12 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
       housing: inRadius.filter((p) => p.category === 'housing').length,
       food: inRadius.filter((p) => p.category === 'hub' || p.category === 'food').length,
     };
-  }, [radiusMiles]);
-
-  // Clear selection if filtered out of view
-  useEffect(() => {
-    if (selectedSpot && selectedSpot.distanceMiles > radiusMiles) {
-      setSelectedSpot(null);
-    }
-  }, [radiusMiles, selectedSpot]);
+  }, [allPlaces, radiusMiles]);
 
   const milesLabel = (n) => `${n} ${n === 1 ? 'mile' : 'miles'}`;
 
   return (
-    <main style={{ padding: '20px', fontFamily: 'sans-serif' }}>
+    <main className="map-page">
       <header style={{ marginBottom: '16px' }}>
         <button
           type="button"
@@ -128,7 +170,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
         >
           &larr; Back to Home
         </button>
-        <h1>UniVerse Campus, Housing &amp; Food Explorer</h1>
+        <h1 data-page-title tabIndex={-1}>UniVerse Campus, Housing &amp; Food Explorer</h1>
         <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
       </header>
 
@@ -155,7 +197,10 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
           min={MIN_MILES}
           max={MAX_MILES}
           value={radiusMiles}
-          onChange={(e) => setRadiusMiles(Number(e.target.value))}
+          onChange={(e) => {
+            setRadiusMiles(Number(e.target.value));
+            setSelectedSpotId(null);
+          }}
           style={{ cursor: 'pointer' }}
         />
 
@@ -170,9 +215,10 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
             <button
               key={tab.id}
               type="button"
+              aria-pressed={filterType === tab.id}
               onClick={() => {
                 setFilterType(tab.id);
-                setSelectedSpot(null);
+                setSelectedSpotId(null);
               }}
               style={{
                 padding: '5px 12px',
@@ -189,24 +235,30 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
           ))}
         </div>
 
-        <span style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
+        <span role="status" aria-live="polite" aria-atomic="true" style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
           {places.length} locations visible
         </span>
       </section>
 
+      {mapLoadError && (
+        <p role="alert" style={{ color: '#b91c1c', margin: '0 0 12px', fontSize: '0.9rem' }}>
+          {mapLoadError}
+        </p>
+      )}
+
       {/* Map & Inspector Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: '16px', height: '620px' }}>
+      <div className="map-layout">
         <div
+          className="map-canvas"
           style={{
             position: 'relative',
-            height: '100%',
             borderRadius: '8px',
             overflow: 'hidden',
             border: '1px solid #ccc',
           }}
         >
           <MapContainer
-            center={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}
+            center={[campusCenter.lat, campusCenter.lng]}
             zoom={13}
             scrollWheelZoom
             style={{ height: '100%', width: '100%' }}
@@ -216,15 +268,15 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
               maxZoom={19}
             />
-            <MapController radiusMiles={radiusMiles} selectedSpot={selectedSpot} />
+            <MapController center={campusCenter} radiusMiles={radiusMiles} selectedSpot={selectedSpot} />
 
             <Circle
-              center={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}
+              center={[campusCenter.lat, campusCenter.lng]}
               radius={radiusMiles * METERS_PER_MILE}
               pathOptions={{ color: '#0b3d2e', fillColor: '#0b3d2e', fillOpacity: 0.05 }}
             />
 
-            <Marker position={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}>
+            <Marker position={[campusCenter.lat, campusCenter.lng]}>
               <Popup>UNC Charlotte Main Campus (Student Union)</Popup>
             </Marker>
 
@@ -233,7 +285,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                 key={place.id}
                 position={[place.lat, place.lng]}
                 icon={makeIcon(place, selectedSpot?.id === place.id)}
-                eventHandlers={{ click: () => setSelectedSpot(place) }}
+                eventHandlers={{ click: () => setSelectedSpotId(place.id) }}
               >
                 <Popup>
                   <strong>{place.name}</strong>
@@ -253,6 +305,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
 
         {/* Spot Details Panel */}
         <aside
+          className="map-inspector"
           style={{
             border: '1px solid #ddd',
             borderRadius: '8px',
@@ -278,7 +331,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                       borderRadius: '4px',
                       fontSize: '0.75rem',
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: selectedSpot.tier === 'Gold Standard' ? '#1a1a1a' : '#fff',
                       background:
                         selectedSpot.tier === 'Gold Standard'
                           ? '#ca8a04'
@@ -347,7 +400,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                       borderRadius: '4px',
                       fontSize: '0.75rem',
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: '#1a1a1a',
                       background: '#d97706',
                     }}
                   >
@@ -510,7 +563,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
               <li key={place.id}>
                 <button
                   type="button"
-                  onClick={() => setSelectedSpot(place)}
+                  onClick={() => setSelectedSpotId(place.id)}
                   style={{
                     width: '100%',
                     textAlign: 'left',
@@ -522,18 +575,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                     fontSize: '0.85rem',
                   }}
                 >
-                  <span>
-                    {place.category === 'hub'
-                      ? '🏬 '
-                      : place.tier === 'Gold Standard'
-                      ? '⭐ '
-                      : place.tier === 'Green Standard'
-                      ? '🌿 '
-                      : place.category === 'food'
-                      ? '🍔 '
-                      : '🏠 '}
-                    <strong>{place.name}</strong>
-                  </span>
+                  <strong>{place.name}</strong>
                   <span style={{ float: 'right', color: '#666' }}>
                     {place.distanceMiles.toFixed(2)} mi
                   </span>

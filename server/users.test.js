@@ -833,3 +833,51 @@ test('DELETE /api/users/me deletes reviews on deleted user course plans without 
     await close();
   }
 });
+
+test('export includes and account deletion removes saved course plan entries', async () => {
+  const users = new Map([[1, { user_id: 1, university_id: 1, email: 'user1@charlotte.edu', display_name: 'User One' }]]);
+  const profiles = new Map([[1, { profile_id: 10, user_id: 1 }]]);
+  const { roommateDb, forumDb } = createMockRelatedDbs();
+  const entries = [{ entry_id: 1, user_id: 1, course_id: 'u1' }, { entry_id: 2, user_id: 2, course_id: 'u2' }];
+  const coursePlanDb = {
+    selectFrom() {
+      const q = {
+        selectAll: () => q,
+        where: (_c, _o, v) => ((q.uid = v), q),
+        orderBy: () => q,
+        execute: async () => entries.filter((e) => e.user_id === q.uid),
+      };
+      return q;
+    },
+    deleteFrom() {
+      const q = {
+        where: (_c, _o, v) => ((q.uid = v), q),
+        execute: async () => {
+          for (let i = entries.length - 1; i >= 0; i--) if (entries[i].user_id === q.uid) entries.splice(i, 1);
+        },
+      };
+      return q;
+    },
+  };
+  const { baseUrl, close } = await startTestServer(createMockUserDb({ users, profiles }), {
+    roommateDb,
+    forumDb,
+    coursePlanDb,
+  });
+  try {
+    const headers = { Authorization: 'Bearer user-1', 'Content-Type': 'application/json' };
+    const exp = await fetch(`${baseUrl}/api/users/me/export`, { headers });
+    assert.equal(exp.status, 200);
+    assert.deepEqual((await exp.json()).course_plan.map((e) => e.entry_id), [1]);
+
+    const del = await fetch(`${baseUrl}/api/users/me`, {
+      method: 'DELETE',
+      headers,
+      body: JSON.stringify({ confirmation: 'DELETE' }),
+    });
+    assert.equal(del.status, 200);
+    assert.deepEqual(entries.map((e) => e.user_id), [2]);
+  } finally {
+    await close();
+  }
+});

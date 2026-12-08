@@ -306,19 +306,6 @@
   margin-top: 6px;
 }
 
-.forum-stars {
-  letter-spacing: 1px;
-  font-size: 15px;
-}
-
-.forum-star-filled {
-  color: var(--niner-gold);
-}
-
-.forum-star-empty {
-  color: var(--silver-light);
-}
-
 .forum-review-author {
   font-size: 13px;
   color: var(--text-muted);
