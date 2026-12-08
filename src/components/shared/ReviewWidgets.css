@@ -117,6 +117,16 @@
   cursor: not-allowed;
 }
 
+.review-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+  color: var(--text-primary, #1A1A1A);
+  cursor: pointer;
+}
+
 .review-cancel-btn {
   padding: 8px 16px;
   border: 1px solid var(--border-color, #C8C8C0);

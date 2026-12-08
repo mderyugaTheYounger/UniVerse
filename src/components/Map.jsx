@@ -2,9 +2,23 @@ import { useState, useMemo, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 
 import ReviewsPanel from './ReviewsPanel';
 import './Map.css';
+
+// Default Leaflet pin, used for the campus-center marker.
+const CAMPUS_CENTER_ICON = L.icon({
+  iconUrl: markerIcon,
+  iconRetinaUrl: markerIcon2x,
+  shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
 
 const DEFAULT_CAMPUS_CENTER = {
   name: 'UNC Charlotte Main Campus',
@@ -276,8 +290,8 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
               pathOptions={{ color: '#0b3d2e', fillColor: '#0b3d2e', fillOpacity: 0.05 }}
             />
 
-            <Marker position={[campusCenter.lat, campusCenter.lng]}>
-              <Popup>UNC Charlotte Main Campus (Student Union)</Popup>
+            <Marker position={[campusCenter.lat, campusCenter.lng]} icon={CAMPUS_CENTER_ICON}>
+              <Popup>{campusCenter.name}</Popup>
             </Marker>
 
             {places.map((place) => (

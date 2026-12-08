@@ -259,8 +259,8 @@ export default function CourseReviewsPanel({
           {reviews.map((review) => {
             const isOwn =
               hasAuthToken &&
-              currentUserId !== null &&
-              review.user_id === currentUserId;
+              (Boolean(review.is_own) ||
+                (currentUserId !== null && review.user_id === currentUserId));
             const isDeleting = deletingId === review.review_id;
             const isConfirmingDelete = confirmDeleteId === review.review_id;
             const wasEdited =
@@ -294,7 +294,7 @@ export default function CourseReviewsPanel({
                   <div className="crp-item-meta">
                     <StarDisplay rating={review.rating} size={13} />
                     <span className="crp-item-author">
-                      {review.reviewerName || 'Student'}
+                      {review.is_anonymous ? 'Student' : (review.reviewerName || 'Student')}
                     </span>
                     {isOwn && <span className="crp-own-badge">Your Review</span>}
                   </div>
