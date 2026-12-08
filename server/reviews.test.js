@@ -40,10 +40,18 @@ const fakeUserDb = {
   },
 };
 
+// Sets req.user for the viewer when a bearer token is present, else continues.
+function optionalAuth(req, _res, next) {
+  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+  const match = token.match(/^user-(\d+)$/);
+  if (match) req.user = { userId: Number(match[1]) };
+  next();
+}
+
 async function startTestServer() {
   const app = express();
   app.use(express.json());
-  const deps = { forumDb: null, userDb: fakeUserDb, authenticateToken: createAuthMiddleware() };
+  const deps = { forumDb: null, userDb: fakeUserDb, authenticateToken: createAuthMiddleware(), optionalAuth };
   app.use('/api/reviews', createReviewsRouter(deps));
   app.use('/api/map-reviews', createReviewsRouter({ ...deps, mapTackOnly: true }));
   const server = app.listen(0, '127.0.0.1');
@@ -231,6 +239,64 @@ test('POST /api/reviews requires auth and valid fields', async () => {
       body: JSON.stringify({ target_type: 'course', target_id: 'x', rating: 9, comment: 'x' }),
     });
     assert.equal(badRating.status, 400);
+  } finally {
+    await close();
+  }
+});
+
+test('anonymous reviews hide identity but keep is_own for the author', async () => {
+  const { baseUrl, close } = await startTestServer();
+  try {
+    const created = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({
+        target_type: 'course',
+        target_id: 'c-anon-1',
+        rating: 5,
+        comment: 'Posting anonymously',
+        is_anonymous: true,
+      }),
+    });
+    assert.equal(created.status, 201);
+    const { review } = await created.json();
+    assert.equal(review.reviewerName, 'Student');
+    assert.equal(review.user_id, null, 'anonymous review hides user_id');
+    assert.equal(review.is_own, true, 'author still recognizes their own review');
+
+    // A different viewer sees no owner identity and is_own = false.
+    const otherView = await fetch(`${baseUrl}/api/reviews?target_type=course&target_id=c-anon-1`, {
+      headers: auth(2),
+    });
+    const otherBody = await otherView.json();
+    const theirs = otherBody.reviews.find((r) => r.comment === 'Posting anonymously');
+    assert.equal(theirs.reviewerName, 'Student');
+    assert.equal(theirs.user_id, null);
+    assert.equal(theirs.is_own, false);
+
+    // The author viewing the list still sees is_own = true.
+    const ownView = await fetch(`${baseUrl}/api/reviews?target_type=course&target_id=c-anon-1`, {
+      headers: auth(1),
+    });
+    const ownBody = await ownView.json();
+    assert.equal(ownBody.reviews.find((r) => r.comment === 'Posting anonymously').is_own, true);
+  } finally {
+    await close();
+  }
+});
+
+test('non-anonymous reviews still expose the reviewer name', async () => {
+  const { baseUrl, close } = await startTestServer();
+  try {
+    const created = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ target_type: 'course', target_id: 'c-named-1', rating: 4, comment: 'Named' }),
+    });
+    const { review } = await created.json();
+    assert.equal(review.reviewerName, 'Ada Lovelace');
+    assert.equal(review.user_id, 1);
+    assert.equal(review.is_own, true);
   } finally {
     await close();
   }

@@ -141,7 +141,10 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
 
   // ── Render individual review card ──────────────────────────────────────
   function renderReview(review) {
-    const isOwn = currentUserId !== null && review.user_id === currentUserId;
+    // Server-provided is_own also covers the viewer's own anonymous reviews,
+    // whose user_id is withheld from the response.
+    const isOwn =
+      Boolean(review.is_own) || (currentUserId !== null && review.user_id === currentUserId);
     const isDeleting = deletingId === review.review_id;
 
     if (editingReview?.review_id === review.review_id) {
@@ -164,7 +167,9 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
         <div className="rp-item-header">
           <div className="rp-item-meta">
             <StarDisplay rating={review.rating} />
-            <span className="rp-item-name">{review.reviewerName ?? 'Student'}</span>
+            <span className="rp-item-name">
+              {review.is_anonymous ? 'Student' : (review.reviewerName ?? 'Student')}
+            </span>
             <span className="rp-item-date">{formatDate(review.created_at)}</span>
           </div>
         </div>

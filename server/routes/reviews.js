@@ -101,6 +101,7 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
   const rawType = readTargetField(body, 'targetType', 'target_type');
   const rawId = readTargetField(body, 'targetId', 'target_id');
   const { rating, title, comment } = body ?? {};
+  const rawAnonymous = body?.is_anonymous !== undefined ? body.is_anonymous : body?.isAnonymous;
 
   const hasTarget = rawType !== undefined || rawId !== undefined;
   const data = {};
@@ -160,6 +161,13 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
     data.comment = comment.trim();
   }
 
+  if (rawAnonymous !== undefined) {
+    if (typeof rawAnonymous !== 'boolean') {
+      return { ok: false, message: 'is_anonymous must be a boolean.' };
+    }
+    data.is_anonymous = rawAnonymous;
+  }
+
   return { ok: true, data };
 }
 
@@ -173,6 +181,7 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
  *   forumDb: import('kysely').Kysely<any>|null,
  *   userDb: import('kysely').Kysely<any>|null,
  *   authenticateToken: import('express').RequestHandler,
+ *   optionalAuth?: import('express').RequestHandler,
  *   mapTackOnly?: boolean,
  *   loadMapPlaces?: (() => Promise<{ id: string, category: string }[]>) | null
  * }} deps
@@ -181,15 +190,24 @@ export function createReviewsRouter({
   forumDb,
   userDb,
   authenticateToken,
+  optionalAuth = (_req, _res, next) => next(),
   mapTackOnly = false,
   loadMapPlaces = null,
 }) {
   const router = Router();
 
-  /** Enriches reviews with a reviewerName from userDb, falling back to "Student". */
-  async function withReviewerNames(reviews) {
+  /**
+   * Enriches reviews with a reviewerName and viewer-relative ownership.
+   * Anonymous reviews never expose a name or user_id, but still report is_own
+   * so the author can edit or delete their own anonymous review.
+   * @param {object[]} reviews
+   * @param {number|null} viewerUserId signed-in viewer, or null when anonymous
+   */
+  async function withReviewerNames(reviews, viewerUserId = null) {
     if (!reviews.length) return [];
-    const userIds = [...new Set(reviews.map((r) => r.user_id).filter((id) => typeof id === 'number'))];
+    const userIds = [
+      ...new Set(reviews.filter((r) => !r.is_anonymous).map((r) => r.user_id).filter((id) => typeof id === 'number')),
+    ];
     let nameMap = new Map();
     if (userDb && userIds.length > 0) {
       try {
@@ -199,10 +217,14 @@ export function createReviewsRouter({
       }
     }
     // Prefer the DB display name, then any name stamped at write time (memory
-    // mode), then "Student".
+    // mode), then "Student". Anonymous reviews show no name and no user_id.
     return reviews.map((r) => ({
       ...r,
-      reviewerName: nameMap.get(r.user_id) ?? r.reviewerName ?? 'Student',
+      user_id: r.is_anonymous ? null : r.user_id,
+      is_own: viewerUserId !== null && r.user_id === viewerUserId,
+      reviewerName: r.is_anonymous
+        ? 'Student'
+        : (nameMap.get(r.user_id) ?? r.reviewerName ?? 'Student'),
     }));
   }
 
@@ -218,7 +240,7 @@ export function createReviewsRouter({
   // -------------------------------------------------------------------------
   // GET / – public listing with reviewerName and summary.
   // -------------------------------------------------------------------------
-  router.get('/', async (req, res) => {
+  router.get('/', optionalAuth, async (req, res) => {
     const rawType = req.query.target_type ?? req.query.targetType;
     const rawId = req.query.target_id ?? req.query.targetId;
 
@@ -236,11 +258,12 @@ export function createReviewsRouter({
 
     const lim = Math.max(1, Math.min(MAX_PAGE_SIZE, Number(req.query.limit) || DEFAULT_PAGE_SIZE));
     const off = Math.max(0, Number(req.query.offset) || 0);
+    const viewerUserId = getCurrentUserId(req);
 
     if (forumDb) {
       const { reviews, total } = await getReviewsByTarget(forumDb, rawType, targetId, lim, off);
       const summary = await getReviewSummary(forumDb, rawType, targetId);
-      return res.json({ reviews: await withReviewerNames(reviews), total, summary });
+      return res.json({ reviews: await withReviewerNames(reviews, viewerUserId), total, summary });
     }
 
     const filtered = inMemoryReviews
@@ -249,7 +272,7 @@ export function createReviewsRouter({
     const page = filtered.slice(off, off + lim);
     const avg = filtered.length ? filtered.reduce((s, r) => s + r.rating, 0) / filtered.length : 0;
     return res.json({
-      reviews: await withReviewerNames(page),
+      reviews: await withReviewerNames(page, viewerUserId),
       total: filtered.length,
       summary: {
         target_type: rawType,
@@ -367,7 +390,7 @@ export function createReviewsRouter({
     if (forumDb) {
       try {
         const review = await createReview(forumDb, payload);
-        const [enriched] = await withReviewerNames([review]);
+        const [enriched] = await withReviewerNames([review], userId);
         return res.status(201).json({ success: true, review: enriched });
       } catch (err) {
         if (err.code === '23505' || err.message?.includes('uq_user_target_review')) {
@@ -395,7 +418,7 @@ export function createReviewsRouter({
       updated_at: now,
     };
     inMemoryReviews.push(review);
-    const [enriched] = await withReviewerNames([review]);
+    const [enriched] = await withReviewerNames([review], userId);
     return res.status(201).json({ success: true, review: enriched });
   });
 
@@ -417,7 +440,7 @@ export function createReviewsRouter({
     if (!validation.ok) {
       return res.status(400).json({ error: validation.message });
     }
-    const { rating, title, comment } = validation.data;
+    const { rating, title, comment, is_anonymous } = validation.data;
 
     if (forumDb) {
       try {
@@ -432,9 +455,10 @@ export function createReviewsRouter({
         if (rating !== undefined) updateFields.rating = rating;
         if (title !== undefined) updateFields.title = title;
         if (comment !== undefined) updateFields.comment = comment;
+        if (is_anonymous !== undefined) updateFields.is_anonymous = is_anonymous;
 
         const review = await updateReview(forumDb, reviewId, updateFields);
-        const [enriched] = await withReviewerNames([review]);
+        const [enriched] = await withReviewerNames([review], userId);
         return res.json({ success: true, review: enriched });
       } catch (err) {
         console.warn('[reviews] PUT DB error:', err.message);
@@ -451,8 +475,9 @@ export function createReviewsRouter({
     if (rating !== undefined) inMemoryReviews[idx].rating = rating;
     if (title !== undefined) inMemoryReviews[idx].title = title;
     if (comment !== undefined) inMemoryReviews[idx].comment = comment;
+    if (is_anonymous !== undefined) inMemoryReviews[idx].is_anonymous = is_anonymous;
     inMemoryReviews[idx].updated_at = new Date().toISOString();
-    const [enriched] = await withReviewerNames([inMemoryReviews[idx]]);
+    const [enriched] = await withReviewerNames([inMemoryReviews[idx]], userId);
     return res.json({ success: true, review: enriched });
   });
 

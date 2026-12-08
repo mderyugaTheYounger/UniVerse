@@ -401,10 +401,11 @@ app.use(
     forumDb,
     userDb: db,
     authenticateToken,
+    optionalAuth,
     loadMapPlaces: createMapPlaceLoader({ mapTackDb, allowMemoryFallback: allowMemoryFallback() }),
   })
 );
-app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, mapTackOnly: true }));
+app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, optionalAuth, mapTackOnly: true }));
 
 // Roommate matching, saved bookmarks, and connection requests – dedicated router
 app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authenticateToken }));
