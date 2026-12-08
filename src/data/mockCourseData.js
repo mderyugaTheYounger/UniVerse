@@ -53,7 +53,7 @@ export const mockCourses = [
     "alpha_code": "DSBA",
     "numeric_code": "6100",
     "title": "Big Data Analytics for Competitive Advantage",
-    "description": "An introduction to the use of big data as a strategic resource. A focus is placed on integrating the",
+    "description": "An introduction to the use of big data as a strategic resource. A focus is placed on integrating the knowledge of analytics tools with an understanding of how companies leverage data analytics to gain strategic advantage. A case approach is used to emphasize hands-on learning and a real-world view of big data analytics.",
     "credit_hours": 3
   },
   {
@@ -61,7 +61,7 @@ export const mockCourses = [
     "alpha_code": "DTSC",
     "numeric_code": "1302",
     "title": "Data and Society",
-    "description": "An introduction to data acquisition, models, and analytic methods for interpreting data and developi",
+    "description": "An introduction to data acquisition, models, and analytic methods for interpreting data and developing hypotheses in the context of the interdisciplinary field of Critical Data Studies. Critical Data Studies seeks to track, analyze, and transform the use of large data sets across a variety of domains, including the health sciences, security and surveillance technologies, social media, marketing and business, government and public policy, and other uses of aggregative and algorithmic data science. With resources from Critical Data Studies, students learn how to use statistical methods/tools and scripting programming languages to explore social problems and the ethical implications of collecting and using tabular data.",
     "credit_hours": 3
   },
   {
@@ -77,7 +77,7 @@ export const mockCourses = [
     "alpha_code": "ENGR",
     "numeric_code": "1302",
     "title": "Logic and Computational Problem Solving",
-    "description": "An immersive project-oriented course where students explore real-world engineering problems, develop",
+    "description": "An immersive project-oriented course where students explore real-world engineering problems, develop methodologies for solving problems logically and with computational tools, and validate solutions. A modern programming language is introduced. With a grade of C or above.",
     "credit_hours": 3
   },
   {
@@ -85,7 +85,7 @@ export const mockCourses = [
     "alpha_code": "ITAI",
     "numeric_code": "2153",
     "title": "Introduction to Artificial Intelligence and Ethics",
-    "description": "A practical introduction to artificial intelligence, emphasizing both the development of AI applicat",
+    "description": "A practical introduction to artificial intelligence, emphasizing both the development of AI applications and the ethical considerations inherent in their deployment. Students will engage in hands-on projects using a high-level programming language and accessible open-source AI tools and APIs. They will explore key machine learning concepts, including supervised, reinforcement learning and generative AI, while also critically analyzing ethical challenges, including explainability and trustworthiness of AI systems.",
     "credit_hours": 3
   },
   {
@@ -93,7 +93,7 @@ export const mockCourses = [
     "alpha_code": "ITAI",
     "numeric_code": "5153",
     "title": "Introduction to Artificial Intelligence and Ethics",
-    "description": "A practical introduction to artificial intelligence, emphasizing AI Literacy and the ethical conside",
+    "description": "A practical introduction to artificial intelligence, emphasizing AI Literacy and the ethical considerations inherent in the development and deployment of AI applications. Students will engage in hands-on (Service /Design/Development) projects using a high-level programming language and accessible open-source AI tools and APIs. They will explore key machine learning concepts, including supervised, reinforcement learning, and generative AI, while also critically analyzing ethical challenges, including explainability and trustworthiness of AI systems.",
     "credit_hours": 3
   },
   {
@@ -145,14 +145,6 @@ export const mockCourses = [
     "credit_hours": 3
   },
   {
-    "course_id": "c-itcs-1ele",
-    "alpha_code": "ITCS",
-    "numeric_code": "1ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
-    "credit_hours": 3
-  },
-  {
     "course_id": "c-itcs-2050",
     "alpha_code": "ITCS",
     "numeric_code": "2050",
@@ -182,14 +174,6 @@ export const mockCourses = [
     "numeric_code": "2301",
     "title": "Financial Services Computing Environment",
     "description": "The objective is for the student to gain insights on several key components in financial computing environments and the enabling technologies.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itcs-2ele",
-    "alpha_code": "ITCS",
-    "numeric_code": "2ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -302,14 +286,6 @@ export const mockCourses = [
     "numeric_code": "3216",
     "title": "Intro to Cognitive Science",
     "description": "Interdisciplinary introduction to the science of the mind. Broad coverage of such topics as philosophy of mind, human memory processes, reasoning and problem solving, artificial intelligence, language processing (human and machine), neural structures and processes, and vision.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itcs-3ele",
-    "alpha_code": "ITCS",
-    "numeric_code": "3ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -510,14 +486,6 @@ export const mockCourses = [
     "numeric_code": "4236",
     "title": "Artificial Intell Comp Games",
     "description": "Application of advanced concepts and techniques in artificial intelligence for electronic game design and development. An investigation of the artificial intelligence techniques necessary for an agent to act, or appear to act, intelligently in interactive virtual worlds. Topics include: uncertainty reasoning, machine learning, perception, knowledge representation, search, and planning. Emphasis is on implementation and experimentation with the goal of building robust intelligent agents in interactive entertainment domains. Elements of multi-agent collaboration and the use of cognitive architectures in interactive computer games are also discussed.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itcs-4ele",
-    "alpha_code": "ITCS",
-    "numeric_code": "4ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -1337,14 +1305,6 @@ export const mockCourses = [
     "credit_hours": 3
   },
   {
-    "course_id": "c-itis-1ele",
-    "alpha_code": "ITIS",
-    "numeric_code": "1ELE",
-    "title": "Software & Info Sys Elective",
-    "description": "No course description is available.",
-    "credit_hours": 1
-  },
-  {
     "course_id": "c-itis-2110",
     "alpha_code": "ITIS",
     "numeric_code": "2110",
@@ -1358,14 +1318,6 @@ export const mockCourses = [
     "numeric_code": "2110L",
     "title": "IT Infrastrct I:Desn/Pract Lab",
     "description": "Guided laboratory exercises dealing with IT Infrastructure concepts and equipment. Performance in ITIS 2110L will be counted as portion of the ITIS 2110 grade.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itis-2ele",
-    "alpha_code": "ITIS",
-    "numeric_code": "2ELE",
-    "title": "Software & Info Sys Elec",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -1454,14 +1406,6 @@ export const mockCourses = [
     "numeric_code": "3320",
     "title": "Intro Software Testing & Assur",
     "description": "Methods of evaluating software for correctness, and reliability including code inspections, program proofs and testing methodologies. Formal and informal proofs of correctness. Code inspections and their role in software verification. Unit and system testing techniques, testing tools and limitations of testing. Statistical resting, reliability models.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itis-3ele",
-    "alpha_code": "ITIS",
-    "numeric_code": "3ELE",
-    "title": "Software & Info Sys Elec",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -1638,14 +1582,6 @@ export const mockCourses = [
     "numeric_code": "4990",
     "title": "Undergraduate Research",
     "description": "Undergraduate research under the supervision and direction of a faculty member.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itis-4ele",
-    "alpha_code": "ITIS",
-    "numeric_code": "4ELE",
-    "title": "Software & Info Sys Elec",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -2417,14 +2353,6 @@ export const mockCourses = [
     "credit_hours": 1
   },
   {
-    "course_id": "c-itsc-1ele",
-    "alpha_code": "ITSC",
-    "numeric_code": "1ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
-    "credit_hours": 3
-  },
-  {
     "course_id": "c-103",
     "alpha_code": "ITSC",
     "numeric_code": "2175",
@@ -2478,14 +2406,6 @@ export const mockCourses = [
     "numeric_code": "2990",
     "title": "Undergraduate Research",
     "description": "Students will conduct a research project under the supervision of a faculty member, working to develop critical research skills and gain hands-on experience in the field of computing and informatics.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itsc-2ele",
-    "alpha_code": "ITSC",
-    "numeric_code": "2ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -2577,14 +2497,6 @@ export const mockCourses = [
     "credit_hours": 3
   },
   {
-    "course_id": "c-itsc-3ele",
-    "alpha_code": "ITSC",
-    "numeric_code": "3ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
-    "credit_hours": 3
-  },
-  {
     "course_id": "c-itsc-4155",
     "alpha_code": "ITSC",
     "numeric_code": "4155",
@@ -2646,14 +2558,6 @@ export const mockCourses = [
     "numeric_code": "4991",
     "title": "Undergraduate Thesis",
     "description": "Students explore a subject in computer science chosen for thesis research and present a written thesis to their thesis committee consisting of the thesis advisor and at least two other faculty members.",
-    "credit_hours": 3
-  },
-  {
-    "course_id": "c-itsc-4ele",
-    "alpha_code": "ITSC",
-    "numeric_code": "4ELE",
-    "title": "Computer Science Elective",
-    "description": "No course description is available.",
     "credit_hours": 3
   },
   {
@@ -2725,7 +2629,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "1100",
     "title": "College Algebra",
-    "description": "The basic mathematics course about the fundamental concepts of algebra for undergraduates whose majo",
+    "description": "The basic mathematics course about the fundamental concepts of algebra for undergraduates whose majors require College Algebra, Pre-Calculus, or Calculus. Topics include: polynomial, exponential, and logarithmic functions and their graphs. Students who have already received credit for MATH 1103 or higher with grade of C or above may not receive credit for taking MATH 1100 or MATH 1101 .",
     "credit_hours": 3
   },
   {
@@ -2741,7 +2645,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "1103",
     "title": "Precalculus Mathematics for Science and Engineering",
-    "description": "Intended for students who plan to take MATH 1241. Review of polynomial and rational functions, prope",
+    "description": "Intended for students who plan to take MATH 1241 . Review of polynomial and rational functions, properties of functions, composite, and inverse functions. The study of polynomial and rational inequalities, reciprocal functions, trigonometric functions and their graphs, identities and equations, the law of sines and cosines. A brief introduction of limits of functions through their graphs. Students who have already received credit for MATH 1121 or higher with grade of C or above will not receive credit for taking MATH 1103.",
     "credit_hours": 3
   },
   {
@@ -2749,7 +2653,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "1120",
     "title": "Calculus",
-    "description": "Intended for students majoring in fields other than engineering, mathematics or science. Elements of",
+    "description": "Intended for students majoring in fields other than engineering, mathematics or science. Elements of differential and integral calculus for polynomial, rational, exponential, logarithmic functions, with applications to business and the social and life sciences. Students who have already received credit for MATH 1121 or higher will not receive credit for taking MATH 1120.",
     "credit_hours": 3
   },
   {
@@ -2765,7 +2669,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "1241",
     "title": "Calculus I",
-    "description": "Designed for students majoring in Mathematics, Science, or Engineering. Elementary functions, deriva",
+    "description": "Designed for students majoring in Mathematics, Science, or Engineering. Elementary functions, derivatives and their applications, introduction to definite integrals.",
     "credit_hours": 3
   },
   {
@@ -2773,7 +2677,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "1242",
     "title": "Calculus II",
-    "description": "Methods for evaluating definite integrals, applications of integration, improper integrals, infinite",
+    "description": "Methods for evaluating definite integrals, applications of integration, improper integrals, infinite series, Taylor series, power series, and introduction to differential equations.",
     "credit_hours": 3
   },
   {
@@ -2781,7 +2685,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "2112",
     "title": "Mathematics for Computer Science",
-    "description": "An overview of linear algebra and probability topics for computer science. Systems of linear equatio",
+    "description": "An overview of linear algebra and probability topics for computer science. Systems of linear equations, vector and matrix operations, eigenvalues and eigenvectors, orthogonality, introduction to probability of events, discrete and continuous random variables and their distributions, and hypothesis testing. This course emphasizes the understanding of concepts through computational implementation of algorithms. May not be taken for credit if credit has been received for both MATH 2164 and STAT 2122 .",
     "credit_hours": 3
   },
   {
@@ -2789,7 +2693,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "2164",
     "title": "Matrices & Linear Algebra",
-    "description": "Matrix algebra, systems of linear equations, vector spaces, linear transformations, determinants, in",
+    "description": "Matrix algebra, systems of linear equations, vector spaces, linear transformations, determinants, inner products, eigenvalues.",
     "credit_hours": 3
   },
   {
@@ -2797,7 +2701,7 @@ export const mockCourses = [
     "alpha_code": "PSYC",
     "numeric_code": "1101",
     "title": "General Psychology",
-    "description": "A survey of the field including such topics as learning, emotions, motivation, personality, psycholo",
+    "description": "A survey of the field including such topics as learning, emotions, motivation, personality, psychological testing, and abnormal behavior. Emphasis on psychology as a behavioral science. May be taken with or without the lab; however, concurrent enrollment with PSYC 1101L is strongly encouraged. A grade of C or above must be earned within two attempts to declare or continue with a psychology major.",
     "credit_hours": 3
   },
   {
@@ -2805,7 +2709,7 @@ export const mockCourses = [
     "alpha_code": "STAT",
     "numeric_code": "1220",
     "title": "Elements of Stat I (BUSN)",
-    "description": "Non-calculus based introduction to data summarization, discrete and continuous random variables (e.g",
+    "description": "Non-calculus based introduction to data summarization, discrete and continuous random variables (e.g., binomial, normal), sampling, central limit theorem, estimation, testing hypotheses, and linear regression. Applications of theory will be drawn from areas related to business. May not be taken for credit if credit has been received for STAT 1221 or STAT 1222 .",
     "credit_hours": 3
   },
   {
@@ -2813,7 +2717,7 @@ export const mockCourses = [
     "alpha_code": "STAT",
     "numeric_code": "1221",
     "title": "Elements of Stat I (BIOL)",
-    "description": "Same topics as STAT 1220 with special emphasis on applications to the life sciences. Students who ha",
+    "description": "Same topics as STAT 1220 with special emphasis on applications to the life sciences. Students who have already received credit for STAT 1220 or STAT 1222 will not receive credit for taking STAT 1221.",
     "credit_hours": 3
   },
   {
@@ -2821,7 +2725,7 @@ export const mockCourses = [
     "alpha_code": "STAT",
     "numeric_code": "1222",
     "title": "Intro to Statistics",
-    "description": "A non-calculus based course in statistics with special emphasis on applications to the social and be",
+    "description": "A non-calculus based course in statistics with special emphasis on applications to the social and behavioral sciences. Topics include: data summarization, discrete and continuous random variables (e.g. binomial, normal), sampling, central limit theorem, estimation, testing hypotheses.May not be taken for credit and for a grade if credit has been received for STAT 1220 or STAT 1221 .",
     "credit_hours": 3
   },
   {
@@ -2829,7 +2733,7 @@ export const mockCourses = [
     "alpha_code": "STAT",
     "numeric_code": "2122",
     "title": "Intro to Prob & Stat",
-    "description": "A study of probability models, discrete and continuous random variables, inference about Bernoulli p",
+    "description": "A study of probability models, discrete and continuous random variables, inference about Bernoulli probability, inference about population mean, inference about population variance, the maximum likelihood principle, the minimax principle, Bayes procedures, and linear models.",
     "credit_hours": 3
   },
   {
@@ -2837,7 +2741,7 @@ export const mockCourses = [
     "alpha_code": "STAT",
     "numeric_code": "2223",
     "title": "Elements of Statistics II",
-    "description": "Topics include: contingency analysis, design of experiments, more on simple linear regression, and m",
+    "description": "Topics include: contingency analysis, design of experiments, more on simple linear regression, and multiple regression. Computers are used to solve some of the problems.",
     "credit_hours": 3
   }
 ];
@@ -3723,4 +3627,3 @@ export function getCoursesForMinor(minorId) {
     .map((mr) => mr.course_id);
   return mockCourses.filter((c) => courseIds.includes(c.course_id));
 }
-

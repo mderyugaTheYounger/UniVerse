@@ -43,8 +43,13 @@ function parseMonthlyRent(estimatedRent?: string): number | null {
  * Idempotently seeds course_db with departments, courses, majors, minors,
  * degree requirements, and prerequisites.
  */
-export async function seedCourseCatalog(db: Kysely<CourseDatabase>): Promise<void> {
-  await db.transaction().execute(async (trx) => {
+export interface CourseSeedResult {
+  /** mock course id -> the course_id (uuid) actually present in the DB. */
+  courseIdByMockId: Map<string, string>;
+}
+
+export async function seedCourseCatalog(db: Kysely<CourseDatabase>): Promise<CourseSeedResult> {
+  return await db.transaction().execute(async (trx) => {
     for (const dept of mockDepartments) {
       await trx
         .insertInto('departments')
@@ -169,6 +174,11 @@ export async function seedCourseCatalog(db: Kysely<CourseDatabase>): Promise<voi
     if (seededCourseIds.length > 0) {
       await trx.deleteFrom('prerequisites')
         .where('course_id', 'in', seededCourseIds).execute();
+      // Retired courses (present in the DB from an earlier seed but absent from
+      // the current mock data) keep their old uuid and linger as orphans. Delete
+      // them; their prerequisites/requirements cascade away.
+      await trx.deleteFrom('courses')
+        .where('course_id', 'not in', seededCourseIds).execute();
     }
     const seededMajorIds = [...majorIdByMockId.values()];
     if (seededMajorIds.length > 0) {
@@ -213,6 +223,8 @@ export async function seedCourseCatalog(db: Kysely<CourseDatabase>): Promise<voi
         .onConflict((oc) => oc.columns(['course_id', 'required_course_id']).doNothing())
         .execute();
     }
+
+    return { courseIdByMockId };
   });
 }
 
@@ -412,14 +424,13 @@ export async function seedMapTacks(db: Kysely<MapTackDatabase>): Promise<void> {
 
 async function runSeed(): Promise<void> {
   let failed = false;
-  let catalogSeeded = false;
+  let courseSeed: CourseSeedResult | null = null;
 
   if (process.env.COURSE_DATABASE_URL) {
     const courseDb = createCourseDB(process.env.COURSE_DATABASE_URL);
     try {
       await migrateCourseDB(courseDb);
-      await seedCourseCatalog(courseDb);
-      catalogSeeded = true;
+      courseSeed = await seedCourseCatalog(courseDb);
       console.log('[db:seed] Seeded course-db successfully.');
     } catch (err) {
       failed = true;
@@ -432,29 +443,44 @@ async function runSeed(): Promise<void> {
   }
 
   // Reviews may only move to UUIDs once the catalog serves those UUIDs
-  if (process.env.FORUM_DATABASE_URL && catalogSeeded) {
+  if (process.env.FORUM_DATABASE_URL && courseSeed) {
     const forumDb = createForumDB(process.env.FORUM_DATABASE_URL);
     try {
       await migrateForumDB(forumDb);
 
       // Reviews were written against the mock course ids in use at the time.
-      // Map each current mock id, plus a few legacy ids that were renamed, to
-      // the deterministic uuid the catalog now serves, so a rename doesn't
-      // silently orphan its reviews. `null` means the course was removed.
+      // Map every mock id the catalog has ever served to the uuid the courses
+      // table actually holds for that course now. Legacy ids that were renamed
+      // alias to the current mock id; ids whose course was retired map to null
+      // and are left orphaned (with a warning).
+      //
+      // Note: we resolve to the uuid the seed *produced*, not a freshly computed
+      // one. On a database seeded earlier, ON CONFLICT (alpha_code, numeric_code)
+      // keeps the original row (e.g. ITIS 3310 still has uuid('c-108')), so a
+      // recomputed uuid would point reviews at a course_id that does not exist.
       const legacyCourseIdAliases: Record<string, string | null> = {
-        // c-107/c-108 used to hold different courses; they were renamed so the
-        // old ids could be retired. Point any old reviews at the new ids.
-        'c-107': 'c-itis-3135',
+        // On the pre-scrape catalog, c-107 was ITIS 2300 and c-113 was ITCS 3160;
+        // both were retired, so their reviews are orphaned.
+        'c-107': null,
+        'c-113': null,
+        // c-108 was ITIS 3310, which survives as c-itis-3310.
         'c-108': 'c-itis-3310',
-        'c-113': null, // ITCS 3160 was removed
       };
-      const currentCourseIds = new Set(mockCourses.map((c) => c.course_id));
+
+      // mock id -> uuid the DB actually holds for that course.
+      const mockIdToExistingUuid = new Map<string, string>();
+      for (const c of mockCourses) {
+        const existing = courseSeed.courseIdByMockId.get(c.course_id);
+        if (existing) mockIdToExistingUuid.set(c.course_id, existing);
+      }
 
       let updatedCount = 0;
       for (const c of mockCourses) {
+        const targetUuid = courseSeed.courseIdByMockId.get(c.course_id);
+        if (!targetUuid) continue;
         const res = await forumDb
           .updateTable('reviews')
-          .set({ target_id: deterministicUuid('course', c.course_id) })
+          .set({ target_id: targetUuid })
           .where('target_type', '=', 'course')
           .where('target_id', '=', c.course_id)
           .executeTakeFirst();
@@ -462,16 +488,19 @@ async function runSeed(): Promise<void> {
       }
 
       // Follow the legacy aliases for reviews still pointing at an old id.
-      for (const [oldId, newId] of Object.entries(legacyCourseIdAliases)) {
-        if (currentCourseIds.has(oldId) || newId === null) {
-          if (newId === null) {
-            console.warn(`[db:seed] Course '${oldId}' was removed; its reviews (if any) stay orphaned under target_id '${oldId}'.`);
-          }
+      for (const [oldId, newMockId] of Object.entries(legacyCourseIdAliases)) {
+        if (newMockId === null) {
+          console.warn(`[db:seed] Course '${oldId}' was retired; its reviews (if any) stay orphaned under target_id '${oldId}'.`);
+          continue;
+        }
+        const targetUuid = mockIdToExistingUuid.get(newMockId);
+        if (!targetUuid) {
+          console.warn(`[db:seed] Course '${oldId}' aliases to '${newMockId}', which is not in the catalog; leaving its reviews orphaned.`);
           continue;
         }
         const res = await forumDb
           .updateTable('reviews')
-          .set({ target_id: deterministicUuid('course', newId) })
+          .set({ target_id: targetUuid })
           .where('target_type', '=', 'course')
           .where('target_id', '=', oldId)
           .executeTakeFirst();
