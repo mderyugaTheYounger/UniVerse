@@ -115,25 +115,12 @@ export default function RoommateFinderPage({
 
   // Dynamic Profile Context & Persistence
   const [userProfile, setUserProfile] = useState(() => loadUserProfile(currentUser));
-  const [prevUser, setPrevUser] = useState(currentUser);
 
   // User's own living habits form state (mirrors RoommatePreferenceTable, synced with userProfile)
   const [myPreferences, setMyPreferences] = useState(() =>
     buildMyPreferences(loadUserProfile(currentUser))
   );
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
-
-  // Re-sync profile and form when the logged-in user changes
-  if (currentUser !== prevUser) {
-    const fresh = loadUserProfile(currentUser);
-    setPrevUser(currentUser);
-    setUserProfile(fresh);
-    setMyPreferences(buildMyPreferences(fresh));
-    if (!currentUser) {
-      setSavedCandidatesList(null);
-      setRequestsState({ incoming: [], outgoing: [] });
-    }
-  }
 
   // Re-sync profile and form when the profile is saved elsewhere
   useEffect(() => {
@@ -257,10 +244,6 @@ export default function RoommateFinderPage({
   // Fetch filtered candidates from /api/roommates (debounced for keyword input)
   useEffect(() => {
     if (!currentUser) {
-      setApiCandidates(null);
-      setApiErrorNotice(null);
-      setAuthRequired(false);
-      setIsLoadingCandidates(false);
       return;
     }
 

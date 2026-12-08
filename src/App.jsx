@@ -180,6 +180,7 @@ export default function App() {
           path="/roommates"
           element={(
             <RoommateFinderPage
+              key={currentUser?.user_id ?? currentUser?.id ?? 'guest'}
               currentUser={currentUser}
               isSeekingRoommate={isSeekingRoommate}
               onNavigateToLanding={() => navigate('/')}

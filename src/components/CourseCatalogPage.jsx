@@ -434,6 +434,7 @@ export default function CourseCatalogPage({
   const [loadingMajors, setLoadingMajors] = useState(false);
   const [loadingMinors, setLoadingMinors] = useState(false);
   const [courseError, setCourseError] = useState(null);
+  const [courseRefreshKey, setCourseRefreshKey] = useState(0);
 
   // ---- Saved Plan state ----
   // planEntries shape: { entry_id, course_id, plan_year, plan_semester, notes }
@@ -443,48 +444,99 @@ export default function CourseCatalogPage({
   const [planLoading, setPlanLoading] = useState(false);
   const [loginPromptCourse, setLoginPromptCourse] = useState(null); // course awaiting auth
 
+  // Courses lookup map for plan display (merge API list + mock fallback).
+  // Keep this separate from planEntries so loading the plan cannot retrigger
+  // the plan request whenever an entry is merged into state.
+  const catalogCourseMap = useMemo(() => {
+    const map = {};
+    mockCourses.forEach((c) => { map[c.course_id] = c; });
+    allCatalogCourses.forEach((c) => { map[c.course_id] = c; });
+    return map;
+  }, [allCatalogCourses]);
+
   // Load departments, full course lookup, and prerequisite edges once on mount
   useEffect(() => {
-    setLoadingDepts(true);
-    apiFetchDepartments()
-      .then(setDepartments)
-      .finally(() => setLoadingDepts(false));
-    apiFetchCourses().then(setAllCatalogCourses);
-    apiFetchAllPrerequisites().then(setPrerequisiteEdges);
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (!cancelled) setLoadingDepts(true);
+      try {
+        const [nextDepartments, allCourses, prerequisites] = await Promise.all([
+          apiFetchDepartments(),
+          apiFetchCourses(),
+          apiFetchAllPrerequisites(),
+        ]);
+        if (cancelled) return;
+        setDepartments(nextDepartments);
+        setAllCatalogCourses(allCourses);
+        setPrerequisiteEdges(prerequisites);
+      } finally {
+        if (!cancelled) setLoadingDepts(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Load courses whenever filters change (debounced query)
   useEffect(() => {
     if (activeTab !== 'courses') return;
-    setLoadingCourses(true);
-    setCourseError(null);
-    apiFetchCourses({
-      department: selectedDept,
-      level: selectedLevel,
-      credits: selectedCredits,
-      q: debouncedQuery,
-    })
-      .then(setCourses)
-      .catch((err) => setCourseError(err.message))
-      .finally(() => setLoadingCourses(false));
-  }, [activeTab, selectedDept, selectedLevel, selectedCredits, debouncedQuery]);
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingCourses(true);
+      setCourseError(null);
+      try {
+        const nextCourses = await apiFetchCourses({
+          department: selectedDept,
+          level: selectedLevel,
+          credits: selectedCredits,
+          q: debouncedQuery,
+        });
+        if (!cancelled) setCourses(nextCourses);
+      } catch (err) {
+        if (!cancelled) setCourseError(err.message);
+      } finally {
+        if (!cancelled) setLoadingCourses(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeTab, selectedDept, selectedLevel, selectedCredits, debouncedQuery, courseRefreshKey]);
 
   // Load majors when that tab becomes active
   useEffect(() => {
     if (activeTab !== 'majors' || majorsData.length > 0) return;
-    setLoadingMajors(true);
-    apiFetchMajorsWithCourses()
-      .then(setMajorsData)
-      .finally(() => setLoadingMajors(false));
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingMajors(true);
+      try {
+        const data = await apiFetchMajorsWithCourses();
+        if (!cancelled) setMajorsData(data);
+      } finally {
+        if (!cancelled) setLoadingMajors(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [activeTab, majorsData.length]);
 
   // Load minors when that tab becomes active
   useEffect(() => {
     if (activeTab !== 'minors' || minorsData.length > 0) return;
-    setLoadingMinors(true);
-    apiFetchMinorsWithCourses()
-      .then(setMinorsData)
-      .finally(() => setLoadingMinors(false));
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingMinors(true);
+      try {
+        const data = await apiFetchMinorsWithCourses();
+        if (!cancelled) setMinorsData(data);
+      } finally {
+        if (!cancelled) setLoadingMinors(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [activeTab, minorsData.length]);
 
   // Load saved plan when authenticated and that tab becomes active
@@ -492,11 +544,12 @@ export default function CourseCatalogPage({
     if (!currentUser || activeTab !== 'plans') return;
     let cancelled = false;
 
-    if (planEntries.length === 0) {
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
       setPlanLoading(true);
-    }
-    apiFetchPlan()
-      .then((serverEntries) => {
+      try {
+        const serverEntries = await apiFetchPlan();
         if (cancelled || !Array.isArray(serverEntries)) return;
         const activeUserId = currentUser.user_id ?? currentUser.id;
         setPlanEntries((prev) => {
@@ -511,21 +564,22 @@ export default function CourseCatalogPage({
             const existing = prev.find((p) => p.course_id === e.course_id);
             return {
               ...e,
-              _course: existing?._course ?? courseMap[e.course_id],
+              _course: existing?._course ?? catalogCourseMap[e.course_id],
             };
           });
           return [...merged, ...pendingLocal];
         });
-      })
-      .catch((err) => console.warn('Failed to load plan entries:', err))
-      .finally(() => {
+      } catch (err) {
+        if (!cancelled) console.warn('Failed to load plan entries:', err);
+      } finally {
         if (!cancelled) setPlanLoading(false);
-      });
+      }
 
+    })();
     return () => {
       cancelled = true;
     };
-  }, [activeTab, currentUser]);
+  }, [activeTab, currentUser, catalogCourseMap]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -646,17 +700,14 @@ export default function CourseCatalogPage({
 
   // Courses lookup map for plan display (merge API list + mock fallback + plan entry refs)
   const courseMap = useMemo(() => {
-    const map = {};
-    mockCourses.forEach((c) => { map[c.course_id] = c; });
-    allCatalogCourses.forEach((c) => { map[c.course_id] = c; });
-    courses.forEach((c) => { map[c.course_id] = c; });
+    const map = { ...catalogCourseMap };
     planEntries.forEach((e) => {
       if (e._course && e._course.course_id) {
         map[e._course.course_id] = e._course;
       }
     });
     return map;
-  }, [allCatalogCourses, courses, planEntries]);
+  }, [catalogCourseMap, planEntries]);
 
   const prereqCoursesById = useMemo(() => {
     const grouped = {};
@@ -922,7 +973,7 @@ export default function CourseCatalogPage({
                   <button
                     type="button"
                     className="btn-primary"
-                    onClick={() => setSelectedDept(selectedDept)}
+                    onClick={() => setCourseRefreshKey((key) => key + 1)}
                   >
                     Retry
                   </button>
@@ -1089,8 +1140,6 @@ export default function CourseCatalogPage({
             onMove={handleMovePlanEntry}
             onRemove={handleRemovePlanEntry}
             onNavigateToSignIn={onNavigateToSignIn}
-            loginPromptCourse={loginPromptCourse}
-            onDismissLoginPrompt={() => setLoginPromptCourse(null)}
           />
         )}
       </main>
@@ -1411,10 +1460,18 @@ function SavedPlansView({
   onMove,
   onRemove,
   onNavigateToSignIn,
-  loginPromptCourse,
-  onDismissLoginPrompt,
 }) {
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [planYearsDraft, setPlanYearsDraft] = useState(String(planYears));
+
+  const commitPlanYears = () => {
+    const parsedYears = Number(planYearsDraft);
+    const nextYears = Number.isFinite(parsedYears)
+      ? Math.max(4, Math.min(8, Math.round(parsedYears)))
+      : 4;
+    setPlanYears(nextYears);
+    setPlanYearsDraft(String(nextYears));
+  };
 
   // If not logged in, show a gate
   if (!currentUser) {
@@ -1475,8 +1532,13 @@ function SavedPlansView({
             className="plan-years-input"
             min={4}
             max={8}
-            value={planYears}
-            onChange={(e) => setPlanYears(Math.max(4, Math.min(8, Number(e.target.value))))}
+            step={1}
+            value={planYearsDraft}
+            onChange={(e) => setPlanYearsDraft(e.target.value)}
+            onBlur={commitPlanYears}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
           />
         </div>
       </div>
