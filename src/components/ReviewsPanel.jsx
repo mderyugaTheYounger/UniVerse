@@ -1,219 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import './ReviewsPanel.css';
 import { apiFetch } from '../api/http';
+import { StarDisplay, ReviewForm } from './shared/ReviewWidgets.jsx';
+import { formatDate, extractErrorMessage } from './shared/reviewUtils.js';
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 const API_BASE = '/api/map-reviews';
 const PAGE_SIZE = 5;
-const MAX_TITLE = 150;
-const MAX_COMMENT = 2000;
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Renders 1-5 filled/empty star spans. Pure display. */
-function StarDisplay({ rating }) {
-  return (
-    <span className="rp-stars-display" aria-label={`${rating} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} className={n <= rating ? 'rp-star-filled' : 'rp-star-empty'} aria-hidden="true">
-          ★
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** Formats ISO date string to a readable short date. */
-function formatDate(iso) {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  } catch {
-    return '';
-  }
-}
-
-/** Returns a user-facing message for HTTP error responses. */
-async function extractErrorMessage(res) {
-  try {
-    const body = await res.json();
-    if (body?.error) return body.error;
-  } catch { /* ignore */ }
-  if (res.status === 401) return 'Please sign in again to continue.';
-  if (res.status === 403) return 'You are not authorised to do that.';
-  if (res.status === 409) return 'You have already reviewed this place. Edit your existing review instead.';
-  if (res.status === 400) return 'Invalid input. Please check your entries.';
-  return `Server error (${res.status}). Please try again.`;
-}
-
-// ---------------------------------------------------------------------------
-// Sub-component: Star picker (keyboard accessible)
-// ---------------------------------------------------------------------------
-function StarPicker({ value, onChange, disabled }) {
-  const [hovered, setHovered] = useState(0);
-  const display = hovered || value;
-  const groupRef = useRef(null);
-
-  return (
-    <div
-      className="rp-star-picker"
-      ref={groupRef}
-      role="radiogroup"
-      aria-label="Rating"
-      onMouseLeave={() => setHovered(0)}
-    >
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          role="radio"
-          aria-checked={value === n}
-          tabIndex={value === n || (value === 0 && n === 1) ? 0 : -1}
-          aria-label={`${n} star${n > 1 ? 's' : ''}`}
-          className={`rp-star-btn${n <= display ? ' active' : ''}`}
-          disabled={disabled}
-          onMouseEnter={() => setHovered(n)}
-          onClick={() => onChange(n)}
-          onKeyDown={(e) => {
-            const direction = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1
-              : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 0;
-            if (!direction) return;
-            e.preventDefault();
-            const nextValue = Math.max(1, Math.min(5, n + direction));
-            onChange(nextValue);
-            groupRef.current?.querySelectorAll('[role="radio"]')[nextValue - 1]?.focus();
-          }}
-        >
-          ★
-        </button>
-      ))}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sub-component: Review form (create or edit)
-// ---------------------------------------------------------------------------
-function ReviewForm({ placeId, initialValues, onSuccess, onCancel, submitLabel }) {
-  const [rating, setRating] = useState(initialValues?.rating ?? 0);
-  const [title, setTitle] = useState(initialValues?.title ?? '');
-  const [comment, setComment] = useState(initialValues?.comment ?? '');
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
-
-  const commentOver = comment.length > MAX_COMMENT;
-  const titleOver = title.length > MAX_TITLE;
-  const canSubmit = rating >= 1 && comment.trim().length > 0 && !commentOver && !titleOver && !submitting;
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setFormError('');
-
-    if (rating < 1) {
-      setFormError('Please select a star rating.');
-      return;
-    }
-    if (!comment.trim()) {
-      setFormError('Comment is required.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const isEdit = !!initialValues?.review_id;
-      const url = isEdit ? `${API_BASE}/${initialValues.review_id}` : API_BASE;
-      const method = isEdit ? 'PUT' : 'POST';
-
-      const body = isEdit
-        ? { rating, title: title.trim() || null, comment: comment.trim() }
-        : { targetType: 'map_tack', targetId: placeId, rating, title: title.trim() || null, comment: comment.trim() };
-
-      const res = await apiFetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        setFormError(await extractErrorMessage(res));
-        return;
-      }
-
-      onSuccess();
-    } catch {
-      setFormError('Network error. Please check your connection and try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <form className="rp-form-wrapper" onSubmit={handleSubmit} noValidate>
-      <p className="rp-form-title">{submitLabel ?? 'Write a Review'}</p>
-
-      {formError && (
-        <p className="rp-error" role="alert">{formError}</p>
-      )}
-
-      {/* Star rating */}
-      <div className="rp-field">
-        <span className="rp-label" id="rp-rating-label">Rating {rating > 0 ? `(${rating}/5)` : '(required)'}</span>
-        <StarPicker value={rating} onChange={setRating} disabled={submitting} />
-      </div>
-
-      {/* Title */}
-      <div className="rp-field">
-        <label className="rp-label" htmlFor="rp-title">Title (optional)</label>
-        <input
-          id="rp-title"
-          className="rp-input"
-          type="text"
-          maxLength={MAX_TITLE + 10}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          disabled={submitting}
-          placeholder="Short summary…"
-        />
-        <p className={`rp-char-count${titleOver ? ' rp-over' : ''}`}>
-          {title.length}/{MAX_TITLE}
-        </p>
-      </div>
-
-      {/* Comment */}
-      <div className="rp-field">
-        <label className="rp-label" htmlFor="rp-comment">Comment (required)</label>
-        <textarea
-          id="rp-comment"
-          className="rp-textarea"
-          rows={4}
-          maxLength={MAX_COMMENT + 10}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          disabled={submitting}
-          placeholder="Share your experience…"
-        />
-        <p className={`rp-char-count${commentOver ? ' rp-over' : ''}`}>
-          {comment.length}/{MAX_COMMENT}
-        </p>
-      </div>
-
-      <button type="submit" className="rp-submit-btn" disabled={!canSubmit}>
-        {submitting ? 'Saving…' : (submitLabel ?? 'Submit Review')}
-      </button>
-      {onCancel && (
-        <button type="button" className="rp-cancel-btn" onClick={onCancel} disabled={submitting}>
-          Cancel
-        </button>
-      )}
-    </form>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Main component: ReviewsPanel
@@ -353,7 +148,8 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
       return (
         <li key={review.review_id} className="rp-item">
           <ReviewForm
-            placeId={placeId}
+            apiBase={API_BASE}
+            createTarget={() => ({ target_type: 'map_tack', target_id: placeId })}
             initialValues={editingReview}
             submitLabel="Save Changes"
             onSuccess={() => handleFormSuccess('Review updated!')}
@@ -444,7 +240,8 @@ export default function ReviewsPanel({ placeId, placeName, currentUser, onNaviga
       {/* New-review form */}
       {isSignedIn && showForm && (
         <ReviewForm
-          placeId={placeId}
+          apiBase={API_BASE}
+          createTarget={() => ({ target_type: 'map_tack', target_id: placeId })}
           initialValues={null}
           submitLabel="Submit Review"
           onSuccess={() => handleFormSuccess('Review submitted!')}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { TERMS_VERSION } from '../auth/terms.ts';
 import './LegalLinks.css';
 
@@ -61,6 +62,22 @@ function TermsOfService() {
       </p>
       {projectContact}
     </>
+  );
+}
+
+export function LegalPage({ policy }) {
+  const isPrivacy = policy === 'privacy';
+
+  return (
+    <main className="legal-page">
+      <header>
+        <Link to="/">&larr; Back to UniVerse Home</Link>
+        <h1 data-page-title tabIndex={-1}>
+          {isPrivacy ? 'Privacy Policy' : 'Terms of Service'}
+        </h1>
+      </header>
+      {isPrivacy ? <PrivacyPolicy /> : <TermsOfService />}
+    </main>
   );
 }
 

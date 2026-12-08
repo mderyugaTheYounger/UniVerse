@@ -45,7 +45,8 @@ function decodeKey(rawKey: string): string | null {
 
 export async function handleS3Event(
   db: Kysely<UserDatabase>,
-  event: S3EventNotification
+  event: S3EventNotification,
+  verify = verifyUpload
 ): Promise<S3EventResult> {
   const result: S3EventResult = { confirmed: [], orphaned: [], rejected: [], ignored: 0 };
 
@@ -65,7 +66,7 @@ export async function handleS3Event(
       continue;
     }
 
-    const outcome = await verifyUpload(db, key);
+    const outcome = await verify(db, key);
     if (outcome === 'missing') {
       result.ignored++;
     } else {

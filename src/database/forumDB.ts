@@ -49,7 +49,8 @@ export interface ReviewTable {
  * User-published course plans table schema.
  * Users can share their semester-by-semester course plan for the community
  * to view and review. plan_data stores the plan as a JSONB array:
- * [{ year: number, semester: 'fall'|'spring'|'summer', courses: uuid[] }]
+ * [{ year: number, semester: 'unassigned'|'fall'|'spring'|'summer', courses: string[] }]
+ * Courses are opaque course ids (e.g. 'c-101'), not UUIDs.
  */
 export interface PostedCoursePlanTable {
   plan_id: Generated<number>;

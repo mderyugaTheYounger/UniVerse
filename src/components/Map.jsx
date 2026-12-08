@@ -51,6 +51,14 @@ function MapController({ center, radiusMiles, selectedSpot }) {
   const map = useMap();
 
   useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ debounceMoveend: true });
+    });
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+
+  useEffect(() => {
     // Fits strictly within the boundary circle to avoid out-of-bounds pins
     const bounds = L.latLng(center.lat, center.lng).toBounds(
       radiusMiles * METERS_PER_MILE * 2
@@ -88,7 +96,7 @@ function DetailRow({ label, value }) {
 export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSignIn }) {
   const [radiusMiles, setRadiusMiles] = useState(5);
   const [filterType, setFilterType] = useState('all');
-  const [selectedSpot, setSelectedSpot] = useState(null);
+  const [selectedSpotId, setSelectedSpotId] = useState(null);
   const [allPlaces, setAllPlaces] = useState([]);
   const [campusCenter, setCampusCenter] = useState(DEFAULT_CAMPUS_CENTER);
   const [mapLoadError, setMapLoadError] = useState('');
@@ -133,6 +141,10 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
     }
     return [...filtered].sort((a, b) => a.distanceMiles - b.distanceMiles);
   }, [allPlaces, filterType, radiusMiles]);
+  const selectedSpot = useMemo(
+    () => places.find((place) => place.id === selectedSpotId) ?? null,
+    [places, selectedSpotId]
+  );
 
   // Aggregate badge counts across the active radius
   const counts = useMemo(() => {
@@ -146,17 +158,10 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
     };
   }, [allPlaces, radiusMiles]);
 
-  // Clear selection if filtered out of view
-  useEffect(() => {
-    if (selectedSpot && selectedSpot.distanceMiles > radiusMiles) {
-      setSelectedSpot(null);
-    }
-  }, [radiusMiles, selectedSpot]);
-
   const milesLabel = (n) => `${n} ${n === 1 ? 'mile' : 'miles'}`;
 
   return (
-    <main style={{ padding: '20px', fontFamily: 'sans-serif' }}>
+    <main className="map-page">
       <header style={{ marginBottom: '16px' }}>
         <button
           type="button"
@@ -192,7 +197,10 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
           min={MIN_MILES}
           max={MAX_MILES}
           value={radiusMiles}
-          onChange={(e) => setRadiusMiles(Number(e.target.value))}
+          onChange={(e) => {
+            setRadiusMiles(Number(e.target.value));
+            setSelectedSpotId(null);
+          }}
           style={{ cursor: 'pointer' }}
         />
 
@@ -210,7 +218,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
               aria-pressed={filterType === tab.id}
               onClick={() => {
                 setFilterType(tab.id);
-                setSelectedSpot(null);
+                setSelectedSpotId(null);
               }}
               style={{
                 padding: '5px 12px',
@@ -277,7 +285,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
                 key={place.id}
                 position={[place.lat, place.lng]}
                 icon={makeIcon(place, selectedSpot?.id === place.id)}
-                eventHandlers={{ click: () => setSelectedSpot(place) }}
+                eventHandlers={{ click: () => setSelectedSpotId(place.id) }}
               >
                 <Popup>
                   <strong>{place.name}</strong>
@@ -555,7 +563,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
               <li key={place.id}>
                 <button
                   type="button"
-                  onClick={() => setSelectedSpot(place)}
+                  onClick={() => setSelectedSpotId(place.id)}
                   style={{
                     width: '100%',
                     textAlign: 'left',

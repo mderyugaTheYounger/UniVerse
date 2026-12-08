@@ -1,0 +1,127 @@
+/* Shared review widget styles (STORY-20). Used by ReviewsPanel and
+   CourseReviewsPanel via src/components/shared/ReviewWidgets.jsx. */
+
+.review-stars-display {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.review-star-svg {
+  display: block;
+}
+
+.review-star-svg--filled polygon {
+  fill: #f5b301;
+}
+
+.review-star-svg--empty polygon {
+  fill: #d9d9d9;
+}
+
+.review-star-picker {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.review-star-btn {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.review-star-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.review-star-btn:focus-visible {
+  outline: 2px solid #4a6cf7;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.review-form-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-form-title {
+  font-weight: 600;
+  margin: 0;
+}
+
+.review-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.review-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.review-input,
+.review-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color, #C8C8C0);
+  border-radius: 6px;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.review-input:focus,
+.review-textarea:focus {
+  outline: none;
+  border-color: var(--niner-green, #005035);
+}
+
+/* --text-muted (#5C5C5A) is ~5.9:1 on white, meeting WCAG AA. */
+.review-char-count {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted, #5C5C5A);
+  text-align: right;
+}
+
+.review-char-count.is-over {
+  color: var(--error, #B33030);
+}
+
+.review-error {
+  margin: 0;
+  color: var(--error, #B33030);
+  font-size: 0.85rem;
+}
+
+/* White on --niner-green is ~9:1, meeting WCAG AA (and matches the app). */
+.review-submit-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background: var(--niner-green, #005035);
+  color: var(--white, #fff);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-submit-btn:disabled {
+  background: var(--silver, #B0B0B0);
+  color: var(--charcoal, #2B2B2B);
+  cursor: not-allowed;
+}
+
+.review-cancel-btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border-color, #C8C8C0);
+  border-radius: 6px;
+  background: var(--white, #fff);
+  color: var(--text-primary, #1A1A1A);
+  cursor: pointer;
+}
