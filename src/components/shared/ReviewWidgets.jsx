@@ -66,9 +66,11 @@ export function StarPicker({ value, onChange, disabled, label = 'Rating' }) {
           onMouseEnter={() => setHovered(n)}
           onClick={() => onChange(n)}
           onKeyDown={(e) => {
-            const direction = ['ArrowRight', 'ArrowUp'].includes(e.key)
+            // ARIA radio-group convention: Right/Down advance to the next
+            // (higher) star, Left/Up go back to the previous (lower) one.
+            const direction = ['ArrowRight', 'ArrowDown'].includes(e.key)
               ? 1
-              : ['ArrowLeft', 'ArrowDown'].includes(e.key)
+              : ['ArrowLeft', 'ArrowUp'].includes(e.key)
                 ? -1
                 : 0;
             if (!direction) return;

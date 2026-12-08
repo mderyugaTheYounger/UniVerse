@@ -95,14 +95,19 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
     data.rating = rating;
   }
 
-  if (title !== undefined && title !== null) {
-    if (typeof title !== 'string') {
-      return { ok: false, message: 'title must be a string.' };
+  if (title !== undefined) {
+    // A null title (or an empty/whitespace string) clears the headline on PUT.
+    if (title === null || (typeof title === 'string' && title.trim().length === 0)) {
+      data.title = null;
+    } else {
+      if (typeof title !== 'string') {
+        return { ok: false, message: 'title must be a string.' };
+      }
+      if (title.trim().length > MAX_TITLE_LEN) {
+        return { ok: false, message: `title must be at most ${MAX_TITLE_LEN} characters.` };
+      }
+      data.title = title.trim();
     }
-    if (title.trim().length > MAX_TITLE_LEN) {
-      return { ok: false, message: `title must be at most ${MAX_TITLE_LEN} characters.` };
-    }
-    data.title = title.trim() ? title.trim() : null;
   }
 
   if (comment !== undefined) {
@@ -146,7 +151,12 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken, mapTac
         console.warn('[reviews] getDisplayNamesByIds failed, falling back to "Student":', nameErr.message);
       }
     }
-    return reviews.map((r) => ({ ...r, reviewerName: nameMap.get(r.user_id) ?? 'Student' }));
+    // Prefer the DB display name, then any name stamped at write time (memory
+    // mode), then "Student".
+    return reviews.map((r) => ({
+      ...r,
+      reviewerName: nameMap.get(r.user_id) ?? r.reviewerName ?? 'Student',
+    }));
   }
 
   /** Rejects target types other than map_tack on the alias mount. */
@@ -274,7 +284,13 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken, mapTac
       return res.status(409).json({ error: 'You have already reviewed this item.' });
     }
     const now = new Date().toISOString();
-    const review = { ...payload, review_id: nextReviewId(), created_at: now, updated_at: now };
+    const review = {
+      ...payload,
+      reviewerName: req.user?.displayName,
+      review_id: nextReviewId(),
+      created_at: now,
+      updated_at: now,
+    };
     inMemoryReviews.push(review);
     const [enriched] = await withReviewerNames([review]);
     return res.status(201).json({ success: true, review: enriched });

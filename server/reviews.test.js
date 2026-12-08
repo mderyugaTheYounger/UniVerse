@@ -136,6 +136,37 @@ test('PUT /api/reviews/:id returns the updated review with reviewerName', async 
   }
 });
 
+test('PUT /api/reviews/:id clears the headline when title is null', async () => {
+  const { baseUrl, close } = await startTestServer();
+  try {
+    const created = await (
+      await fetch(`${baseUrl}/api/reviews`, {
+        method: 'POST',
+        headers: auth(1),
+        body: JSON.stringify({
+          target_type: 'course',
+          target_id: 'c-777',
+          rating: 4,
+          title: 'Old headline',
+          comment: 'ok',
+        }),
+      })
+    ).json();
+    assert.equal(created.review.title, 'Old headline');
+
+    const res = await fetch(`${baseUrl}/api/reviews/${created.review.review_id}`, {
+      method: 'PUT',
+      headers: auth(1),
+      body: JSON.stringify({ title: null }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.review.title, null, 'null title should clear the headline');
+  } finally {
+    await close();
+  }
+});
+
 test('/api/map-reviews accepts map_tack but rejects other target types', async () => {
   const { baseUrl, close } = await startTestServer();
   try {
