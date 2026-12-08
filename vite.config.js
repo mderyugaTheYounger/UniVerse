@@ -28,14 +28,6 @@ export default defineConfig({
         target: 'http://localhost:5001',
         changeOrigin: true,
       },
-      '/api/roommates': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
-      '/api/forum': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
     },
   },
 });
