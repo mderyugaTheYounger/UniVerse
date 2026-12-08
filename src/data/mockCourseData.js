@@ -77,7 +77,7 @@ export const mockCourses = [
     "alpha_code": "ENGR",
     "numeric_code": "1302",
     "title": "Logic and Computational Problem Solving",
-    "description": "An immersive project-oriented course where students explore real-world engineering problems,\ufffddevelop",
+    "description": "An immersive project-oriented course where students explore real-world engineering problems, develop",
     "credit_hours": 3
   },
   {
@@ -109,7 +109,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "1102",
     "title": "Adv Internet Concepts",
-    "description": "An advanced study of the Internet environment designed for any student who is familiar with office productivity tools and a user of Internet technologies; it addresses advanced concepts of computer literacy. \ufffdTopics include: concepts of website design and how to evaluate websites; proper use of synchronous and asynchronous communication tools (e.g., chat, email, IM); issues of copyright and cyber-ethics; using the Internet to do research; and publishing via the Internet. \ufffdOther topics may be added to keep the content current and relevant. \ufffdStudents complete extensive Internet-oriented projects to demonstrate mastery of the skills discussed in class.\ufffd",
+    "description": "An advanced study of the Internet environment designed for any student who is familiar with office productivity tools and a user of Internet technologies; it addresses advanced concepts of computer literacy. Topics include: concepts of website design and how to evaluate websites; proper use of synchronous and asynchronous communication tools (e.g., chat, email, IM); issues of copyright and cyber-ethics; using the Internet to do research; and publishing via the Internet. Other topics may be added to keep the content current and relevant. Students complete extensive Internet-oriented projects to demonstrate mastery of the skills discussed in class.",
     "credit_hours": 3
   },
   {
@@ -157,7 +157,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "2050",
     "title": "Topics in Computer Science",
-    "description": "Topics in computer science selected to supplement the regular course offerings at the 2000 level.\ufffd",
+    "description": "Topics in computer science selected to supplement the regular course offerings at the 2000 level.",
     "credit_hours": 1
   },
   {
@@ -245,7 +245,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "3153",
     "title": "Intro Artificial Intelligence",
-    "description": "Basic AI-related math fundamentals and AI concepts. Topics include: probability theory and information theory; basic search/problem-solving methods, such as uninformed search, informed search, adversarial search, local search, and constraint satisfaction problem; knowledge representation and reasoning, like propositional logic and inference; probabilistic reasoning such as Bayesian networks, sampling, and decision networks; sequential decision, such as Markov\ufffddecision processes\ufffdand\ufffdreinforcement learning; and machine learning.",
+    "description": "Basic AI-related math fundamentals and AI concepts. Topics include: probability theory and information theory; basic search/problem-solving methods, such as uninformed search, informed search, adversarial search, local search, and constraint satisfaction problem; knowledge representation and reasoning, like propositional logic and inference; probabilistic reasoning such as Bayesian networks, sampling, and decision networks; sequential decision, such as Markov decision processes and reinforcement learning; and machine learning.",
     "credit_hours": 3
   },
   {
@@ -261,7 +261,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "3162",
     "title": "Introduction to Data Mining",
-    "description": "The key objectives of this course are two-fold: (1) to teach the basic concepts of data mining and (2) to provide extensive hands-on experience in applying the concepts to real-world business applications. \ufffdTopics include: Data Collection, Data Preprocessing, Data Exploration, Feature Engineering, Prediction Model, Clustering, Association Analysis, Graph/Network Analysis, Text Mining and Social Media Analysis, and Anomaly Detection.",
+    "description": "The key objectives of this course are two-fold: (1) to teach the basic concepts of data mining and (2) to provide extensive hands-on experience in applying the concepts to real-world business applications. Topics include: Data Collection, Data Preprocessing, Data Exploration, Feature Engineering, Prediction Model, Clustering, Association Analysis, Graph/Network Analysis, Text Mining and Social Media Analysis, and Anomaly Detection.",
     "credit_hours": 3
   },
   {
@@ -269,7 +269,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "3166",
     "title": "Intro to Computer Networks",
-    "description": "An in-depth exploration of the principles and technologies that underpin contemporary computer networks and their vital part in today's IT landscape for seamless communication, data sharing, and the growth of emerging technologies. Key elements include: Study of packet communications; Analysis of OSI layered architectures; Study of flow and congestion control protocols at the transport layer; Investigation of routing protocols at the network layer. Students will examine the fundamental concepts and evolving aspects of network technology, including Software-Defined Networking, the provision of AI as a service, the Internet of Things (IoT), and Edge-Computing Networks, along with their practical applications in shaping smart futures (smart cities, smart transportation, smart retail, smart healthcare, and smart manufacturing). Topics Include: Basics of Internet, Network Layer Protocols, Transport Layer Protocols, Application Layer Protocols, Wireless Networking, Emerging Topics on Smart Networked System.\ufffd",
+    "description": "An in-depth exploration of the principles and technologies that underpin contemporary computer networks and their vital part in today's IT landscape for seamless communication, data sharing, and the growth of emerging technologies. Key elements include: Study of packet communications; Analysis of OSI layered architectures; Study of flow and congestion control protocols at the transport layer; Investigation of routing protocols at the network layer. Students will examine the fundamental concepts and evolving aspects of network technology, including Software-Defined Networking, the provision of AI as a service, the Internet of Things (IoT), and Edge-Computing Networks, along with their practical applications in shaping smart futures (smart cities, smart transportation, smart retail, smart healthcare, and smart manufacturing). Topics Include: Basics of Internet, Network Layer Protocols, Transport Layer Protocols, Application Layer Protocols, Wireless Networking, Emerging Topics on Smart Networked System.",
     "credit_hours": 3
   },
   {
@@ -277,7 +277,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "3190",
     "title": "Introduction to Cloud Computing for Data Analysis",
-    "description": "Introduction to the principles of cloud computing for data science applications. \ufffdFocuses on distributed computing, and algorithms for scalable data processing. \ufffdTopics include:\ufffd parallel processing, information retrieval, knowledge discovery in databases, web search, computational advertising, and scientific data analysis. \ufffdStudents are expected to bring their laptops to class.",
+    "description": "Introduction to the principles of cloud computing for data science applications. Focuses on distributed computing, and algorithms for scalable data processing. Topics include: parallel processing, information retrieval, knowledge discovery in databases, web search, computational advertising, and scientific data analysis. Students are expected to bring their laptops to class.",
     "credit_hours": 3
   },
   {
@@ -285,7 +285,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "3211",
     "title": "Computing Leaders Team Projects",
-    "description": "A service-learning course that builds upon the leadership concepts from ITSC 3610\ufffdthrough focused hands-on experience with service-learning projects. Students work in teams to apply computing technologies, knowledge and skills to serve community needs.",
+    "description": "A service-learning course that builds upon the leadership concepts from ITSC 3610 through focused hands-on experience with service-learning projects. Students work in teams to apply computing technologies, knowledge and skills to serve community needs.",
     "credit_hours": 1
   },
   {
@@ -293,7 +293,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "3212",
     "title": "Computing Leaders Team Projects",
-    "description": "A service-learning course that builds upon the leadership concepts from ITSC 3610\ufffdthrough focused hands-on experience with service-learning projects. Companion course to ITCS 3211; students in this course serve as team leaders for the team projects undertaken by students in ITCS 3211. Students lead teams to apply computing technologies, knowledge, and skills to serve community needs.",
+    "description": "A service-learning course that builds upon the leadership concepts from ITSC 3610 through focused hands-on experience with service-learning projects. Companion course to ITCS 3211; students in this course serve as team leaders for the team projects undertaken by students in ITCS 3211. Students lead teams to apply computing technologies, knowledge, and skills to serve community needs.",
     "credit_hours": 1
   },
   {
@@ -341,7 +341,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "4114",
     "title": "Real World Algorithms",
-    "description": "Basic and advanced algorithms foundational to computer science. In particular, the course will tie each algorithm with a real-world problem or application, thereby illustrating its relevance and importance in solving complex and challenging problems. Algorithms will span the topics of sorting, searching, geometric\ufffd and graph algorithms. Algorithm implementation and testing will involve datasets from a variety of application domains.",
+    "description": "Basic and advanced algorithms foundational to computer science. In particular, the course will tie each algorithm with a real-world problem or application, thereby illustrating its relevance and importance in solving complex and challenging problems. Algorithms will span the topics of sorting, searching, geometric and graph algorithms. Algorithm implementation and testing will involve datasets from a variety of application domains.",
     "credit_hours": 3
   },
   {
@@ -397,7 +397,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "4141",
     "title": "Computer Organization and Architecture",
-    "description": "Exploration of the design, organization, and performance characteristics of modern computer systems, focusing on processing units, memory systems, and interconnects.\ufffdStudents will study the\ufffdarchitectures and microarchitectures of the Central Processing Unit (CPU), Graphic Processing Unit (GPU), and Tensor Processing Unit (TPU), hardware and software threading and synchronization in CPU and GPU, memory and caching mechanisms; principles of locality of software programs; virtual memory and address translation; and system interconnects linking processors, memory, storage, and accelerators. The course also covers discrete memory systems and the role of accelerator architectures in offloading computation.",
+    "description": "Exploration of the design, organization, and performance characteristics of modern computer systems, focusing on processing units, memory systems, and interconnects. Students will study the architectures and microarchitectures of the Central Processing Unit (CPU), Graphic Processing Unit (GPU), and Tensor Processing Unit (TPU), hardware and software threading and synchronization in CPU and GPU, memory and caching mechanisms; principles of locality of software programs; virtual memory and address translation; and system interconnects linking processors, memory, storage, and accelerators. The course also covers discrete memory systems and the role of accelerator architectures in offloading computation.",
     "credit_hours": 3
   },
   {
@@ -413,7 +413,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "4150",
     "title": "Mobile Robotics",
-    "description": "An introduction to basic concepts and techniques used in mobile robotics. \ufffdTopics include: mobile robot hardware, sensors and sensor data processing, planning and control, robot architectures, localization and mapping, path planning, and mobile robot applications.",
+    "description": "An introduction to basic concepts and techniques used in mobile robotics. Topics include: mobile robot hardware, sensors and sensor data processing, planning and control, robot architectures, localization and mapping, path planning, and mobile robot applications.",
     "credit_hours": 3
   },
   {
@@ -453,7 +453,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "4165",
     "title": "Computing Entrepreneurship",
-    "description": "Introduction to entrepreneurship and the specificities of creating a computing and technology driven small business.\ufffd An overview of how successful entrepreneurs learn about the marketplace, conduct financial analyses, and utilize management skills to develop entrepreneurial opportunities.\ufffd Other topics include: intellectual property protection, funding options, technology business planning, and start-up structure.\ufffd",
+    "description": "Introduction to entrepreneurship and the specificities of creating a computing and technology driven small business. An overview of how successful entrepreneurs learn about the marketplace, conduct financial analyses, and utilize management skills to develop entrepreneurial opportunities. Other topics include: intellectual property protection, funding options, technology business planning, and start-up structure.",
     "credit_hours": 3
   },
   {
@@ -573,7 +573,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "5141",
     "title": "Computer Organization and Architecture",
-    "description": "Explores the design, organization, and performance characteristics of modern computer systems, focusing on processing units, memory systems, and interconnects.\ufffdStudents will study the\ufffdarchitectures and microarchitectures of the Central Processing Unit (CPU), Graphic Processing Unit (GPU), and Tensor Processing Unit (TPU), hardware and software threading and synchronization in CPU and GPU, memory and caching mechanisms; principles of locality of software programs; virtual memory and address translation; and system interconnects linking processors, memory, storage, and accelerators. The course also covers discrete memory systems and the role of accelerator architectures in offloading computation.",
+    "description": "Explores the design, organization, and performance characteristics of modern computer systems, focusing on processing units, memory systems, and interconnects. Students will study the architectures and microarchitectures of the Central Processing Unit (CPU), Graphic Processing Unit (GPU), and Tensor Processing Unit (TPU), hardware and software threading and synchronization in CPU and GPU, memory and caching mechanisms; principles of locality of software programs; virtual memory and address translation; and system interconnects linking processors, memory, storage, and accelerators. The course also covers discrete memory systems and the role of accelerator architectures in offloading computation.",
     "credit_hours": 3
   },
   {
@@ -581,7 +581,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "5150",
     "title": "Mobile Robotics",
-    "description": "An introduction to basic concepts and techniques used in mobile robotics. \ufffdTopics include: mobile robot hardware, sensors and sensor data processing, planning and control, robot architectures, localization and mapping, path planning, and mobile robot applications.",
+    "description": "An introduction to basic concepts and techniques used in mobile robotics. Topics include: mobile robot hardware, sensors and sensor data processing, planning and control, robot architectures, localization and mapping, path planning, and mobile robot applications.",
     "credit_hours": 3
   },
   {
@@ -589,7 +589,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "5153",
     "title": "Applied Artificial Intelligence",
-    "description": "Introduction to fundamental concepts of Artificial Intelligence (AI), while focusing on the practical application of AI algorithms and technologies to the solution of real-world problems.\ufffd Students work with state-of-the-art libraries and frameworks, such as OpenAI, TensorFlow, PyTorch, Azure AI, and OpenCV.\ufffd Topics include: pathfinding, adversarial search, deep reinforcement learning, using neural networks to solve classification problems, speech recognition, language translation, object identification, and image manipulation.",
+    "description": "Introduction to fundamental concepts of Artificial Intelligence (AI), while focusing on the practical application of AI algorithms and technologies to the solution of real-world problems. Students work with state-of-the-art libraries and frameworks, such as OpenAI, TensorFlow, PyTorch, Azure AI, and OpenCV. Topics include: pathfinding, adversarial search, deep reinforcement learning, using neural networks to solve classification problems, speech recognition, language translation, object identification, and image manipulation.",
     "credit_hours": 3
   },
   {
@@ -597,7 +597,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "5154",
     "title": "Applied Machine Learning",
-    "description": "Explores the components of machine learning prediction functions for classification and regression with an emphasis on practical applications.\ufffd Topics include: fundamental concepts, such as training, validation, overfitting, and error rates.\ufffd Also introduces commonly-used machine learning algorithms, such as decision trees, naive Bayes, neural networks and random forests.\ufffd Covers the complete machine learning pipeline, including data collection, feature creation, algorithms, and evaluation.",
+    "description": "Explores the components of machine learning prediction functions for classification and regression with an emphasis on practical applications. Topics include: fundamental concepts, such as training, validation, overfitting, and error rates. Also introduces commonly-used machine learning algorithms, such as decision trees, naive Bayes, neural networks and random forests. Covers the complete machine learning pipeline, including data collection, feature creation, algorithms, and evaluation.",
     "credit_hours": 3
   },
   {
@@ -677,7 +677,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "5356",
     "title": "Machine Learning Models",
-    "description": "Machine learning has been successfully applied to many different areas such as autonomous control of cars and robots, natural language processing, image recognition, health science, biology, and data mining. This course introduces fundamental concepts and methods to learn from data for computational data analysis, including pattern recognition, prediction, and visualization. For this, this course covers supervised learning, unsupervised learning, and reinforcement learning, including\ufffdlinear regression, perceptron, k-Nearest Neighbor, logistic regression, clustering, dimensionality reduction, reinforcement learning, and neural networks based on the foundations of linear algebra, probability theory, and optimization.",
+    "description": "Machine learning has been successfully applied to many different areas such as autonomous control of cars and robots, natural language processing, image recognition, health science, biology, and data mining. This course introduces fundamental concepts and methods to learn from data for computational data analysis, including pattern recognition, prediction, and visualization. For this, this course covers supervised learning, unsupervised learning, and reinforcement learning, including linear regression, perceptron, k-Nearest Neighbor, logistic regression, clustering, dimensionality reduction, reinforcement learning, and neural networks based on the foundations of linear algebra, probability theory, and optimization.",
     "credit_hours": 3
   },
   {
@@ -693,7 +693,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6040",
     "title": "Topics in Data Science",
-    "description": "Topics in data\ufffdscience selected to supplement the regular course offerings. Students may register for multiple sections of the course with different topics in the same semester or in different semesters.",
+    "description": "Topics in data science selected to supplement the regular course offerings. Students may register for multiple sections of the course with different topics in the same semester or in different semesters.",
     "credit_hours": 3
   },
   {
@@ -717,7 +717,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6101",
     "title": "Natural Language Processing",
-    "description": "Natural Language Processing (NLP) is a branch of Artificial Intelligence (AI) concerned with developing computer systems that can process, understand, or communicate in natural language. The course will cover\ufffdfoundational techniques for developing state-of-the-art NLP models, such as Large Language Models (LLMs), as well as\ufffdtechniques for\ufffdunderstanding\ufffdtheir behavior and limitations. In parallel, the course will introduce advanced\ufffdapproaches for a wide range of NLP applications.",
+    "description": "Natural Language Processing (NLP) is a branch of Artificial Intelligence (AI) concerned with developing computer systems that can process, understand, or communicate in natural language. The course will cover foundational techniques for developing state-of-the-art NLP models, such as Large Language Models (LLMs), as well as techniques for understanding their behavior and limitations. In parallel, the course will introduce advanced approaches for a wide range of NLP applications.",
     "credit_hours": 3
   },
   {
@@ -757,7 +757,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6116",
     "title": "Optimization for Machine Learning",
-    "description": "Optimization formulations and algorithms play a central role in modern data science, machine learning and artificial intelligence. This graduate course provides an introduction to the basics of continuous optimization, with an emphasis on scalable techniques used in data science and machine learning applications. Students study basic complexity properties of relevant optimization algorithms and their relationship with topics in machine learning such as (generalized) principal component analysis, sparse and logistic regression, regularized empirical risk minimization and the training of deep neural networks. The course also focuses on practical implementations of these algorithms and\ufffdthe usage of optimization modeling software which leverages state-of-the-art optimization solvers.",
+    "description": "Optimization formulations and algorithms play a central role in modern data science, machine learning and artificial intelligence. This graduate course provides an introduction to the basics of continuous optimization, with an emphasis on scalable techniques used in data science and machine learning applications. Students study basic complexity properties of relevant optimization algorithms and their relationship with topics in machine learning such as (generalized) principal component analysis, sparse and logistic regression, regularized empirical risk minimization and the training of deep neural networks. The course also focuses on practical implementations of these algorithms and the usage of optimization modeling software which leverages state-of-the-art optimization solvers.",
     "credit_hours": 3
   },
   {
@@ -773,7 +773,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6121",
     "title": "Data and Information Visualization",
-    "description": "Topics in scientific and information visualization, including data and visualization foundations;\ufffd\ufffdhuman vision and cognition; categorical, quantitative and time varying data; spatial visualization; graph/tree visualization; visualization evaluation and design; visualization case studies.",
+    "description": "Topics in scientific and information visualization, including data and visualization foundations; human vision and cognition; categorical, quantitative and time varying data; spatial visualization; graph/tree visualization; visualization evaluation and design; visualization case studies.",
     "credit_hours": 3
   },
   {
@@ -789,7 +789,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6125",
     "title": "Virtual & Augmented Reality",
-    "description": "The design and implementation of Virtual and Augmented Reality systems and applications. \ufffdTopics include: position tracking, design of head-tracked and head-mounted displays, stereoscopic display, 3D user interface design, presence measurement, and applications.",
+    "description": "The design and implementation of Virtual and Augmented Reality systems and applications. Topics include: position tracking, design of head-tracked and head-mounted displays, stereoscopic display, 3D user interface design, presence measurement, and applications.",
     "credit_hours": 3
   },
   {
@@ -813,7 +813,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6141",
     "title": "Computer System and Architecture: Performance and Implementation",
-    "description": "Examines the performance aspects of advanced computer systems and parallel architecture, design choices of computer system and architecture implementation, and use of quantitative performance models to evaluate each choice. The course includes a project for developing or evaluating a selected computer system architecture. Topics include: parallel computer architecture of Central Processing Unit (CPU) and Graphic Processing Unit (GPU); domain specific architectures; CPU/GPU memory hierarchy and caching architecture; coherence of memory systems; discrete memory system and offloading computation of accelerator architecture; performance models and metrics for computation; techniques and tools for performance analysis and optimization.\ufffd",
+    "description": "Examines the performance aspects of advanced computer systems and parallel architecture, design choices of computer system and architecture implementation, and use of quantitative performance models to evaluate each choice. The course includes a project for developing or evaluating a selected computer system architecture. Topics include: parallel computer architecture of Central Processing Unit (CPU) and Graphic Processing Unit (GPU); domain specific architectures; CPU/GPU memory hierarchy and caching architecture; coherence of memory systems; discrete memory system and offloading computation of accelerator architecture; performance models and metrics for computation; techniques and tools for performance analysis and optimization.",
     "credit_hours": 3
   },
   {
@@ -829,7 +829,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6145",
     "title": "Parallel Computing",
-    "description": "Introduction to a wide range of applications, including database systems, web browsers, video games and Artificial Intelligence systems to analyze and improve the performance of applications and analyze parallel codes and systems to predict their performance and bottlenecks. Topics include: Programming multi-core systems and GPUs, theoretical models of parallel computing, performance analysis, parallel algorithms, and real-world applications of parallel computing.\ufffd",
+    "description": "Introduction to a wide range of applications, including database systems, web browsers, video games and Artificial Intelligence systems to analyze and improve the performance of applications and analyze parallel codes and systems to predict their performance and bottlenecks. Topics include: Programming multi-core systems and GPUs, theoretical models of parallel computing, performance analysis, parallel algorithms, and real-world applications of parallel computing.",
     "credit_hours": 3
   },
   {
@@ -837,7 +837,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6150",
     "title": "Foundations of Artificial Intelligence",
-    "description": "Examines the basic design principles, concepts and algorithms that can be used to design artificially intelligent systems.\ufffdTopics include: \ufffdAgent models, search algorithms; game playing; constraint satisfaction problems; Markov decision processes & reinforcement learning; supervised learning; knowledge representation; logic; Bayesian & decision networks; sampling; advanced topics as time permits. Students are expected to have familiarity\ufffdwith high-level, general-purpose programming language such as Python; Fundamental concepts from probability theory; Basic data structures and algorithms such as queues, trees, graphs, hash tables, and sorting.",
+    "description": "Examines the basic design principles, concepts and algorithms that can be used to design artificially intelligent systems. Topics include: Agent models, search algorithms; game playing; constraint satisfaction problems; Markov decision processes & reinforcement learning; supervised learning; knowledge representation; logic; Bayesian & decision networks; sampling; advanced topics as time permits. Students are expected to have familiarity with high-level, general-purpose programming language such as Python; Fundamental concepts from probability theory; Basic data structures and algorithms such as queues, trees, graphs, hash tables, and sorting.",
     "credit_hours": 3
   },
   {
@@ -893,7 +893,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6162",
     "title": "Data Mining",
-    "description": "Exploration of\ufffdknowledge discovery and data mining algorithms for data analysis, with an emphasis on techniques suitable for large datasets. Topics\ufffdinclude:\ufffdData Operations (fusion, reduction, sanitization, balancing), Association/Representative Rules, Clustering, High Dimensional & Distributed Data Mining, Dimensionality Reduction, Link Analysis, and Actionability (Action and Meta-Action Rules). The curriculum also spans a diverse range of data mining areas such as Mining Data Streams, Web Mining, Web Advertising, Knowledge-Based Recommendation Systems, and Personalization. Throughout the course, a special focus will be placed on practical applications, showcasing diverse examples from fields like healthcare and business.",
+    "description": "Exploration of knowledge discovery and data mining algorithms for data analysis, with an emphasis on techniques suitable for large datasets. Topics include: Data Operations (fusion, reduction, sanitization, balancing), Association/Representative Rules, Clustering, High Dimensional & Distributed Data Mining, Dimensionality Reduction, Link Analysis, and Actionability (Action and Meta-Action Rules). The curriculum also spans a diverse range of data mining areas such as Mining Data Streams, Web Mining, Web Advertising, Knowledge-Based Recommendation Systems, and Personalization. Throughout the course, a special focus will be placed on practical applications, showcasing diverse examples from fields like healthcare and business.",
     "credit_hours": 3
   },
   {
@@ -917,7 +917,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6166",
     "title": "Computer Comm & Networks",
-    "description": "Introduction to the fundamental principles and cutting-edge technologies that underpin computer networks, including OSI layered architectures, application layer protocols, flow and congestion control protocols, routing protocols, MAC layer protocols, software-defined networking (SDN), AI-infused protocols, and the emerging applications of computer networks in the smart future, such as AI-as-a-Service, smart cities, transportation, retail, healthcare, and manufacturing. Topics Include: Basics of Internet, Layer Protocols, Next-generation Wireless Networking, Software-defined Networking, and AI-enabled/AI-native Networking.\ufffd",
+    "description": "Introduction to the fundamental principles and cutting-edge technologies that underpin computer networks, including OSI layered architectures, application layer protocols, flow and congestion control protocols, routing protocols, MAC layer protocols, software-defined networking (SDN), AI-infused protocols, and the emerging applications of computer networks in the smart future, such as AI-as-a-Service, smart cities, transportation, retail, healthcare, and manufacturing. Topics Include: Basics of Internet, Layer Protocols, Next-generation Wireless Networking, Software-defined Networking, and AI-enabled/AI-native Networking.",
     "credit_hours": 3
   },
   {
@@ -989,7 +989,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6345",
     "title": "Modern Data Science Systems",
-    "description": "Advanced and recent techniques in data science, and their applications to business problems. Topics include: enterprise search and question answering, machine learning with neural networks, probabilistic and graph algorithms, and topological data analysis.\ufffd Most assignments are done \"in the cloud.\"\ufffd The course assumes basic knowledge of data science exemplified by a graduate, undergraduate, or online machine learning course; a natural language processing course; as well as knowledge of elementary linear algebra, calculus, and statistics.\ufffd Some experience with cloud computing is also expected.",
+    "description": "Advanced and recent techniques in data science, and their applications to business problems. Topics include: enterprise search and question answering, machine learning with neural networks, probabilistic and graph algorithms, and topological data analysis. Most assignments are done \"in the cloud.\" The course assumes basic knowledge of data science exemplified by a graduate, undergraduate, or online machine learning course; a natural language processing course; as well as knowledge of elementary linear algebra, calculus, and statistics. Some experience with cloud computing is also expected.",
     "credit_hours": 3
   },
   {
@@ -1005,7 +1005,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6617",
     "title": "Computational Human Behavior Modeling",
-    "description": "Computational human behavior modeling is a research area at the intersection of computer science and social science, including psychology, sociology, communication, and linguistics. \ufffdIts objective is to advance both fields by combining the power of data analytics and artificial intelligence with the scientific method for studying human data and human behavior. \ufffdThis course is a research seminar in which students engage with research through a series of readings, understanding concepts in the social sciences about human language, attitudes, and behaviors and understand how these concepts can be formalized into computational models or algorithms.\ufffd",
+    "description": "Computational human behavior modeling is a research area at the intersection of computer science and social science, including psychology, sociology, communication, and linguistics. Its objective is to advance both fields by combining the power of data analytics and artificial intelligence with the scientific method for studying human data and human behavior. This course is a research seminar in which students engage with research through a series of readings, understanding concepts in the social sciences about human language, attitudes, and behaviors and understand how these concepts can be formalized into computational models or algorithms.",
     "credit_hours": 3
   },
   {
@@ -1037,7 +1037,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "6883",
     "title": "Individual Study in Software, Systems, and Networks",
-    "description": "With the direction of a faculty member, students plan and implement appropriate objectives and learning activities to develop specific areas of expertise through research, reading, and individual projects in Software, Systems, and Networks.\ufffd",
+    "description": "With the direction of a faculty member, students plan and implement appropriate objectives and learning activities to develop specific areas of expertise through research, reading, and individual projects in Software, Systems, and Networks.",
     "credit_hours": 1
   },
   {
@@ -1061,7 +1061,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8050",
     "title": "Topics in Artificial Intelligence",
-    "description": "Topics in Artificial Intelligence\ufffdselected to supplement the regular course offerings.",
+    "description": "Topics in Artificial Intelligence selected to supplement the regular course offerings.",
     "credit_hours": 3
   },
   {
@@ -1069,7 +1069,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8101",
     "title": "Natural Language Processing",
-    "description": "Natural Language Processing (NLP) is a branch of Artificial Intelligence (AI) concerned with developing computer systems that can process, understand, or communicate in natural language. The course will cover\ufffdfoundational techniques for developing state-of-the-art NLP models, such as Large Language Models (LLMs), as well as\ufffdtechniques for\ufffdunderstanding\ufffdtheir behavior and limitations. In parallel, the course will introduce advanced\ufffdapproaches for a wide range of NLP applications.",
+    "description": "Natural Language Processing (NLP) is a branch of Artificial Intelligence (AI) concerned with developing computer systems that can process, understand, or communicate in natural language. The course will cover foundational techniques for developing state-of-the-art NLP models, such as Large Language Models (LLMs), as well as techniques for understanding their behavior and limitations. In parallel, the course will introduce advanced approaches for a wide range of NLP applications.",
     "credit_hours": 3
   },
   {
@@ -1125,7 +1125,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8121",
     "title": "Data and Information Visualization",
-    "description": "Topics in scientific and information visualization, including data and visualization foundations;\ufffd\ufffdhuman vision and cognition; categorical, quantitative and time varying data; spatial visualization; graph/tree visualization; visualization evaluation and design; visualization case studies.",
+    "description": "Topics in scientific and information visualization, including data and visualization foundations; human vision and cognition; categorical, quantitative and time varying data; spatial visualization; graph/tree visualization; visualization evaluation and design; visualization case studies.",
     "credit_hours": 3
   },
   {
@@ -1141,7 +1141,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8125",
     "title": "Virtual & Augmented Reality",
-    "description": "The design and implementation of Virtual and Augmented Reality systems and applications. \ufffdTopics include: position tracking, design of head-tracked and head-mounted displays, stereoscopic display, 3D user interface design, presence measurement, and applications.",
+    "description": "The design and implementation of Virtual and Augmented Reality systems and applications. Topics include: position tracking, design of head-tracked and head-mounted displays, stereoscopic display, 3D user interface design, presence measurement, and applications.",
     "credit_hours": 3
   },
   {
@@ -1165,7 +1165,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8141",
     "title": "Computer System and Architecture: Performance and Implementation",
-    "description": "Exploration of\ufffdthe performance aspects of advanced computer systems and parallel architecture, design choices of computer system and architecture implementation, and use of quantitative performance models to evaluate each choice. The course includes a project for developing or evaluating a selected computer system architecture. Topics include:\ufffdParallel computer architecture of Central Processing Unit (CPU) and Graphic Processing Unit (GPU); domain specific architectures such as tensor processing unit or AI accelerators; CPU/GPU memory hierarchy and caching architecture; coherence of memory systems; discrete memory system and offloading computation of accelerator architecture; performance models and metrics for computation; techniques and tools for performance analysis and optimization.\ufffd",
+    "description": "Exploration of the performance aspects of advanced computer systems and parallel architecture, design choices of computer system and architecture implementation, and use of quantitative performance models to evaluate each choice. The course includes a project for developing or evaluating a selected computer system architecture. Topics include: Parallel computer architecture of Central Processing Unit (CPU) and Graphic Processing Unit (GPU); domain specific architectures such as tensor processing unit or AI accelerators; CPU/GPU memory hierarchy and caching architecture; coherence of memory systems; discrete memory system and offloading computation of accelerator architecture; performance models and metrics for computation; techniques and tools for performance analysis and optimization.",
     "credit_hours": 3
   },
   {
@@ -1181,7 +1181,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8145",
     "title": "Parallel Computing",
-    "description": "Introduction to a wide range of applications, including database systems, web browsers, video games and Artificial Intelligence systems to analyze and improve the performance of applications and analyze parallel codes and systems to predict their performance and bottlenecks. Topics include: Programming multi-core systems and GPUs, theoretical models of parallel computing, performance analysis, parallel algorithms, and real-world applications of parallel computing. Students will learn how to analyze the performance of a parallel application; construct parallel applications to run on CPU and GPU systems; and optimize complex existing applications to derive better application runtimes.\ufffd",
+    "description": "Introduction to a wide range of applications, including database systems, web browsers, video games and Artificial Intelligence systems to analyze and improve the performance of applications and analyze parallel codes and systems to predict their performance and bottlenecks. Topics include: Programming multi-core systems and GPUs, theoretical models of parallel computing, performance analysis, parallel algorithms, and real-world applications of parallel computing. Students will learn how to analyze the performance of a parallel application; construct parallel applications to run on CPU and GPU systems; and optimize complex existing applications to derive better application runtimes.",
     "credit_hours": 3
   },
   {
@@ -1189,7 +1189,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8150",
     "title": "Foundations of Artificial Intelligence",
-    "description": "Introduction to the basic design principles, concepts and algorithms that can be used to design artificially intelligent systems. Topics include:\ufffdAgent models, search algorithms; game playing; constraint satisfaction problems; Markov decision processes and reinforcement learning; supervised learning; knowledge representation; logic; Bayesian and decision networks; sampling; advanced topics as time permits. Students will acquire an understanding of: translating real world problems into formalisms amenable for intelligent agent models and AI techniques; core principles and theories of artificial intelligence, basic AI techniques and algorithms, and computational limitations of AI; design systems that act intelligently and/or learn from experience; recent developments and research within the AI field; independent research in the field of AI. Students should have familiarity with high-level, general-purpose programming language such as Python; fundamental concepts from probability theory; and basic data structures and algorithms such as queues, trees, graphs, hash tables, and sorting.",
+    "description": "Introduction to the basic design principles, concepts and algorithms that can be used to design artificially intelligent systems. Topics include: Agent models, search algorithms; game playing; constraint satisfaction problems; Markov decision processes and reinforcement learning; supervised learning; knowledge representation; logic; Bayesian and decision networks; sampling; advanced topics as time permits. Students will acquire an understanding of: translating real world problems into formalisms amenable for intelligent agent models and AI techniques; core principles and theories of artificial intelligence, basic AI techniques and algorithms, and computational limitations of AI; design systems that act intelligently and/or learn from experience; recent developments and research within the AI field; independent research in the field of AI. Students should have familiarity with high-level, general-purpose programming language such as Python; fundamental concepts from probability theory; and basic data structures and algorithms such as queues, trees, graphs, hash tables, and sorting.",
     "credit_hours": 3
   },
   {
@@ -1221,7 +1221,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8156",
     "title": "Machine Learning",
-    "description": "Introduction to advanced concepts, techniques, and algorithms underlying the theory and practice of machine learning (ML) and deep learning. The description of the formal properties of the algorithms will be supplemented with motivating applications in areas such as natural language processing, computer vision, education, or medicine.\ufffdTopics include: bias-variance trade-off; ensemble methods; autoencoders, convolutional neural networks, (gated) recurrent neural networks and attention; Transformer and language models; probabilistic graphical models and structured outputs; energy-based models, GANs, VAEs, and diffusion; time series forecasting; explainability and probing of ML models; bias in ML models; theoretical underpinnings of deep learning; deep reinforcement learning (RL).\ufffd",
+    "description": "Introduction to advanced concepts, techniques, and algorithms underlying the theory and practice of machine learning (ML) and deep learning. The description of the formal properties of the algorithms will be supplemented with motivating applications in areas such as natural language processing, computer vision, education, or medicine. Topics include: bias-variance trade-off; ensemble methods; autoencoders, convolutional neural networks, (gated) recurrent neural networks and attention; Transformer and language models; probabilistic graphical models and structured outputs; energy-based models, GANs, VAEs, and diffusion; time series forecasting; explainability and probing of ML models; bias in ML models; theoretical underpinnings of deep learning; deep reinforcement learning (RL).",
     "credit_hours": 3
   },
   {
@@ -1245,7 +1245,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8162",
     "title": "Data Mining",
-    "description": "Exploration of knowledge discovery and data mining algorithms for data analysis, with an emphasis on techniques suitable for large datasets. Topics&nbsp;include: Data Operations (fusion, reduction, sanitization, balancing), Association/Representative Rules, Clustering, High Dimensional & Distributed Data Mining, Dimensionality Reduction, Link Analysis, and Actionability (Action and Meta-Action Rules). The curriculum also spans a diverse range of data mining areas such as Mining Data Streams, Web Mining, Web Advertising, Knowledge-Based Recommendation Systems, and Personalization. Throughout the course, a special focus will be placed on practical applications, showcasing diverse examples from fields like healthcare and business.",
+    "description": "Exploration of knowledge discovery and data mining algorithms for data analysis, with an emphasis on techniques suitable for large datasets. Topics include: Data Operations (fusion, reduction, sanitization, balancing), Association/Representative Rules, Clustering, High Dimensional & Distributed Data Mining, Dimensionality Reduction, Link Analysis, and Actionability (Action and Meta-Action Rules). The curriculum also spans a diverse range of data mining areas such as Mining Data Streams, Web Mining, Web Advertising, Knowledge-Based Recommendation Systems, and Personalization. Throughout the course, a special focus will be placed on practical applications, showcasing diverse examples from fields like healthcare and business.",
     "credit_hours": 3
   },
   {
@@ -1261,7 +1261,7 @@ export const mockCourses = [
     "alpha_code": "ITCS",
     "numeric_code": "8166",
     "title": "Computer Comm & Networks",
-    "description": "Fundamental principles and cutting-edge technologies that underpin computer networks, including OSI layered architectures, application layer protocols, flow and congestion control protocols, routing protocols, MAC layer protocols, software-defined networking (SDN), and\ufffdAI-infused protocols. The course also explores emerging applications of computer networks in the smart future, such as AI-as-a-Service, smart cities, transportation, retail, healthcare, and manufacturing. Topics include:\ufffdBasics of Internet, Link-layer Protocols; Network Layer Protocols, Transport Layer Protocols, Application Layer Protocols, Next-generation Wireless Networking, Software-defined Networking, AI-enabled/AI-native Networking.",
+    "description": "Fundamental principles and cutting-edge technologies that underpin computer networks, including OSI layered architectures, application layer protocols, flow and congestion control protocols, routing protocols, MAC layer protocols, software-defined networking (SDN), and AI-infused protocols. The course also explores emerging applications of computer networks in the smart future, such as AI-as-a-Service, smart cities, transportation, retail, healthcare, and manufacturing. Topics include: Basics of Internet, Link-layer Protocols; Network Layer Protocols, Transport Layer Protocols, Application Layer Protocols, Next-generation Wireless Networking, Software-defined Networking, AI-enabled/AI-native Networking.",
     "credit_hours": 3
   },
   {
@@ -1357,7 +1357,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "2110L",
     "title": "IT Infrastrct I:Desn/Pract Lab",
-    "description": "Guided laboratory exercises dealing with IT Infrastructure concepts and equipment. Performance in ITIS 2110L will be counted as portion of the ITIS 2110\ufffdgrade.",
+    "description": "Guided laboratory exercises dealing with IT Infrastructure concepts and equipment. Performance in ITIS 2110L will be counted as portion of the ITIS 2110 grade.",
     "credit_hours": 3
   },
   {
@@ -1381,11 +1381,11 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "3130",
     "title": "Introduction to Human-Centered Computing",
-    "description": "Introduction to the dynamic field of Human-Centered Computing, which integrates principles of computer science, cognitive psychology, and design to create technology interfaces that prioritize user needs, experiences, and ethical considerations. Topics include: cognitive science principles to understand human information processing, user interface and user experience design techniques, ethical implications in technology, accessibility, and data visualization. Students will gain an understanding of user-centric design principles and the skills to evaluate and make ethical decisions in technology development.\ufffd",
+    "description": "Introduction to the dynamic field of Human-Centered Computing, which integrates principles of computer science, cognitive psychology, and design to create technology interfaces that prioritize user needs, experiences, and ethical considerations. Topics include: cognitive science principles to understand human information processing, user interface and user experience design techniques, ethical implications in technology, accessibility, and data visualization. Students will gain an understanding of user-centric design principles and the skills to evaluate and make ethical decisions in technology development.",
     "credit_hours": 3
   },
   {
-    "course_id": "c-107",
+    "course_id": "c-itis-3135",
     "alpha_code": "ITIS",
     "numeric_code": "3135",
     "title": "Front-End Web Application Development",
@@ -1397,7 +1397,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "3140",
     "title": "User Experience Methods",
-    "description": "Focuses\ufffdon the various methods used to create and enhance user experiences with technology. Incorporating elements of design thinking, this course equips students with a comprehensive toolkit to systematically identify, empathize with, and address user needs, preferences, and pain points. Students will explore an array of user-centric research methodologies, such as focus groups, user personas, and journey mapping, to gain an understanding of the target audience. They will practice heuristic evaluations, usability testing, and A/B testing to assess and refine interfaces, ensuring optimal usability and satisfaction. Through hands-on projects and case studies, students will employ design thinking processes, fostering creativity, collaboration, and iterative problem-solving to innovate and reiterate user interfaces. By the end of the course, students will have mastered a diverse range of UX methods and proficiency in selecting the most appropriate techniques for various design challenges,\ufffdpositioning them to excel in the dynamic and user-centered field of UX design.",
+    "description": "Focuses on the various methods used to create and enhance user experiences with technology. Incorporating elements of design thinking, this course equips students with a comprehensive toolkit to systematically identify, empathize with, and address user needs, preferences, and pain points. Students will explore an array of user-centric research methodologies, such as focus groups, user personas, and journey mapping, to gain an understanding of the target audience. They will practice heuristic evaluations, usability testing, and A/B testing to assess and refine interfaces, ensuring optimal usability and satisfaction. Through hands-on projects and case studies, students will employ design thinking processes, fostering creativity, collaboration, and iterative problem-solving to innovate and reiterate user interfaces. By the end of the course, students will have mastered a diverse range of UX methods and proficiency in selecting the most appropriate techniques for various design challenges, positioning them to excel in the dynamic and user-centered field of UX design.",
     "credit_hours": 3
   },
   {
@@ -1405,7 +1405,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "3200",
     "title": "Intro to Info Security & Priv",
-    "description": "An introductory overview of key issues and solutions for information security and privacy.\ufffd Topics include: security concepts and mechanisms; security technologies; authentication mechanisms; mandatory and discretionary controls; basic cryptography and its applications; intrusion detection and prevention; information systems assurance; anonymity and privacy issues for information systems.",
+    "description": "An introductory overview of key issues and solutions for information security and privacy. Topics include: security concepts and mechanisms; security technologies; authentication mechanisms; mandatory and discretionary controls; basic cryptography and its applications; intrusion detection and prevention; information systems assurance; anonymity and privacy issues for information systems.",
     "credit_hours": 3
   },
   {
@@ -1441,7 +1441,7 @@ export const mockCourses = [
     "credit_hours": 3
   },
   {
-    "course_id": "c-108",
+    "course_id": "c-itis-3310",
     "alpha_code": "ITIS",
     "numeric_code": "3310",
     "title": "Software Arch & Design",
@@ -1509,7 +1509,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4214",
     "title": "Usable Security and Privacy",
-    "description": "People are often considered the weakest link in security and privacy systems. However, this does not mean that people are at fault. Instead, systems themselves are not designed around users' conceptions and behaviors with regard to security and privacy. Thus, how people interact with current applications is critical to a system's overall security and privacy. This course provides an\ufffdintroduction to the usability and user interface issues related to a variety of security and privacy technologies and tools. Students will examine\ufffdthe security and privacy implications of users' behaviors with applications, and design guidelines for improving both the security and usability of those mechanisms. Prior courses in security and privacy or human-centered computing are a plus.\ufffd",
+    "description": "People are often considered the weakest link in security and privacy systems. However, this does not mean that people are at fault. Instead, systems themselves are not designed around users' conceptions and behaviors with regard to security and privacy. Thus, how people interact with current applications is critical to a system's overall security and privacy. This course provides an introduction to the usability and user interface issues related to a variety of security and privacy technologies and tools. Students will examine the security and privacy implications of users' behaviors with applications, and design guidelines for improving both the security and usability of those mechanisms. Prior courses in security and privacy or human-centered computing are a plus.",
     "credit_hours": 3
   },
   {
@@ -1525,7 +1525,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4246",
     "title": "Competitive Cyber Defense",
-    "description": "Hands-on experience with designing, deploying, securing, and defending enterprise network services.\ufffd Topics include: securing network communication, single sign-on services, firewall and IDS deployment, security policy design and development, log analysis, securing critical network infrastructure, and network access control policies.\ufffd Students are expected to demonstrate their ability to defend these services against adversary attacks.",
+    "description": "Hands-on experience with designing, deploying, securing, and defending enterprise network services. Topics include: securing network communication, single sign-on services, firewall and IDS deployment, security policy design and development, log analysis, securing critical network infrastructure, and network access control policies. Students are expected to demonstrate their ability to defend these services against adversary attacks.",
     "credit_hours": 3
   },
   {
@@ -1533,7 +1533,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4250",
     "title": "Computer Forensics",
-    "description": "The identification, extraction, documentation, interpretation, and preservation of computer media for evidentiary purposes and/or root cause analysis. Topics include: techniques for discovering digital evidence; responding to electronic incidents; tracking communications through networks; understanding electronic media, crypto-literacy, data hiding, hostile code and Windows\ufffd and UNIX\ufffd system forensics; and the role of forensics in the digital environment.",
+    "description": "The identification, extraction, documentation, interpretation, and preservation of computer media for evidentiary purposes and/or root cause analysis. Topics include: techniques for discovering digital evidence; responding to electronic incidents; tracking communications through networks; understanding electronic media, crypto-literacy, data hiding, hostile code and Windows and UNIX system forensics; and the role of forensics in the digital environment.",
     "credit_hours": 3
   },
   {
@@ -1541,7 +1541,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4260",
     "title": "Introduction to Security Analytics",
-    "description": "Focuses on security related sense-making and decision-making based on data analytics techniques. Topics include:\ufffd data cleaning and storage techniques, introduction to R, clustering analysis and statistical inference for security; log analysis; event correlation, anomaly detection, cyber threat intelligence, and use of public cybersecurity information resources.",
+    "description": "Focuses on security related sense-making and decision-making based on data analytics techniques. Topics include: data cleaning and storage techniques, introduction to R, clustering analysis and statistical inference for security; log analysis; event correlation, anomaly detection, cyber threat intelligence, and use of public cybersecurity information resources.",
     "credit_hours": 3
   },
   {
@@ -1549,7 +1549,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4261",
     "title": "Introduction to Secured Cloud Computing",
-    "description": "Design and deployment of secure and robust cloud computing solutions. Instructions will rely on hands-on labs.\ufffdIt focuses on selecting appropriate components in the cloud and securely configuring them to support a specific application.",
+    "description": "Design and deployment of secure and robust cloud computing solutions. Instructions will rely on hands-on labs. It focuses on selecting appropriate components in the cloud and securely configuring them to support a specific application.",
     "credit_hours": 3
   },
   {
@@ -1557,7 +1557,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4270",
     "title": "Artificial Intelligence Risk Management",
-    "description": "Understand risks of AI in enterprise applications and risk mitigation methods. Topics covered include: AI risk frameworks, AI governance, threat modeling and detection, risks in data pipelines, risks in integration and adoption,\ufffdand risks in maintenance of AI based applications.",
+    "description": "Understand risks of AI in enterprise applications and risk mitigation methods. Topics covered include: AI risk frameworks, AI governance, threat modeling and detection, risks in data pipelines, risks in integration and adoption, and risks in maintenance of AI based applications.",
     "credit_hours": 3
   },
   {
@@ -1581,7 +1581,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4350",
     "title": "Design Prototyping",
-    "description": "Introduction to theory and approaches\ufffdfor rapid\ufffdprototyping\ufffdin interface design. Explores theoretical constructs behind rapid prototyping and how it relates to Human-Computer Interaction. \ufffdStudents study evolutionary prototyping. This begins\ufffdwith low fidelity prototyping techniques\ufffdsuch sketching and paper prototyping, and progressively\ufffditerate through higher fidelity prototyping techniques\ufffdusing digital tools.\ufffd\ufffdIn addition to software prototyping, the course also provides an\ufffdintroduction to physical prototyping.",
+    "description": "Introduction to theory and approaches for rapid prototyping in interface design. Explores theoretical constructs behind rapid prototyping and how it relates to Human-Computer Interaction. Students study evolutionary prototyping. This begins with low fidelity prototyping techniques such sketching and paper prototyping, and progressively iterate through higher fidelity prototyping techniques using digital tools. In addition to software prototyping, the course also provides an introduction to physical prototyping.",
     "credit_hours": 3
   },
   {
@@ -1589,7 +1589,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4353",
     "title": "Social Technology Design",
-    "description": "Social media platforms such as Wikipedia, Facebook, TikTok, Discord, Twitch, and YouTube are among the most popular in the world. They feature some of the most interesting social interactions and social dynamics that continue to fascinate computing and informatics researchers. This course will examine designs for these and other technologies, principles of online communities, and the social impact of spending at least part of our lives online. Students will summarize and reflect on many online readings, participate in in-class activities and discussion, give in-class presentations, and complete 2-3 assignments and a small-group project. This course does not require any technical or design experience. However, skills in statistical data analysis, machine learning, programming, social-behavioral sciences, or interaction design are a plus.\ufffd",
+    "description": "Social media platforms such as Wikipedia, Facebook, TikTok, Discord, Twitch, and YouTube are among the most popular in the world. They feature some of the most interesting social interactions and social dynamics that continue to fascinate computing and informatics researchers. This course will examine designs for these and other technologies, principles of online communities, and the social impact of spending at least part of our lives online. Students will summarize and reflect on many online readings, participate in in-class activities and discussion, give in-class presentations, and complete 2-3 assignments and a small-group project. This course does not require any technical or design experience. However, skills in statistical data analysis, machine learning, programming, social-behavioral sciences, or interaction design are a plus.",
     "credit_hours": 3
   },
   {
@@ -1597,7 +1597,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4355",
     "title": "Accessible Design and Implementation",
-    "description": "Introduction to foundational principles of accessibility, as well as accessible practices in design and development of computing interfaces and applications. Accessibility focuses on enabling as many people as possible to use facilities, systems, and services, even when some people's abilities are limited in some way, such as for persons with disabilities. \ufffdProactive design and development to support different ways of interacting with computing applications provides broader access and better experiences for more users. \ufffdThis course provides a foundational understanding of disability and assistive technology, legal considerations, and best practices for accessible design and development in computing applications.",
+    "description": "Introduction to foundational principles of accessibility, as well as accessible practices in design and development of computing interfaces and applications. Accessibility focuses on enabling as many people as possible to use facilities, systems, and services, even when some people's abilities are limited in some way, such as for persons with disabilities. Proactive design and development to support different ways of interacting with computing applications provides broader access and better experiences for more users. This course provides a foundational understanding of disability and assistive technology, legal considerations, and best practices for accessible design and development in computing applications.",
     "credit_hours": 3
   },
   {
@@ -1605,7 +1605,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4358",
     "title": "Physical Computing",
-    "description": "Physical computing considers tangible, embedded, and embodied ways that computing systems can interact directly with people and the physical world, such as in smart products and environments, wearable computing, or Internet of Things devices. \ufffdThis involves the design and development of physical forms using digital fabrication approaches, such as 3D printing, laser cutting, or Computer Numerical Control (CNC) techniques. \ufffdIt also involves the design and development of interactive systems that interact through physical forms by employing physical / sensory inputs and outputs. \ufffdThe course provides foundations in digital design and digital fabrication, small computing systems and programming, physical prototyping with sensors and effectors, as well as elements of user experience design for tangible computing systems.",
+    "description": "Physical computing considers tangible, embedded, and embodied ways that computing systems can interact directly with people and the physical world, such as in smart products and environments, wearable computing, or Internet of Things devices. This involves the design and development of physical forms using digital fabrication approaches, such as 3D printing, laser cutting, or Computer Numerical Control (CNC) techniques. It also involves the design and development of interactive systems that interact through physical forms by employing physical / sensory inputs and outputs. The course provides foundations in digital design and digital fabrication, small computing systems and programming, physical prototyping with sensors and effectors, as well as elements of user experience design for tangible computing systems.",
     "credit_hours": 3
   },
   {
@@ -1613,7 +1613,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4360",
     "title": "Human-Centered Artificial Intelligence",
-    "description": "Explores the intersection of artificial intelligence and human-centered design, equipping students with the knowledge and skills to develop AI systems that are not only technically advanced but also ethical, responsible, and human-centric. Through a blend of theory and practical application, students will learn about AI technologies, ethical considerations, and methods for incorporating human perspectives. They will learn to create AI systems that align with user needs and societal values, applying principles of transparency, fairness, and accountability. The course covers key topics such as interpretability, bias mitigation, and user-centered AI interface design. Additionally, students will engage in real-world case studies and projects, where they will develop AI solutions that address genuine human needs while navigating the complexities of AI ethics.\ufffd",
+    "description": "Explores the intersection of artificial intelligence and human-centered design, equipping students with the knowledge and skills to develop AI systems that are not only technically advanced but also ethical, responsible, and human-centric. Through a blend of theory and practical application, students will learn about AI technologies, ethical considerations, and methods for incorporating human perspectives. They will learn to create AI systems that align with user needs and societal values, applying principles of transparency, fairness, and accountability. The course covers key topics such as interpretability, bias mitigation, and user-centered AI interface design. Additionally, students will engage in real-world case studies and projects, where they will develop AI solutions that address genuine human needs while navigating the complexities of AI ethics.",
     "credit_hours": 3
   },
   {
@@ -1621,7 +1621,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4390",
     "title": "Interaction Design Projects",
-    "description": "Project-based learning development of the skills essential for designing and implementing innovative and user-centric digital experiences. Students will learn to design low and high-fidelity prototypes, leveraging versatile platforms, to conceptualize and iterate on interactive solutions, and implementing\ufffduser interfaces using libraries such as ReactJS, gaining proficiency in creating responsive and engaging web applications. Emphasizing collaboration, students will work in teams on a semester-long project, integrating ethical principles and usability considerations into their designs.\ufffd",
+    "description": "Project-based learning development of the skills essential for designing and implementing innovative and user-centric digital experiences. Students will learn to design low and high-fidelity prototypes, leveraging versatile platforms, to conceptualize and iterate on interactive solutions, and implementing user interfaces using libraries such as ReactJS, gaining proficiency in creating responsive and engaging web applications. Emphasizing collaboration, students will work in teams on a semester-long project, integrating ethical principles and usability considerations into their designs.",
     "credit_hours": 3
   },
   {
@@ -1629,7 +1629,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "4420",
     "title": "Usable Security and Privacy",
-    "description": "Much of the work into security and privacy solutions ignore a critical element - the human who must interact with those solutions.&nbsp; In this course, privacy and security from a user-centered point of view is investigated.&nbsp; How do people think about privacy and security?&nbsp; How do they interact with current applications and solutions?&nbsp; What should be considered in designing user-friendly security systems?&nbsp; A variety of usability and user-interface issues related to privacy and security, as well as an examination of potential designs and solutions, are introduced.&nbsp;",
+    "description": "Much of the work into security and privacy solutions ignore a critical element - the human who must interact with those solutions. In this course, privacy and security from a user-centered point of view is investigated. How do people think about privacy and security? How do they interact with current applications and solutions? What should be considered in designing user-friendly security systems? A variety of usability and user-interface issues related to privacy and security, as well as an examination of potential designs and solutions, are introduced.",
     "credit_hours": 3
   },
   {
@@ -1669,7 +1669,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5135",
     "title": "Web-based Application Design and Development",
-    "description": "Students learn to design and develop interactive webpages with significant focus on programming.\ufffd Topics include: components of a web application, web design, and development guidelines, coding with programming languages used for web applications, manipulation of the Document Object Model (DOM), event-driven programming, asynchronous exchange of data, and web accessibility.\ufffd By the end of the course, students develop an interactive and accessible website with practical intent.\ufffd",
+    "description": "Students learn to design and develop interactive webpages with significant focus on programming. Topics include: components of a web application, web design, and development guidelines, coding with programming languages used for web applications, manipulation of the Document Object Model (DOM), event-driven programming, asynchronous exchange of data, and web accessibility. By the end of the course, students develop an interactive and accessible website with practical intent.",
     "credit_hours": 3
   },
   {
@@ -1717,7 +1717,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5246",
     "title": "Competitive Cyber Defense",
-    "description": "Hands-on experience with designing, deploying, securing, and defending enterprise network services.\ufffd Topics include: securing network communication, single-sign-on services, firewall and IDS deployment, security policy design and development, log analysis, securing critical network infrastructure, network access control policies, penetration testing tools, secure information flow, and secrets management.\ufffd Students are expected to demonstrate their ability to defend these services against adversary attacks.",
+    "description": "Hands-on experience with designing, deploying, securing, and defending enterprise network services. Topics include: securing network communication, single-sign-on services, firewall and IDS deployment, security policy design and development, log analysis, securing critical network infrastructure, network access control policies, penetration testing tools, secure information flow, and secrets management. Students are expected to demonstrate their ability to defend these services against adversary attacks.",
     "credit_hours": 3
   },
   {
@@ -1725,7 +1725,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5250",
     "title": "Computer Forensics",
-    "description": "digital evidence; responding to electronic incidents; tracking communications through networks; understanding electronic media, crypto-literacy, data hiding, hostile code, and Windows\ufffd and UNIX\ufffd system forensics; and the role of forensics in the digital environment.",
+    "description": "digital evidence; responding to electronic incidents; tracking communications through networks; understanding electronic media, crypto-literacy, data hiding, hostile code, and Windows and UNIX system forensics; and the role of forensics in the digital environment.",
     "credit_hours": 3
   },
   {
@@ -1733,7 +1733,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5260",
     "title": "Introduction to Security Analytics",
-    "description": "Focuses on security-related sense-making and decision-making based on data analytics techniques.\ufffdTopics include: data cleaning and storage techniques, IDS/IPS, machine learning for security; log analysis; event correlation, anomaly detection, cyber threat intelligence, and use of public cybersecurity information resources.",
+    "description": "Focuses on security-related sense-making and decision-making based on data analytics techniques. Topics include: data cleaning and storage techniques, IDS/IPS, machine learning for security; log analysis; event correlation, anomaly detection, cyber threat intelligence, and use of public cybersecurity information resources.",
     "credit_hours": 3
   },
   {
@@ -1749,7 +1749,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5270",
     "title": "Artificial Intelligence Risk Management",
-    "description": "Understand risks of AI in enterprise applications and risk mitigation methods. Topics covered include: AI risk frameworks, AI governance, threat modeling and detection, risks in data pipelines, risks in integration and adoption,\ufffdand risks in maintenance of AI based applications.\ufffd",
+    "description": "Understand risks of AI in enterprise applications and risk mitigation methods. Topics covered include: AI risk frameworks, AI governance, threat modeling and detection, risks in data pipelines, risks in integration and adoption, and risks in maintenance of AI based applications.",
     "credit_hours": 3
   },
   {
@@ -1765,7 +1765,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5280",
     "title": "Advanced Mobile App Dev",
-    "description": "Exploration of a wide range of mobile application development concepts, frameworks, and patterns.\ufffd Introduction to real world mobile application projects in partnership with university and industrial partners, as well as Agile Development concepts and up-to-date Agile and team management tools.\ufffd The course is project-based; students are paired with a subject matter\ufffdexpert and work on a single project throughout the semester, which is expected to result in a functioning mobile app prototype.",
+    "description": "Exploration of a wide range of mobile application development concepts, frameworks, and patterns. Introduction to real world mobile application projects in partnership with university and industrial partners, as well as Agile Development concepts and up-to-date Agile and team management tools. The course is project-based; students are paired with a subject matter expert and work on a single project throughout the semester, which is expected to result in a functioning mobile app prototype.",
     "credit_hours": 3
   },
   {
@@ -1781,7 +1781,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5331",
     "title": "Web-based Mobile & IoT Firmware Security",
-    "description": "An introduction to recent security topics in web-based mobile and Internet of Things (IoT) software security.\ufffd Explores vulnerability types, development of vulnerable app testbeds, exploit creation, and software defenses.",
+    "description": "An introduction to recent security topics in web-based mobile and Internet of Things (IoT) software security. Explores vulnerability types, development of vulnerable app testbeds, exploit creation, and software defenses.",
     "credit_hours": 3
   },
   {
@@ -1789,7 +1789,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5350",
     "title": "Design Prototyping",
-    "description": "Introduction to theory and approaches for rapid prototyping in interface design. Explores theoretical constructs behind rapid prototyping and how it relates to Human-Computer Interaction.\ufffd Students study evolutionary prototyping. This begins with low fidelity prototyping techniques such sketching and paper prototyping, and progressively iterate through higher fidelity prototyping techniques using digital tools.\ufffd In addition to software prototyping, the course also provides an introduction to physical prototyping.",
+    "description": "Introduction to theory and approaches for rapid prototyping in interface design. Explores theoretical constructs behind rapid prototyping and how it relates to Human-Computer Interaction. Students study evolutionary prototyping. This begins with low fidelity prototyping techniques such sketching and paper prototyping, and progressively iterate through higher fidelity prototyping techniques using digital tools. In addition to software prototyping, the course also provides an introduction to physical prototyping.",
     "credit_hours": 3
   },
   {
@@ -1805,7 +1805,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5355",
     "title": "Accessible Design and Implementation",
-    "description": "Introduction to foundational principles of accessibility, as well as accessible practices in design and development of computing interfaces and applications. Accessibility focuses on enabling as many people as possible to use facilities, systems, and services, even when some people's abilities are limited in some way, such as for persons with disabilities. \ufffdProactive design and development to support different ways of interacting with computing applications provides broader access and better experiences for more users. \ufffdThis course provides a foundational understanding of disability and assistive technology, legal considerations, and best practices for accessible design and development in computing applications.",
+    "description": "Introduction to foundational principles of accessibility, as well as accessible practices in design and development of computing interfaces and applications. Accessibility focuses on enabling as many people as possible to use facilities, systems, and services, even when some people's abilities are limited in some way, such as for persons with disabilities. Proactive design and development to support different ways of interacting with computing applications provides broader access and better experiences for more users. This course provides a foundational understanding of disability and assistive technology, legal considerations, and best practices for accessible design and development in computing applications.",
     "credit_hours": 3
   },
   {
@@ -1813,7 +1813,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5358",
     "title": "Physical Computing",
-    "description": "Physical computing considers tangible, embedded, and embodied ways that computing systems can interact directly with people and the physical world, such as in smart products and environments, wearable computing, or Internet of Things devices. \ufffdThis involves the design and development of physical forms using digital fabrication approaches, such as 3D printing, laser cutting, or Computer Numerical Control (CNC) techniques. \ufffdIt also involves the design and development of interactive systems that interact through physical forms by employing physical / sensory inputs and outputs. \ufffdThe course provides foundations in digital design and digital fabrication, small computing systems and programming, physical prototyping with sensors and effectors, as well as elements of user experience design for tangible computing systems.",
+    "description": "Physical computing considers tangible, embedded, and embodied ways that computing systems can interact directly with people and the physical world, such as in smart products and environments, wearable computing, or Internet of Things devices. This involves the design and development of physical forms using digital fabrication approaches, such as 3D printing, laser cutting, or Computer Numerical Control (CNC) techniques. It also involves the design and development of interactive systems that interact through physical forms by employing physical / sensory inputs and outputs. The course provides foundations in digital design and digital fabrication, small computing systems and programming, physical prototyping with sensors and effectors, as well as elements of user experience design for tangible computing systems.",
     "credit_hours": 3
   },
   {
@@ -1829,7 +1829,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "5390",
     "title": "Interaction Design Projects",
-    "description": "Students will engage in project-based learning developing the skills essential for designing and implementing innovative and user-centric digital experiences. Students will learn to design low and high-fidelity prototypes, leveraging versatile platforms, to conceptualize and iterate on interactive solutions. Building on this foundation, they will learn to implement user interfaces using ReactJS, gaining proficiency in creating responsive and engaging web applications. Emphasizing collaboration, students will work in teams on a semester-long project, integrating ethical principles and usability considerations into their designs.\ufffd",
+    "description": "Students will engage in project-based learning developing the skills essential for designing and implementing innovative and user-centric digital experiences. Students will learn to design low and high-fidelity prototypes, leveraging versatile platforms, to conceptualize and iterate on interactive solutions. Building on this foundation, they will learn to implement user interfaces using ReactJS, gaining proficiency in creating responsive and engaging web applications. Emphasizing collaboration, students will work in teams on a semester-long project, integrating ethical principles and usability considerations into their designs.",
     "credit_hours": 3
   },
   {
@@ -1845,7 +1845,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6110",
     "title": "Agent-Based Modeling",
-    "description": "Discusses the definition of an agent-based model, the components of a model, the implementation of a model, the comparison of an agent-based model to an equation?based model, the relationship to complex adaptive systems, and the details of how to use NetLogo to actually implement a model.\ufffd Identifies when agent-based modeling is preferred over equation-based modeling.\ufffd Also describes similarities and differences between the two techniques. After taking this course, students, once a complex adaptive system has been identified, are able to identify a suitable environment for a model, identify the key agents of the system, identify the key behaviors of those agents, and implement a model to illustrate the complex adaptive nature of the system with NetLogo.",
+    "description": "Discusses the definition of an agent-based model, the components of a model, the implementation of a model, the comparison of an agent-based model to an equation?based model, the relationship to complex adaptive systems, and the details of how to use NetLogo to actually implement a model. Identifies when agent-based modeling is preferred over equation-based modeling. Also describes similarities and differences between the two techniques. After taking this course, students, once a complex adaptive system has been identified, are able to identify a suitable environment for a model, identify the key agents of the system, identify the key behaviors of those agents, and implement a model to illustrate the complex adaptive nature of the system with NetLogo.",
     "credit_hours": 3
   },
   {
@@ -1877,7 +1877,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6162",
     "title": "Knowledge Discovery in Databases",
-    "description": "Exploration of the entire knowledge discovery process. \ufffdTopics include: setting up a problem, data preprocessing and warehousing, data mining in search for knowledge, knowledge evaluation, visualization and application in decision making. \ufffdA broad range of systems, such as OLAP, LERS, DatalogicR+, C4.5, AQ15, Forty-Niner, CN2, QRAS, and discretization algorithms are also covered.",
+    "description": "Exploration of the entire knowledge discovery process. Topics include: setting up a problem, data preprocessing and warehousing, data mining in search for knowledge, knowledge evaluation, visualization and application in decision making. A broad range of systems, such as OLAP, LERS, DatalogicR+, C4.5, AQ15, Forty-Niner, CN2, QRAS, and discretization algorithms are also covered.",
     "credit_hours": 3
   },
   {
@@ -1909,7 +1909,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6180",
     "title": "Foundations of Health Informatics",
-    "description": "An overview of foundational concepts and methods in healthcare systems, technologies, and policies that are critical for successful research in health informatics. \ufffdStudents explore recurring themes, issues, and applications most frequently encountered in the field. \ufffdThe course is both technical and rigorous, and will involve both theoretical analysis and substantial projects. \ufffdTopic include: \ufffdan overview of issues, systems and technologies in health informatics and in-depth discussion of data standards, data integration, data analytics, and evaluation methods.\ufffd Students who take this course gain the skills and knowledge necessary to conduct research in health informatics.",
+    "description": "An overview of foundational concepts and methods in healthcare systems, technologies, and policies that are critical for successful research in health informatics. Students explore recurring themes, issues, and applications most frequently encountered in the field. The course is both technical and rigorous, and will involve both theoretical analysis and substantial projects. Topic include: an overview of issues, systems and technologies in health informatics and in-depth discussion of data standards, data integration, data analytics, and evaluation methods. Students who take this course gain the skills and knowledge necessary to conduct research in health informatics.",
     "credit_hours": 3
   },
   {
@@ -1981,7 +1981,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6252",
     "title": "Security and Privacy as Economics",
-    "description": "Economics of cybersecurity\ufffdaddresses structural incentive design, behavioral,\ufffdand organizational challenges in cybersecurity. Basic economic theories and methods are applied to classic failures, enduring problems, and specific current incidents in cybersecurity and privacy.",
+    "description": "Economics of cybersecurity addresses structural incentive design, behavioral, and organizational challenges in cybersecurity. Basic economic theories and methods are applied to classic failures, enduring problems, and specific current incidents in cybersecurity and privacy.",
     "credit_hours": 3
   },
   {
@@ -1989,7 +1989,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6260",
     "title": "Quantum Information Theory",
-    "description": "The fundamental concepts and algorithms\ufffdof quantum mechanics, quantum computation, quantum information theory, and post quantum cryptography.\ufffd Topics include: quantum mechanics, quantum states, quantum entanglement, quantum measurement,\ufffdqubits, quantum computation, universal quantum gates, reversible computation, quantum algorithms, quantum Fourier transform, quantum search, quantum computers, quantum noise and quantum operations, quantum error-correction, and post-quantum cryptography.",
+    "description": "The fundamental concepts and algorithms of quantum mechanics, quantum computation, quantum information theory, and post quantum cryptography. Topics include: quantum mechanics, quantum states, quantum entanglement, quantum measurement, qubits, quantum computation, universal quantum gates, reversible computation, quantum algorithms, quantum Fourier transform, quantum search, quantum computers, quantum noise and quantum operations, quantum error-correction, and post-quantum cryptography.",
     "credit_hours": 3
   },
   {
@@ -1997,7 +1997,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6268",
     "title": "Wireless Network Security",
-    "description": "Introduction to the state-of-art techniques in wireless security.\ufffd Topics include: Secure and resilient data aggregation, Key pre-distribution and management, Security in group communication, Trust establishment and management, Denial-of-service attacks, Secure routing, Secure localization and information privacy, and more.\ufffd The application environments cover mobile ad hoc networks, sensor networks, Internet of Things, Cyber Physical Systems, and Cellular Networks.\ufffd",
+    "description": "Introduction to the state-of-art techniques in wireless security. Topics include: Secure and resilient data aggregation, Key pre-distribution and management, Security in group communication, Trust establishment and management, Denial-of-service attacks, Secure routing, Secure localization and information privacy, and more. The application environments cover mobile ad hoc networks, sensor networks, Internet of Things, Cyber Physical Systems, and Cellular Networks.",
     "credit_hours": 3
   },
   {
@@ -2013,7 +2013,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6300",
     "title": "Human-Centered Design",
-    "description": "Introduces and provides experience in concepts and methods for human-computer interaction, with an emphasis on methods for human-centered design and evaluation of user experiences with IT.\ufffd Topics include: design principles, need finding, design prototypes, and evaluation of interaction designs to make them compatible with human capabilities and expectation.",
+    "description": "Introduces and provides experience in concepts and methods for human-computer interaction, with an emphasis on methods for human-centered design and evaluation of user experiences with IT. Topics include: design principles, need finding, design prototypes, and evaluation of interaction designs to make them compatible with human capabilities and expectation.",
     "credit_hours": 3
   },
   {
@@ -2053,7 +2053,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6328",
     "title": "Systems Dynamics",
-    "description": "Introduction to systems thinking and the systems dynamics world view, tools for eliciting and mapping the structure and dynamics of complex systems, tools for modeling and simulation of complex systems, and procedures for testing and improving models. \ufffdHelps students outline and evaluate dynamic relationships and factors that influence organizations' performance, market position, decision-making, and policy evaluations. \ufffdIntegrates concepts across information systems, computer science, business, engineering, economics, and social sciences.\ufffd Based on 3-hour weekly lectures and hands-on project assignment.",
+    "description": "Introduction to systems thinking and the systems dynamics world view, tools for eliciting and mapping the structure and dynamics of complex systems, tools for modeling and simulation of complex systems, and procedures for testing and improving models. Helps students outline and evaluate dynamic relationships and factors that influence organizations' performance, market position, decision-making, and policy evaluations. Integrates concepts across information systems, computer science, business, engineering, economics, and social sciences. Based on 3-hour weekly lectures and hands-on project assignment.",
     "credit_hours": 3
   },
   {
@@ -2069,7 +2069,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6336",
     "title": "Software Engineering for AI-Enabled Systems",
-    "description": "Bridges software engineering and AI development, focusing on key aspects such as understanding AI model requirements and system constraints. It emphasizes strategically planning AI component integration, including modern generative AI components such as LLMs, within AI-enabled systems. Topics cover the deployment of AI applications via APIs, connecting applications with tools and external resources,\ufffdimplementation of advanced architectural patterns such as Retrieval-Augmented Generation (RAG) for\ufffdefficient\ufffdfactual grounding, and the design and deployment of multi-agent systems.\ufffdThe course also ensures responsible and reliable development using machine and deep learning techniques, emphasizing the role of software architecture and quality assurance in maintaining robust models beyond accuracy across various development stages while mitigating the effects of data drift. It also highlights the importance of explainability and interpretability, moving beyond the traditional \"black box\" view of AI models, and provides hands-on experience with debugging, design considerations, and thorough system-level testing. It requires a foundational understanding of machine learning and deep learning and intermediate programming skills.\ufffd",
+    "description": "Bridges software engineering and AI development, focusing on key aspects such as understanding AI model requirements and system constraints. It emphasizes strategically planning AI component integration, including modern generative AI components such as LLMs, within AI-enabled systems. Topics cover the deployment of AI applications via APIs, connecting applications with tools and external resources, implementation of advanced architectural patterns such as Retrieval-Augmented Generation (RAG) for efficient factual grounding, and the design and deployment of multi-agent systems. The course also ensures responsible and reliable development using machine and deep learning techniques, emphasizing the role of software architecture and quality assurance in maintaining robust models beyond accuracy across various development stages while mitigating the effects of data drift. It also highlights the importance of explainability and interpretability, moving beyond the traditional \"black box\" view of AI models, and provides hands-on experience with debugging, design considerations, and thorough system-level testing. It requires a foundational understanding of machine learning and deep learning and intermediate programming skills.",
     "credit_hours": 3
   },
   {
@@ -2101,7 +2101,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6415",
     "title": "Cybersecurity Clinic",
-    "description": "Provides students with hands-on, experiential learning through direct engagement with a local small business, non-profit, or government organization. Students will work in teams to provide cybersecurity risk assessments under the supervision of the instructor and coaches. Graduate or advanced students may also be asked to develop new policies or to provide technical assistance. This course simulates a real-world consulting environment, emphasizing professionalism, collaborative thinking, and communication skills to address the cybersecurity challenges faced by under-resourced organizations. Students can use this as a capstone course with permission of their program director.\ufffd",
+    "description": "Provides students with hands-on, experiential learning through direct engagement with a local small business, non-profit, or government organization. Students will work in teams to provide cybersecurity risk assessments under the supervision of the instructor and coaches. Graduate or advanced students may also be asked to develop new policies or to provide technical assistance. This course simulates a real-world consulting environment, emphasizing professionalism, collaborative thinking, and communication skills to address the cybersecurity challenges faced by under-resourced organizations. Students can use this as a capstone course with permission of their program director.",
     "credit_hours": 3
   },
   {
@@ -2109,7 +2109,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6498",
     "title": "IT Internship Project",
-    "description": "This course gives academic credit for a department-approved internship during which a student completes a team-based project\ufffdwithin\ufffdan IT organization.",
+    "description": "This course gives academic credit for a department-approved internship during which a student completes a team-based project within an IT organization.",
     "credit_hours": 3
   },
   {
@@ -2117,7 +2117,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6820",
     "title": "Cybersecurity Project",
-    "description": "Focuses on the development of cybersecurity projects with an organization. Students must be employed within an organization\ufffdand propose a project they will pursue as part of their employment. Project deliverables and goals\ufffdmust be clearly described in a\ufffdsyllabus that is agreed upon between the student, faculty mentor, and an industrial advisor identified by the student prior to registering in the course. A project summary report and presentation\ufffdwill be submitted at the end of the course.\ufffd",
+    "description": "Focuses on the development of cybersecurity projects with an organization. Students must be employed within an organization and propose a project they will pursue as part of their employment. Project deliverables and goals must be clearly described in a syllabus that is agreed upon between the student, faculty mentor, and an industrial advisor identified by the student prior to registering in the course. A project summary report and presentation will be submitted at the end of the course.",
     "credit_hours": 3
   },
   {
@@ -2141,7 +2141,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "6999",
     "title": "SFS Research",
-    "description": "Research for CyberCorps Scholarship for Service (SFS) program.\ufffd",
+    "description": "Research for CyberCorps Scholarship for Service (SFS) program.",
     "credit_hours": 3
   },
   {
@@ -2157,7 +2157,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8110",
     "title": "Agent-Based Modeling",
-    "description": "Discusses the definition of an agent-based model, the components of a model, the implementation of a model, the comparison of an agent-based model to an equation?based model, the relationship to complex adaptive systems, and the details of how to use NetLogo to actually implement a model.\ufffd Identifies when agent-based modeling is preferred over equation-based modeling.\ufffd Also describes similarities and differences between the two techniques. After taking this course, students, once a complex adaptive system has been identified, are able to identify a suitable environment for a model, identify the key agents of the system, identify the key behaviors of those agents, and implement a model to illustrate the complex adaptive nature of the system with NetLogo.",
+    "description": "Discusses the definition of an agent-based model, the components of a model, the implementation of a model, the comparison of an agent-based model to an equation?based model, the relationship to complex adaptive systems, and the details of how to use NetLogo to actually implement a model. Identifies when agent-based modeling is preferred over equation-based modeling. Also describes similarities and differences between the two techniques. After taking this course, students, once a complex adaptive system has been identified, are able to identify a suitable environment for a model, identify the key agents of the system, identify the key behaviors of those agents, and implement a model to illustrate the complex adaptive nature of the system with NetLogo.",
     "credit_hours": 3
   },
   {
@@ -2197,7 +2197,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8180",
     "title": "Foundations of Health Informatics",
-    "description": "An overview of foundational concepts and methods in healthcare systems, technologies, and policies that are critical for successful research in health informatics. \ufffdStudents explore recurring themes, issues, and applications most frequently encountered in the field. \ufffdThe course is both technical and rigorous, and will involve both theoretical analysis and substantial projects. \ufffdTopic include: \ufffdan overview of issues, systems and technologies in health informatics and in-depth discussion of data standards, data integration, data analytics, and evaluation methods.\ufffd Students who take this course gain the skills and knowledge necessary to conduct research in health informatics.",
+    "description": "An overview of foundational concepts and methods in healthcare systems, technologies, and policies that are critical for successful research in health informatics. Students explore recurring themes, issues, and applications most frequently encountered in the field. The course is both technical and rigorous, and will involve both theoretical analysis and substantial projects. Topic include: an overview of issues, systems and technologies in health informatics and in-depth discussion of data standards, data integration, data analytics, and evaluation methods. Students who take this course gain the skills and knowledge necessary to conduct research in health informatics.",
     "credit_hours": 3
   },
   {
@@ -2237,7 +2237,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8230",
     "title": "Enterprise and Infrastructure Protection",
-    "description": "Methodologies, tools, and technologies that are important for protecting data and network security in both enterprises and critical infrastructures.\ufffd Topics include: the prevent-detect-response strategy for enterprise security, policies, techniques, processes and methodologies for risk assessment and management, infrastructure reconnaissance and vulnerability analysis, basics of forensics, methodologies for continuous operation and recovery from disasters.\ufffd",
+    "description": "Methodologies, tools, and technologies that are important for protecting data and network security in both enterprises and critical infrastructures. Topics include: the prevent-detect-response strategy for enterprise security, policies, techniques, processes and methodologies for risk assessment and management, infrastructure reconnaissance and vulnerability analysis, basics of forensics, methodologies for continuous operation and recovery from disasters.",
     "credit_hours": 3
   },
   {
@@ -2253,7 +2253,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8252",
     "title": "Security and Privacy as Economics",
-    "description": "Economics of cybersecurity\ufffdaddresses structural incentive design, behavioral,\ufffdand organizational challenges in cybersecurity. Basic economic theories and methods are applied to classic failures, enduring problems, and specific current incidents in cybersecurity and privacy.",
+    "description": "Economics of cybersecurity addresses structural incentive design, behavioral, and organizational challenges in cybersecurity. Basic economic theories and methods are applied to classic failures, enduring problems, and specific current incidents in cybersecurity and privacy.",
     "credit_hours": 3
   },
   {
@@ -2261,7 +2261,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8260",
     "title": "Quantum Computing",
-    "description": "The fundamental concepts and algorithms\ufffdof quantum mechanics, quantum computation, quantum information theory, and post quantum cryptography.\ufffd Topics include: quantum mechanics, quantum states, quantum entanglement, quantum measurement,\ufffdqubits, quantum computation, universal quantum gates, reversible computation, quantum algorithms, quantum Fourier transform, quantum search, quantum computers, quantum noise and quantum operations, quantum error-correction, and post-quantum cryptography.",
+    "description": "The fundamental concepts and algorithms of quantum mechanics, quantum computation, quantum information theory, and post quantum cryptography. Topics include: quantum mechanics, quantum states, quantum entanglement, quantum measurement, qubits, quantum computation, universal quantum gates, reversible computation, quantum algorithms, quantum Fourier transform, quantum search, quantum computers, quantum noise and quantum operations, quantum error-correction, and post-quantum cryptography.",
     "credit_hours": 3
   },
   {
@@ -2269,7 +2269,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8268",
     "title": "Wireless Network Security",
-    "description": "Introduction to the state-of-art techniques in wireless security.\ufffd Topics include: Secure and resilient data aggregation, Key pre-distribution and management, Security in group communication, Trust establishment and management, Denial-of-service attacks, Secure routing, Secure localization and information privacy, and more.\ufffd The application environments cover mobile ad hoc networks, sensor networks, Internet of Things, Cyber Physical Systems, and Cellular Networks.\ufffd",
+    "description": "Introduction to the state-of-art techniques in wireless security. Topics include: Secure and resilient data aggregation, Key pre-distribution and management, Security in group communication, Trust establishment and management, Denial-of-service attacks, Secure routing, Secure localization and information privacy, and more. The application environments cover mobile ad hoc networks, sensor networks, Internet of Things, Cyber Physical Systems, and Cellular Networks.",
     "credit_hours": 3
   },
   {
@@ -2277,7 +2277,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8270",
     "title": "BlockChain, Cryptocurrency, and Distributed Ledger Technologies",
-    "description": "Provides an understanding of the fundamental concepts and technologies of distributed ledger technologies (DLT), blockchains, consensus techniques, cryptocurrency, and smart contracts. \ufffdTopics include: blockchains, cryptocurrency, distributed ledger technologies, smart contract programming languages, and their applications.",
+    "description": "Provides an understanding of the fundamental concepts and technologies of distributed ledger technologies (DLT), blockchains, consensus techniques, cryptocurrency, and smart contracts. Topics include: blockchains, cryptocurrency, distributed ledger technologies, smart contract programming languages, and their applications.",
     "credit_hours": 3
   },
   {
@@ -2285,7 +2285,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8300",
     "title": "Human-Centered Design",
-    "description": "Introduces and provides experience in concepts and methods for human-computer interaction, with an emphasis on methods for human-centered design and evaluation of user experiences with IT.\ufffd Topics include: design principles, need finding, design prototypes, and evaluation of interaction designs to make them compatible with human capabilities and expectation.",
+    "description": "Introduces and provides experience in concepts and methods for human-computer interaction, with an emphasis on methods for human-centered design and evaluation of user experiences with IT. Topics include: design principles, need finding, design prototypes, and evaluation of interaction designs to make them compatible with human capabilities and expectation.",
     "credit_hours": 3
   },
   {
@@ -2325,7 +2325,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8328",
     "title": "Systems Dynamics",
-    "description": "Introduction to systems thinking and the systems dynamics world view, tools for eliciting and mapping the structure and dynamics of complex systems, tools for modeling and simulation of complex systems, and procedures for testing and improving models. \ufffdHelps students outline and evaluate dynamic relationships and factors that influence organizations' performance, market position, decision-making, and policy evaluations. \ufffdIntegrates concepts across information systems, computer science, business, engineering, economics, and social sciences.\ufffd Based on 3-hour weekly lectures and hands-on project assignment.",
+    "description": "Introduction to systems thinking and the systems dynamics world view, tools for eliciting and mapping the structure and dynamics of complex systems, tools for modeling and simulation of complex systems, and procedures for testing and improving models. Helps students outline and evaluate dynamic relationships and factors that influence organizations' performance, market position, decision-making, and policy evaluations. Integrates concepts across information systems, computer science, business, engineering, economics, and social sciences. Based on 3-hour weekly lectures and hands-on project assignment.",
     "credit_hours": 3
   },
   {
@@ -2341,7 +2341,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8336",
     "title": "Software Engineering for AI-Enabled Systems",
-    "description": "Bridges software engineering and AI development, focusing on key aspects such as understanding AI model requirements and system constraints. It emphasizes strategically planning AI component integration, including modern generative AI components such as LLMs, within AI-enabled systems. Topics cover the deployment of AI applications via APIs,connecting applications with tools and external resources,\ufffdimplementation of advanced architectural patterns such as Retrieval-Augmented Generation (RAG) for\ufffdefficient\ufffdfactual grounding, and the design and deployment of multi-agent systems.\ufffdThe course also ensures responsible and reliable development using machine and deep learning techniques, emphasizing the role of software architecture and quality assurance in maintaining robust models beyond accuracy across various development stages while mitigating the effects of data drift. It also highlights the importance of explainability and interpretability, moving beyond the traditional \"black box\" view of AI models , and provides hands-on experience with debugging, design considerations, and thorough system-level testing. It requires a foundational understanding of machine learning and deep learning and intermediate programming skills.\ufffd",
+    "description": "Bridges software engineering and AI development, focusing on key aspects such as understanding AI model requirements and system constraints. It emphasizes strategically planning AI component integration, including modern generative AI components such as LLMs, within AI-enabled systems. Topics cover the deployment of AI applications via APIs,connecting applications with tools and external resources, implementation of advanced architectural patterns such as Retrieval-Augmented Generation (RAG) for efficient factual grounding, and the design and deployment of multi-agent systems. The course also ensures responsible and reliable development using machine and deep learning techniques, emphasizing the role of software architecture and quality assurance in maintaining robust models beyond accuracy across various development stages while mitigating the effects of data drift. It also highlights the importance of explainability and interpretability, moving beyond the traditional \"black box\" view of AI models , and provides hands-on experience with debugging, design considerations, and thorough system-level testing. It requires a foundational understanding of machine learning and deep learning and intermediate programming skills.",
     "credit_hours": 3
   },
   {
@@ -2349,7 +2349,7 @@ export const mockCourses = [
     "alpha_code": "ITIS",
     "numeric_code": "8350",
     "title": "Rapid Prototyping with HCI Design Patterns",
-    "description": "Designed to teach the Rapid Prototyping Design Patterns process. \ufffdAn active learning course designed to expose students to the many forms of rapid prototyping software and devices. \ufffdThe focus is on the use of common design patterns and how to represent them quickly and inexpensively for the purpose of allowing many rapid design iterations prior to the coding of solutions. \ufffdThis course can be considered a communication course where communication between designers and developers occurs through prototyped artifacts and accompanying documentation. \ufffdDesign patterns can be considered the vocabulary of interaction and interface design, and so learning this vocabulary is an important aspect of the course. \ufffdPrototyping in this course spans all types of devices and platforms: desktop, mobile, web, tabletop, tablet, etc. \ufffdThe theory of rapid prototyping is covered in video lectures that are consumed as part of the student's preparation outside of class. \ufffdClass time is devoted to hands-on practice of the various rapid prototyping methods. \ufffdAssignments involve applying the techniques learned in class to a variety of problem spaces and platforms, and the peer-critique of other student's designs. \ufffdEvaluation is based on both understanding of the theory and on the methodological skills gained, as demonstrated through the individual or paired assignments. \ufffdStudents are also expected to write a scholarly article that examines some aspect of prototyping as a part of the design process.",
+    "description": "Designed to teach the Rapid Prototyping Design Patterns process. An active learning course designed to expose students to the many forms of rapid prototyping software and devices. The focus is on the use of common design patterns and how to represent them quickly and inexpensively for the purpose of allowing many rapid design iterations prior to the coding of solutions. This course can be considered a communication course where communication between designers and developers occurs through prototyped artifacts and accompanying documentation. Design patterns can be considered the vocabulary of interaction and interface design, and so learning this vocabulary is an important aspect of the course. Prototyping in this course spans all types of devices and platforms: desktop, mobile, web, tabletop, tablet, etc. The theory of rapid prototyping is covered in video lectures that are consumed as part of the student's preparation outside of class. Class time is devoted to hands-on practice of the various rapid prototyping methods. Assignments involve applying the techniques learned in class to a variety of problem spaces and platforms, and the peer-critique of other student's designs. Evaluation is based on both understanding of the theory and on the methodological skills gained, as demonstrated through the individual or paired assignments. Students are also expected to write a scholarly article that examines some aspect of prototyping as a part of the design process.",
     "credit_hours": 3
   },
   {
@@ -2373,7 +2373,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "1200",
     "title": "Freshman Seminar",
-    "description": "An introductory course designed to engage students in the process of learning about the University, as well as the College of Computing and Informatics in order to prepare each individual to be a successful student, leader, and individual throughout their collegiate experience.\ufffd The course lays a foundation of awareness, strategies and processes for successful transition into college.\ufffd The development of learning skills, time management skills, leadership skills and other life skills necessary for college success are emphasized.",
+    "description": "An introductory course designed to engage students in the process of learning about the University, as well as the College of Computing and Informatics in order to prepare each individual to be a successful student, leader, and individual throughout their collegiate experience. The course lays a foundation of awareness, strategies and processes for successful transition into college. The development of learning skills, time management skills, leadership skills and other life skills necessary for college success are emphasized.",
     "credit_hours": 1
   },
   {
@@ -2397,7 +2397,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "1501",
     "title": "Global Social Science: The Interconnected World of Technology",
-    "description": "All Global Theme courses explore the central, unifying question of what it means to be a citizen of the world. Through the study of one or more different peoples, societies or cultures across the globe students will be able to better understand themselves as part of a complex, interconnected world.\ufffdThis course is a survey of global topics related to technology and digital citizenship. Issues covered will examine past, current, and future global technologies, recognizing fact from fiction online, using technology to engage in global change, being respectful of people with differing viewpoints, equity of access to resources, global digital laws, and digital literacy.\ufffd",
+    "description": "All Global Theme courses explore the central, unifying question of what it means to be a citizen of the world. Through the study of one or more different peoples, societies or cultures across the globe students will be able to better understand themselves as part of a complex, interconnected world. This course is a survey of global topics related to technology and digital citizenship. Issues covered will examine past, current, and future global technologies, recognizing fact from fiction online, using technology to engage in global change, being respectful of people with differing viewpoints, equity of access to resources, global digital laws, and digital literacy.",
     "credit_hours": 3
   },
   {
@@ -2405,7 +2405,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "1600",
     "title": "Computing Professionals",
-    "description": "An introduction to becoming a computing professional. Students learn about setting goals, defining their dream career, becoming a part of the University, planning coursework, building network, managing time, and working in a team. \ufffdAdditionally, guest speakers and industry panels discuss and explain aspects of a professional career in IT-related fields. \ufffdThroughout the course, students build a professional profile including their goals, values, dream career, student organizations, coding skills, communication skills, curriculum plan, professional network, a team TED talk, resume, and a 30-second elevator pitch.",
+    "description": "An introduction to becoming a computing professional. Students learn about setting goals, defining their dream career, becoming a part of the University, planning coursework, building network, managing time, and working in a team. Additionally, guest speakers and industry panels discuss and explain aspects of a professional career in IT-related fields. Throughout the course, students build a professional profile including their goals, values, dream career, student organizations, coding skills, communication skills, curriculum plan, professional network, a team TED talk, resume, and a 30-second elevator pitch.",
     "credit_hours": 2
   },
   {
@@ -2429,7 +2429,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "2175",
     "title": "Logic and Algorithms",
-    "description": "A study of discreet mathematical concepts.\ufffd Introduction to propositional calculus, predicate calculus, algorithms, logic functions, finite-state machines; and logic design. \ufffd",
+    "description": "A study of discreet mathematical concepts. Introduction to propositional calculus, predicate calculus, algorithms, logic functions, finite-state machines; and logic design.",
     "credit_hours": 3
   },
   {
@@ -2445,7 +2445,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "2214",
     "title": "Data Structures and Algorithms",
-    "description": "Deepens students' understanding of data organization and algorithmic thinking by focusing on non-linear data structures and the computational strategies used to process them. Using objects to model data elements and their relationships, students study trees, graphs, sets, and other hierarchical or interconnected data representations, and analyze how these structures support efficient algorithm design.\ufffdEmphasis is placed on recursion, traversal techniques, searching and\ufffdsorting algorithms, and performance analysis. The course also develops professional programming practices, including testing, specifications, version control, and collaborative workflows. Through individual and team-based projects, students learn to select and apply appropriate data structures, reason formally about program behavior, and design scalable, well-organized solutions relevant to computing, data analysis, and intelligent systems.",
+    "description": "Deepens students' understanding of data organization and algorithmic thinking by focusing on non-linear data structures and the computational strategies used to process them. Using objects to model data elements and their relationships, students study trees, graphs, sets, and other hierarchical or interconnected data representations, and analyze how these structures support efficient algorithm design. Emphasis is placed on recursion, traversal techniques, searching and sorting algorithms, and performance analysis. The course also develops professional programming practices, including testing, specifications, version control, and collaborative workflows. Through individual and team-based projects, students learn to select and apply appropriate data structures, reason formally about program behavior, and design scalable, well-organized solutions relevant to computing, data analysis, and intelligent systems.",
     "credit_hours": 4
   },
   {
@@ -2453,7 +2453,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "2600",
     "title": "Computer Science Program, Identity, Career",
-    "description": "Introduces the computer science program and develops a student's identity and career preparedness. Students learn about the program's progression and graduation requirements, discuss concentration choices, and make curriculum plans. The course stimulates professional identity building emphasizing ethical uses of technology, diversity, career paths, and research. \ufffdCourse outcomes emphasize an inclusive culture dedicated to student success and equity in the field of computing. This course is designed for internal and external transfer students, and is equivalent to the\ufffdITSC 1600\ufffdrequirement for entering freshmen.",
+    "description": "Introduces the computer science program and develops a student's identity and career preparedness. Students learn about the program's progression and graduation requirements, discuss concentration choices, and make curriculum plans. The course stimulates professional identity building emphasizing ethical uses of technology, diversity, career paths, and research. Course outcomes emphasize an inclusive culture dedicated to student success and equity in the field of computing. This course is designed for internal and external transfer students, and is equivalent to the ITSC 1600 requirement for entering freshmen.",
     "credit_hours": 2
   },
   {
@@ -2461,7 +2461,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "2610",
     "title": "Computing Leadership Development",
-    "description": "This is a service-learning seminar course for STARS, Student and Technology in Academia Research and Service. This seminar is designed to teach the STARS principles of technical excellence, leadership and service within the computing community.\ufffdTopics are intended to enhance disciplinary knowledge and skills (computing technologies, research, careers) and to develop leadership skills by using computing knowledge and skills in service to society (service and civic engagement).\ufffd Students participate in a leadership project throughout the term.",
+    "description": "This is a service-learning seminar course for STARS, Student and Technology in Academia Research and Service. This seminar is designed to teach the STARS principles of technical excellence, leadership and service within the computing community. Topics are intended to enhance disciplinary knowledge and skills (computing technologies, research, careers) and to develop leadership skills by using computing knowledge and skills in service to society (service and civic engagement). Students participate in a leadership project throughout the term.",
     "credit_hours": 1
   },
   {
@@ -2469,7 +2469,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "2700",
     "title": "Honors Seminar",
-    "description": "Incorporates presentations from College of Computing and Informatics faculty, industry partners, and local entrepreneurs. \ufffdTopics and course content varies each semester but will focus on helping students identify and refine their professional goals by providing a survey of modern computing professions.",
+    "description": "Incorporates presentations from College of Computing and Informatics faculty, industry partners, and local entrepreneurs. Topics and course content varies each semester but will focus on helping students identify and refine their professional goals by providing a survey of modern computing professions.",
     "credit_hours": 1
   },
   {
@@ -2493,7 +2493,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "3146",
     "title": "Intro Oper Syst & Networking",
-    "description": "Introduces the fundamentals of operating systems together with the basics of networking and communications. \ufffdTopics include: processes, thread, scheduling, cache, memory management, file systems, interprocess communication, network architecture and protocols, HTTP, MAC, IP, TCP/UPD, and Internet routing. \ufffd",
+    "description": "Introduces the fundamentals of operating systems together with the basics of networking and communications. Topics include: processes, thread, scheduling, cache, memory management, file systems, interprocess communication, network architecture and protocols, HTTP, MAC, IP, TCP/UPD, and Internet routing.",
     "credit_hours": 3
   },
   {
@@ -2501,7 +2501,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "3155",
     "title": "Software Engineering",
-    "description": "An introduction to software engineering, which advances the study and application of engineering principles, methods, and techniques that can help us to improve the process of creating software as well as the resulting software products. \ufffdThe course covers fundamentals of software engineering, including: modern software process models; eliciting, specifying, and evaluating software system requirements; designing software systems to embody required quality attributes, including usability and security; an introduction to reusable software design solutions in the form of software architectural styles and design patterns; software system modeling, implementation, and deployment; and software quality assurance (measurement, inspection, testing). \ufffdProject planning, working in teams, and using modern software development tools are also explored.",
+    "description": "An introduction to software engineering, which advances the study and application of engineering principles, methods, and techniques that can help us to improve the process of creating software as well as the resulting software products. The course covers fundamentals of software engineering, including: modern software process models; eliciting, specifying, and evaluating software system requirements; designing software systems to embody required quality attributes, including usability and security; an introduction to reusable software design solutions in the form of software architectural styles and design patterns; software system modeling, implementation, and deployment; and software quality assurance (measurement, inspection, testing). Project planning, working in teams, and using modern software development tools are also explored.",
     "credit_hours": 3
   },
   {
@@ -2509,7 +2509,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "3160",
     "title": "Database Design and Implementation",
-    "description": "Logical and physical database organization, data models, design issues, and secondary storage considerations. Emphasis on actual participation in the design and implementation of databases.\ufffdMultiple database technologies are discussed, such as relational (SQL), object oriented and non-relational (NoSQL) databases.",
+    "description": "Logical and physical database organization, data models, design issues, and secondary storage considerations. Emphasis on actual participation in the design and implementation of databases. Multiple database technologies are discussed, such as relational (SQL), object oriented and non-relational (NoSQL) databases.",
     "credit_hours": 3
   },
   {
@@ -2517,7 +2517,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "3181",
     "title": "Intro to Comp Architecture",
-    "description": "Introduction to the fundamentals of computer architectures and their programmability using assembly and system programming. \ufffdTopics include: logic design, processor architecture, memory hierarchies, assembly programming, C programming, process and thread parallelism.\ufffd",
+    "description": "Introduction to the fundamentals of computer architectures and their programmability using assembly and system programming. Topics include: logic design, processor architecture, memory hierarchies, assembly programming, C programming, process and thread parallelism.",
     "credit_hours": 4
   },
   {
@@ -2525,7 +2525,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "3500",
     "title": "CSCI Co-Op Educ Exp",
-    "description": "This course is required of Co-op students during the semester they are working.\ufffd Participating students pay a course registration fee for transcript notation.\ufffd Assignments must be arranged and approved in advance. \ufffdThe Cooperative Education Program is only open to undergraduate students; graduate level students are encouraged to contact their academic departments to inquire about academic or industrial internship options for credit.\ufffd For more information, contact the University Career Center.\ufffd",
+    "description": "This course is required of Co-op students during the semester they are working. Participating students pay a course registration fee for transcript notation. Assignments must be arranged and approved in advance. The Cooperative Education Program is only open to undergraduate students; graduate level students are encouraged to contact their academic departments to inquire about academic or industrial internship options for credit. For more information, contact the University Career Center.",
     "credit_hours": 3
   },
   {
@@ -2549,7 +2549,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "3688",
     "title": "Computing and AI: Ethics, Society & Communication",
-    "description": "Exploration of\ufffdthe profound shifts in ethics, social structure, and human communication through a computing lens. Students will investigate urgent questions regarding the impact of computing and AI technology within societies and learn to navigate today's digital landscape.",
+    "description": "Exploration of the profound shifts in ethics, social structure, and human communication through a computing lens. Students will investigate urgent questions regarding the impact of computing and AI technology within societies and learn to navigate today's digital landscape.",
     "credit_hours": 3
   },
   {
@@ -2597,7 +2597,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "4681",
     "title": "Senior Design I",
-    "description": "A group project in the teaching, theory, or application of computer science under the direction of a faculty member. \ufffdA group of no more than 5 students is formed by the supervising faculty member, to meet the needs of the project. \ufffdProjects must be approved by the department before they can be initiated.",
+    "description": "A group project in the teaching, theory, or application of computer science under the direction of a faculty member. A group of no more than 5 students is formed by the supervising faculty member, to meet the needs of the project. Projects must be approved by the department before they can be initiated.",
     "credit_hours": 3
   },
   {
@@ -2613,7 +2613,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "4750",
     "title": "Honors Thesis",
-    "description": "The Honors Thesis is an individualized experience that is developed by each student under the supervision of a faculty member (the honors project advisor).\ufffd An independent thesis project combines a research agenda with appropriate exploratory practices.\ufffd In keeping with the nature of the disciplines of the College of Computing and Informatics, the final product of these theses may vary to include (but not be limited to) a written document, an app, or a system.\ufffd In all cases, written documentation of the research performed and, if applicable, the development process leading to a prototype system,\ufffdis required for the purposes of evaluation.",
+    "description": "The Honors Thesis is an individualized experience that is developed by each student under the supervision of a faculty member (the honors project advisor). An independent thesis project combines a research agenda with appropriate exploratory practices. In keeping with the nature of the disciplines of the College of Computing and Informatics, the final product of these theses may vary to include (but not be limited to) a written document, an app, or a system. In all cases, written documentation of the research performed and, if applicable, the development process leading to a prototype system, is required for the purposes of evaluation.",
     "credit_hours": 3
   },
   {
@@ -2661,7 +2661,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "5113",
     "title": "Mathematical Foundations for Computing",
-    "description": "Emphasis is placed on conceptual understanding through hands-on computational implementation of algorithms. Students will engage with practical coding exercises to reinforce mathematical principles and develop problem-solving skills applicable to real-world challenges. By the end of the course, participants will be equipped with the mathematical tools necessary to confidently pursue advanced coursework in areas such as machine learning, data science, computer vision, and algorithms.\ufffd",
+    "description": "Emphasis is placed on conceptual understanding through hands-on computational implementation of algorithms. Students will engage with practical coding exercises to reinforce mathematical principles and develop problem-solving skills applicable to real-world challenges. By the end of the course, participants will be equipped with the mathematical tools necessary to confidently pursue advanced coursework in areas such as machine learning, data science, computer vision, and algorithms.",
     "credit_hours": 3
   },
   {
@@ -2685,7 +2685,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "8665",
     "title": "Graduate Teaching Seminar",
-    "description": "Preparation for an academic teaching career, by examining communication and teaching techniques in the field of Computer Science.\ufffd Aims to help students develop pedagogical skills,\ufffdlearn\ufffdabout relevant research in computer science education,\ufffdand\ufffdpractice\ufffdteaching strategies\ufffdin a\ufffdsupportive environment\ufffdwhile benefitting from\ufffdpeer feedback.",
+    "description": "Preparation for an academic teaching career, by examining communication and teaching techniques in the field of Computer Science. Aims to help students develop pedagogical skills, learn about relevant research in computer science education, and practice teaching strategies in a supportive environment while benefitting from peer feedback.",
     "credit_hours": 1
   },
   {
@@ -2693,7 +2693,7 @@ export const mockCourses = [
     "alpha_code": "ITSC",
     "numeric_code": "8699",
     "title": "Seminar",
-    "description": "Exposes students to current research in Computing and Information Systems through attending weekly research presentations by other students, CIS faculty, and invited speakers. \ufffdEach student is expected to give at least one presentation for the Graduate Research Seminar before graduation. \ufffdStudents must sign up for and receive credit for the Graduate Research Seminar every semester that they are in the Ph.D. in Computing and Information Systems program until they are admitted to Ph.D. candidacy (i.e., after the students have successfully defended the dissertation proposal).\ufffd",
+    "description": "Exposes students to current research in Computing and Information Systems through attending weekly research presentations by other students, CIS faculty, and invited speakers. Each student is expected to give at least one presentation for the Graduate Research Seminar before graduation. Students must sign up for and receive credit for the Graduate Research Seminar every semester that they are in the Ph.D. in Computing and Information Systems program until they are admitted to Ph.D. candidacy (i.e., after the students have successfully defended the dissertation proposal).",
     "credit_hours": 1
   },
   {
@@ -2733,7 +2733,7 @@ export const mockCourses = [
     "alpha_code": "MATH",
     "numeric_code": "1101",
     "title": "College Algebra with Workshop",
-    "description": "Explores topics that are necessary for success in Pre-Calculus or Calculus courses.\ufffdTopics include:\ufffd",
+    "description": "Explores topics that are necessary for success in Pre-Calculus or Calculus courses. Topics include:",
     "credit_hours": 4
   },
   {
@@ -2813,7 +2813,7 @@ export const mockCourses = [
     "alpha_code": "STAT",
     "numeric_code": "1221",
     "title": "Elements of Stat I (BIOL)",
-    "description": "Same topics as STAT 1220\ufffdwith special emphasis on applications to the life sciences. Students who ha",
+    "description": "Same topics as STAT 1220 with special emphasis on applications to the life sciences. Students who ha",
     "credit_hours": 3
   },
   {
@@ -2876,11 +2876,11 @@ export const mockPrerequisites = [
     "required_course_id": "c-103"
   },
   {
-    "course_id": "c-107",
+    "course_id": "c-itis-3135",
     "required_course_id": "c-104"
   },
   {
-    "course_id": "c-108",
+    "course_id": "c-itis-3310",
     "required_course_id": "c-104"
   },
   {
@@ -3229,7 +3229,7 @@ export const mockPrerequisites = [
   },
   {
     "course_id": "c-itis-3105",
-    "required_course_id": "c-107"
+    "required_course_id": "c-itis-3135"
   },
   {
     "course_id": "c-itis-3105",
@@ -3249,7 +3249,7 @@ export const mockPrerequisites = [
   },
   {
     "course_id": "c-itis-3300",
-    "required_course_id": "c-107"
+    "required_course_id": "c-itis-3135"
   },
   {
     "course_id": "c-itis-3300",
@@ -3265,7 +3265,7 @@ export const mockPrerequisites = [
   },
   {
     "course_id": "c-itis-4164",
-    "required_course_id": "c-107"
+    "required_course_id": "c-itis-3135"
   },
   {
     "course_id": "c-itis-4166",
@@ -3285,7 +3285,7 @@ export const mockPrerequisites = [
   },
   {
     "course_id": "c-itis-4221",
-    "required_course_id": "c-107"
+    "required_course_id": "c-itis-3135"
   },
   {
     "course_id": "c-itis-4246",
@@ -3297,7 +3297,7 @@ export const mockPrerequisites = [
   },
   {
     "course_id": "c-itis-4250",
-    "required_course_id": "c-107"
+    "required_course_id": "c-itis-3135"
   },
   {
     "course_id": "c-itis-4260",
@@ -3329,7 +3329,7 @@ export const mockPrerequisites = [
   },
   {
     "course_id": "c-itis-4390",
-    "required_course_id": "c-107"
+    "required_course_id": "c-itis-3135"
   },
   {
     "course_id": "c-itis-4390",
@@ -3511,97 +3511,189 @@ export const mockPrerequisites = [
 
 export const mockMajors = [
   {
-    major_id: 'm-cs-bs',
-    alpha_code: 'ITSC',
-    title: 'Computer Science',
-    type: 'BS',
-    description: 'Prepares students for rigorous technical careers in software development, cloud systems, algorithm engineering, and graduate computing research.',
+    "major_id": "m-cs-bs",
+    "alpha_code": "ITSC",
+    "title": "Computer Science",
+    "type": "BS",
+    "description": "Prepares students for rigorous technical careers in software development, cloud systems, algorithm engineering, and graduate computing research."
   },
   {
-    major_id: 'm-cs-ba',
-    alpha_code: 'ITSC',
-    title: 'Computer Science',
-    type: 'BA',
-    description: 'Combines computational thinking and programming foundations with interdisciplinary flexibility for dual majors and applied computing roles.',
+    "major_id": "m-cs-ba",
+    "alpha_code": "ITSC",
+    "title": "Computer Science",
+    "type": "BA",
+    "description": "Combines computational thinking and programming foundations with interdisciplinary flexibility for dual majors and applied computing roles."
   },
   {
-    major_id: 'm-ds-bs',
-    alpha_code: 'ITSC',
-    title: 'Data Science',
-    type: 'BS',
-    description: 'Focuses on statistical modeling, large-scale data engineering, machine learning pipelines, and computational intelligence.',
-  },
+    "major_id": "m-ds-bs",
+    "alpha_code": "ITSC",
+    "title": "Data Science",
+    "type": "BS",
+    "description": "Focuses on statistical modeling, large-scale data engineering, machine learning pipelines, and computational intelligence."
+  }
 ];
 
 export const mockMinors = [
   {
-    minor_id: 'min-se',
-    alpha_code: 'ITSC',
-    title: 'Software Engineering',
-    description: 'Concentrated coursework in software lifecycle management, system architecture, team engineering, and full-stack implementation.',
+    "minor_id": "min-se",
+    "alpha_code": "ITSC",
+    "title": "Software Engineering",
+    "description": "Concentrated coursework in software lifecycle management, system architecture, team engineering, and full-stack implementation."
   },
   {
-    minor_id: 'min-sec',
-    alpha_code: 'ITIS',
-    title: 'Cyber Security',
-    description: 'Foundations of computer security, threat vulnerability analysis, network defense, and applied cryptography.',
+    "minor_id": "min-sec",
+    "alpha_code": "ITIS",
+    "title": "Cyber Security",
+    "description": "Foundations of computer security, threat vulnerability analysis, network defense, and applied cryptography."
   },
   {
-    minor_id: 'min-math',
-    alpha_code: 'MATH',
-    title: 'Mathematics',
-    description: 'Core analytical training in calculus, linear structures, discrete mathematical systems, and quantitative modeling.',
-  },
+    "minor_id": "min-math",
+    "alpha_code": "MATH",
+    "title": "Mathematics",
+    "description": "Core analytical training in calculus, linear structures, discrete mathematical systems, and quantitative modeling."
+  }
 ];
 
 export const mockMajorRequirements = [
-  // BS Computer Science
-  { major_id: 'm-cs-bs', course_id: 'c-101' }, // ITSC 1212
-  { major_id: 'm-cs-bs', course_id: 'c-102' }, // ITSC 1213
-  { major_id: 'm-cs-bs', course_id: 'c-103' }, // ITSC 2175
-  { major_id: 'm-cs-bs', course_id: 'c-104' }, // ITSC 2214
-  { major_id: 'm-cs-bs', course_id: 'c-105' }, // ITSC 3155
-  { major_id: 'm-cs-bs', course_id: 'c-106' }, // ITSC 3181
-  { major_id: 'm-cs-bs', course_id: 'c-110' }, // MATH 1241
-  { major_id: 'm-cs-bs', course_id: 'c-111' }, // MATH 1242
-  { major_id: 'm-cs-bs', course_id: 'c-112' }, // STAT 2122
-
-  // BA Computer Science
-  { major_id: 'm-cs-ba', course_id: 'c-101' }, // ITSC 1212
-  { major_id: 'm-cs-ba', course_id: 'c-102' }, // ITSC 1213
-  { major_id: 'm-cs-ba', course_id: 'c-103' }, // ITSC 2175
-  { major_id: 'm-cs-ba', course_id: 'c-104' }, // ITSC 2214
-  { major_id: 'm-cs-ba', course_id: 'c-107' }, // ITIS 3135 (Front-End Web Dev)
-  { major_id: 'm-cs-ba', course_id: 'c-110' }, // MATH 1241
-
-  // BS Data Science
-  { major_id: 'm-ds-bs', course_id: 'c-101' }, // ITSC 1212
-  { major_id: 'm-ds-bs', course_id: 'c-102' }, // ITSC 1213
-  { major_id: 'm-ds-bs', course_id: 'c-104' }, // ITSC 2214
-  { major_id: 'm-ds-bs', course_id: 'c-108' }, // ITIS 3310
-  { major_id: 'm-ds-bs', course_id: 'c-110' }, // MATH 1241
-  { major_id: 'm-ds-bs', course_id: 'c-112' }, // STAT 2122
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-101"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-102"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-103"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-104"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-105"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-106"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-110"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-111"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-112"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-101"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-102"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-103"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-104"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-itis-3135"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-110"
+  },
+  {
+    "major_id": "m-ds-bs",
+    "course_id": "c-101"
+  },
+  {
+    "major_id": "m-ds-bs",
+    "course_id": "c-102"
+  },
+  {
+    "major_id": "m-ds-bs",
+    "course_id": "c-104"
+  },
+  {
+    "major_id": "m-ds-bs",
+    "course_id": "c-itsc-3160"
+  },
+  {
+    "major_id": "m-ds-bs",
+    "course_id": "c-110"
+  },
+  {
+    "major_id": "m-ds-bs",
+    "course_id": "c-112"
+  }
 ];
 
 export const mockMinorRequirements = [
-  // Software Engineering Minor
-  { minor_id: 'min-se', course_id: 'c-101' }, // ITSC 1212
-  { minor_id: 'min-se', course_id: 'c-102' }, // ITSC 1213
-  { minor_id: 'min-se', course_id: 'c-104' }, // ITSC 2214
-  { minor_id: 'min-se', course_id: 'c-105' }, // ITSC 3155
-  { minor_id: 'min-se', course_id: 'c-107' }, // ITIS 3135
-
-  // Cyber Security Minor
-  { minor_id: 'min-sec', course_id: 'c-101' }, // ITSC 1212
-  { minor_id: 'min-sec', course_id: 'c-102' }, // ITSC 1213
-  { minor_id: 'min-sec', course_id: 'c-108' }, // ITIS 3310
-  { minor_id: 'min-sec', course_id: 'c-109' }, // ITIS 3200
-
-  // Mathematics Minor
-  { minor_id: 'min-math', course_id: 'c-103' }, // ITSC 2175
-  { minor_id: 'min-math', course_id: 'c-110' }, // MATH 1241
-  { minor_id: 'min-math', course_id: 'c-111' }, // MATH 1242
-  { minor_id: 'min-math', course_id: 'c-112' }, // STAT 2122
+  {
+    "minor_id": "min-se",
+    "course_id": "c-101"
+  },
+  {
+    "minor_id": "min-se",
+    "course_id": "c-102"
+  },
+  {
+    "minor_id": "min-se",
+    "course_id": "c-104"
+  },
+  {
+    "minor_id": "min-se",
+    "course_id": "c-105"
+  },
+  {
+    "minor_id": "min-se",
+    "course_id": "c-itis-3135"
+  },
+  {
+    "minor_id": "min-sec",
+    "course_id": "c-101"
+  },
+  {
+    "minor_id": "min-sec",
+    "course_id": "c-102"
+  },
+  {
+    "minor_id": "min-sec",
+    "course_id": "c-itsc-3160"
+  },
+  {
+    "minor_id": "min-sec",
+    "course_id": "c-109"
+  },
+  {
+    "minor_id": "min-math",
+    "course_id": "c-103"
+  },
+  {
+    "minor_id": "min-math",
+    "course_id": "c-110"
+  },
+  {
+    "minor_id": "min-math",
+    "course_id": "c-111"
+  },
+  {
+    "minor_id": "min-math",
+    "course_id": "c-112"
+  }
 ];
 
 export function getPrerequisiteCourses(courseId) {

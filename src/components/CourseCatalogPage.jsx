@@ -913,6 +913,10 @@ export default function CourseCatalogPage({
                     <option value="2000">2000 — Intermediate</option>
                     <option value="3000">3000 — Advanced</option>
                     <option value="4000">4000 — Senior / Capstone</option>
+                    <option value="5000">5000 — Graduate</option>
+                    <option value="6000">6000 — Graduate</option>
+                    <option value="7000">7000 — Graduate</option>
+                    <option value="8000">8000 — Doctoral</option>
                   </select>
                 </div>
 

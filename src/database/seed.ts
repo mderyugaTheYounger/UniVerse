@@ -162,6 +162,25 @@ export async function seedCourseCatalog(db: Kysely<CourseDatabase>): Promise<voi
       }
     }
 
+    // Clear stale links for the majors/minors/courses we are (re)seeding so a
+    // re-seed doesn't leave behind requirement and prerequisite rows that were
+    // removed from the mock data (design flaw DES-...: the seed only upserts).
+    const seededCourseIds = [...courseIdByMockId.values()];
+    if (seededCourseIds.length > 0) {
+      await trx.deleteFrom('prerequisites')
+        .where('course_id', 'in', seededCourseIds).execute();
+    }
+    const seededMajorIds = [...majorIdByMockId.values()];
+    if (seededMajorIds.length > 0) {
+      await trx.deleteFrom('major_requirements')
+        .where('major_id', 'in', seededMajorIds).execute();
+    }
+    const seededMinorIds = [...minorIdByMockId.values()];
+    if (seededMinorIds.length > 0) {
+      await trx.deleteFrom('minor_requirements')
+        .where('minor_id', 'in', seededMinorIds).execute();
+    }
+
     for (const req of mockMajorRequirements) {
       const majorId = majorIdByMockId.get(req.major_id);
       const courseId = courseIdByMockId.get(req.course_id);

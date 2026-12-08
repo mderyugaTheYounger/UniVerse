@@ -8,7 +8,7 @@ export interface MockCourse {
   alpha_code: string;
   numeric_code: string;
   title: string;
-  description: string;
+  description: string | null;
   credit_hours: number;
 }
 
