@@ -35,7 +35,7 @@ import {
   addCommentToPost,
   deleteComment,
   getReviewsByTarget,
-  getReviewSummary,
+  getReviewSummaries,
 } from '../../src/database/forumDB.ts';
 
 // ---------------------------------------------------------------------------
@@ -356,13 +356,20 @@ export function createForumRouter({
 
     if (forumDb) {
       const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset);
-      // Attach review summaries
-      const plans = await Promise.all(
-        result.plans.map(async (plan) => {
-          const summary = await getReviewSummary(forumDb, 'course_plan', String(plan.plan_id));
-          return { ...plan, avg_rating: summary.avg_rating, review_count: summary.count };
-        })
+      // Attach review summaries in one grouped query instead of one per plan.
+      const summaries = await getReviewSummaries(
+        forumDb,
+        'course_plan',
+        result.plans.map((plan) => String(plan.plan_id))
       );
+      const plans = result.plans.map((plan) => {
+        const summary = summaries.get(String(plan.plan_id));
+        return {
+          ...plan,
+          avg_rating: summary?.avg_rating ?? 0,
+          review_count: summary?.count ?? 0,
+        };
+      });
       return res.json({ plans, total: result.total });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);

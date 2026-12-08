@@ -136,21 +136,10 @@ async function apiFetchAllPrerequisites() {
  */
 async function apiFetchMajorsWithCourses() {
   try {
-    const res = await fetch('/api/majors');
+    const res = await fetch('/api/majors?include=courses');
     if (!res.ok) throw new Error('Failed to fetch majors');
     const majors = await res.json();
-    const withCourses = await Promise.all(
-      majors.map(async (m) => {
-        const cRes = await fetch(`/api/majors/${encodeURIComponent(m.major_id)}/courses`);
-        if (!cRes.ok) throw new Error(`Failed to fetch courses for major ${m.major_id}`);
-        const courses = await cRes.json();
-        return {
-          major: m,
-          courses,
-        };
-      })
-    );
-    return withCourses;
+    return majors.map(({ courses, ...major }) => ({ major, courses }));
   } catch (err) {
     console.warn('apiFetchMajorsWithCourses failed, using fallback:', err);
     return mockMajors.map((m) => ({ major: m, courses: getCoursesForMajor(m.major_id) }));
@@ -163,21 +152,10 @@ async function apiFetchMajorsWithCourses() {
  */
 async function apiFetchMinorsWithCourses() {
   try {
-    const res = await fetch('/api/minors');
+    const res = await fetch('/api/minors?include=courses');
     if (!res.ok) throw new Error('Failed to fetch minors');
     const minors = await res.json();
-    const withCourses = await Promise.all(
-      minors.map(async (m) => {
-        const cRes = await fetch(`/api/minors/${encodeURIComponent(m.minor_id)}/courses`);
-        if (!cRes.ok) throw new Error(`Failed to fetch courses for minor ${m.minor_id}`);
-        const courses = await cRes.json();
-        return {
-          minor: m,
-          courses,
-        };
-      })
-    );
-    return withCourses;
+    return minors.map(({ courses, ...minor }) => ({ minor, courses }));
   } catch (err) {
     console.warn('apiFetchMinorsWithCourses failed, using fallback:', err);
     return mockMinors.map((m) => ({ minor: m, courses: getCoursesForMinor(m.minor_id) }));

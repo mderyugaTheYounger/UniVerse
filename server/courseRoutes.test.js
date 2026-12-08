@@ -250,3 +250,40 @@ test('cross-user PUT/DELETE return 403 and missing entries return 404', async (t
   });
   assert.equal(missingDelete.status, 404);
 });
+
+test('GET /api/majors?include=courses returns majors with courses nested inline', async () => {
+  const srv = await startTestServer();
+  try {
+    const plain = await requestJson(srv.baseUrl, '/api/majors');
+    assert.equal(plain.status, 200);
+    assert.ok(Array.isArray(plain.data));
+    assert.equal(plain.data[0].courses, undefined);
+
+    const batched = await requestJson(srv.baseUrl, '/api/majors?include=courses');
+    assert.equal(batched.status, 200);
+    assert.ok(batched.data.length > 0);
+    for (const major of batched.data) {
+      assert.ok(major.major_id, 'major keeps its id');
+      assert.ok(Array.isArray(major.courses), 'courses is nested inline');
+    }
+    // At least one major has a non-empty course list (the mock data provides these).
+    assert.ok(batched.data.some((m) => m.courses.length > 0));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('GET /api/minors?include=courses returns minors with courses nested inline', async () => {
+  const srv = await startTestServer();
+  try {
+    const batched = await requestJson(srv.baseUrl, '/api/minors?include=courses');
+    assert.equal(batched.status, 200);
+    assert.ok(batched.data.length > 0);
+    for (const minor of batched.data) {
+      assert.ok(minor.minor_id);
+      assert.ok(Array.isArray(minor.courses));
+    }
+  } finally {
+    await srv.close();
+  }
+});

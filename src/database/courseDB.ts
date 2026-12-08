@@ -523,6 +523,62 @@ export async function getCoursesForMajor(
 }
 
 /**
+ * Retrieves all majors with their required courses in a single query, avoiding
+ * one request/query per major (DES-07). Majors without courses are still
+ * returned, with an empty `courses` array.
+ *
+ * @param db - Kysely CourseDatabase instance
+ * @returns Array of { ...Major, courses: Course[] }
+ */
+export async function getMajorsWithCourses(
+  db: Kysely<CourseDatabase>
+): Promise<Array<Major & { courses: Course[] }>> {
+  const rows = await db
+    .selectFrom('majors')
+    .leftJoin('major_requirements', 'major_requirements.major_id', 'majors.major_id')
+    .leftJoin('courses', 'courses.course_id', 'major_requirements.course_id')
+    .selectAll('majors')
+    .select([
+      'courses.course_id as course_course_id',
+      'courses.alpha_code as course_alpha_code',
+      'courses.numeric_code as course_numeric_code',
+      'courses.title as course_title',
+      'courses.description as course_description',
+      'courses.credit_hours as course_credit_hours',
+    ])
+    .orderBy('majors.title', 'asc')
+    .orderBy('courses.numeric_code', 'asc')
+    .execute();
+
+  const byId = new Map<string, Major & { courses: Course[] }>();
+  for (const row of rows) {
+    let entry = byId.get(row.major_id);
+    if (!entry) {
+      entry = {
+        major_id: row.major_id,
+        alpha_code: row.alpha_code,
+        title: row.title,
+        description: row.description,
+        type: row.type,
+        courses: [],
+      };
+      byId.set(row.major_id, entry);
+    }
+    if (row.course_course_id) {
+      entry.courses.push({
+        course_id: row.course_course_id,
+        alpha_code: row.course_alpha_code as Course['alpha_code'],
+        numeric_code: row.course_numeric_code as Course['numeric_code'],
+        title: row.course_title as Course['title'],
+        description: row.course_description as Course['description'],
+        credit_hours: row.course_credit_hours as Course['credit_hours'],
+      } as Course);
+    }
+  }
+  return [...byId.values()];
+}
+
+/**
  * Retrieves all academic minors ordered by title.
  *
  * @param db - Kysely CourseDatabase instance
@@ -550,5 +606,60 @@ export async function getCoursesForMinor(
     .selectAll('courses')
     .orderBy('courses.numeric_code', 'asc')
     .execute();
+}
+
+/**
+ * Retrieves all minors with their required courses in a single query, avoiding
+ * one request/query per minor (DES-07). Minors without courses are still
+ * returned, with an empty `courses` array.
+ *
+ * @param db - Kysely CourseDatabase instance
+ * @returns Array of { ...Minor, courses: Course[] }
+ */
+export async function getMinorsWithCourses(
+  db: Kysely<CourseDatabase>
+): Promise<Array<Minor & { courses: Course[] }>> {
+  const rows = await db
+    .selectFrom('minors')
+    .leftJoin('minor_requirements', 'minor_requirements.minor_id', 'minors.minor_id')
+    .leftJoin('courses', 'courses.course_id', 'minor_requirements.course_id')
+    .selectAll('minors')
+    .select([
+      'courses.course_id as course_course_id',
+      'courses.alpha_code as course_alpha_code',
+      'courses.numeric_code as course_numeric_code',
+      'courses.title as course_title',
+      'courses.description as course_description',
+      'courses.credit_hours as course_credit_hours',
+    ])
+    .orderBy('minors.title', 'asc')
+    .orderBy('courses.numeric_code', 'asc')
+    .execute();
+
+  const byId = new Map<string, Minor & { courses: Course[] }>();
+  for (const row of rows) {
+    let entry = byId.get(row.minor_id);
+    if (!entry) {
+      entry = {
+        minor_id: row.minor_id,
+        alpha_code: row.alpha_code,
+        title: row.title,
+        description: row.description,
+        courses: [],
+      };
+      byId.set(row.minor_id, entry);
+    }
+    if (row.course_course_id) {
+      entry.courses.push({
+        course_id: row.course_course_id,
+        alpha_code: row.course_alpha_code as Course['alpha_code'],
+        numeric_code: row.course_numeric_code as Course['numeric_code'],
+        title: row.course_title as Course['title'],
+        description: row.course_description as Course['description'],
+        credit_hours: row.course_credit_hours as Course['credit_hours'],
+      } as Course);
+    }
+  }
+  return [...byId.values()];
 }
 

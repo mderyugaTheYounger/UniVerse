@@ -12,6 +12,8 @@ async function startServer(t) {
     req.user = { userId };
     next();
   };
+  // Mirrors the app mount (server/index.js), which restricts this alias to
+  // target_type 'map_tack' via mapTackOnly.
   app.use('/api/map-reviews', createReviewsRouter({
     forumDb: null,
     userDb: null,

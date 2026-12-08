@@ -14,9 +14,9 @@ While architected from the ground up to support multiple universities, UniVerse'
 
 ## Project Status
 
-The `main` branch includes Google-only authentication, owner-scoped degree plan APIs, HTTP security middleware, and migration tooling for six PostgreSQL databases. Students can browse the campus map and course catalog, leave reviews, build degree plans, and send roommate connection requests.
+Students can sign in with a UNC Charlotte Google account, explore the campus map and course catalog, leave reviews, build degree plans, and connect with potential roommates. The app also supports profile management, account data export and deletion, and published course plans and roommate forum posts.
 
-The catalog and campus map still use bundled data. Personal degree plans live in server memory and reset on restart. Roommate connections support requests and responses. Direct messaging remains planned.
+Course catalog and campus map content can use PostgreSQL when configured; bundled sample data and in-memory storage are available for local development when their database URLs are unset and `ALLOW_IN_MEMORY_FALLBACK=true`. User profiles, roommate preferences, reviews, and saved degree plans also use PostgreSQL when configured. In-memory data is temporary. Direct messaging remains planned.
 
 ---
 
@@ -25,8 +25,9 @@ The catalog and campus map still use bundled data. Personal degree plans live in
 ### 🔒 Campus Domain & Google OAuth 2.0 Authentication
 - **Institutional Login**: Google Identity Services handles both sign-in and account creation. With no browser OAuth client ID, the app still opens and the sign-in page displays a configuration notice.
 - **Domain Gatekeeping**: Restricts access exclusively to verified UNC Charlotte student emails (`@charlotte.edu` and `@uncc.edu`).
-- **Session Security**: Issues signed JSON Web Tokens (JWT) for authenticated API sessions, and restores signed-in users through `GET /api/auth/me`. The browser stores the token in local storage and sends it as a Bearer token.
-- **In-Memory Development Fallback**: Allows full authentication and profile testing even when local PostgreSQL instances are offline.
+- **Session Security**: Uses signed JSON Web Tokens in an HttpOnly session cookie and restores signed-in users through `GET /api/auth/me`. The browser does not read or store the session token.
+- **Terms Acceptance**: Requires new accounts to accept the current terms before registration completes.
+- **Development Storage**: Supports in-memory storage when a database URL is unset and `ALLOW_IN_MEMORY_FALLBACK=true`; configured but unreachable databases prevent startup.
 
 ### 🗺️ Interactive Campus, Housing & Dining Explorer
 - **Leaflet & React-Leaflet Integration**: Interactive map centered on the UNC Charlotte campus (`35.3075° N, 80.7337° W`).
@@ -45,13 +46,14 @@ The catalog and campus map still use bundled data. Personal degree plans live in
 - **4-Year Degree Planner**:
   - Organize courses across academic years (Freshman, Sophomore, Junior, Senior) and terms (Fall, Spring, Summer).
   - Add custom notes per course, calculate semester credit hours, and adjust schedules.
-  - The API requires a valid session and scopes reads and writes to the signed-in student. Plan entries are stored in memory.
+  - The API requires a valid session and scopes reads and writes to the signed-in student. Plan entries are stored in PostgreSQL when configured.
 
 ### 🤝 Roommate Matching & Lifestyle Compatibility
 - **Lifestyle Matching Algorithm**: Matches candidates based on budget limits, sleep schedules (Early bird, Night owl, Flexible), cleanliness standards, pet friendliness, and smoking preferences.
 - **"My Living Preferences" Profile**: Students configure their own living habits and roommate criteria.
 - **Candidate Profiles**: View compatibility percentage scores, major, graduation year, lifestyle tags, and bio.
 - **Bookmark & Connect**: Save candidate roommates to a personal shortlist and send outreach connection requests.
+- **Profile Sync**: Stores roommate preferences and synchronizes shared profile fields with the user profile.
 
 ### ☁️ Cloud Avatar Management (AWS S3)
 - **Direct-to-S3 Uploads**: Uses `@aws-sdk/s3-presigned-post` to generate secure, pre-signed upload policies so user avatars upload directly to Amazon S3.
@@ -101,19 +103,22 @@ Docker Compose runs six PostgreSQL 16 services on localhost. The domain schemas 
 | `forum-db` | 5437 | `FORUM_DATABASE_URL` |
 | `course-plan-db` | 5438 | `COURSE_PLAN_DATABASE_URL` |
 
-Express runs migrations for configured user, roommate, and forum databases at startup. Those features have in-memory fallbacks when the corresponding database is unavailable. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or switch the map and personal planner to PostgreSQL; course and map features need `npm run db:seed` to populate their databases. `COURSE_PLAN_DATABASE_URL` requires `COURSE_DATABASE_URL` (startup fails otherwise).
+Express runs migrations for configured databases at startup. A configured database must be reachable or startup fails. When a database URL is unset, development can use an in-memory fallback only if `ALLOW_IN_MEMORY_FALLBACK=true`; production never uses this fallback. The migration CLI applies the schema to any of the six databases with a connection URL. Applying a schema does not populate the catalog or campus map; run `npm run db:seed` to populate the course and map databases. `COURSE_PLAN_DATABASE_URL` requires `COURSE_DATABASE_URL`.
 
 ### Backend API & Dev Server Integration
 
 | Routes | Purpose |
 | --- | --- |
 | `GET /api/health` | Express service health |
-| `POST /api/auth/google`, `GET /api/auth/me` | Google sign-in and session restoration |
-| `/api/departments`, `/api/courses`, `/api/majors`, `/api/minors` | Catalog and degree requirements from bundled data |
-| `/api/plan` | Authenticated management of the current student's in-memory plan |
+| `POST /api/auth/google`, `GET /api/auth/me`, `POST /api/auth/logout` | Google sign-in, session restoration, and sign-out |
+| `/api/departments`, `/api/courses`, `/api/majors`, `/api/minors` | Course catalog and degree requirements |
+| `/api/plan` | Authenticated degree plan management, backed by the course-plan database when configured |
 | `/api/reviews`, `/api/map-reviews` | Academic and campus map reviews |
+| `/api/map-tacks` | Campus map locations, backed by the map database when configured |
 | `/api/roommates` | Candidate discovery, preferences, bookmarks, and connection requests |
+| `/api/users/me/profile`, `/api/users/me/export`, `/api/users/me` | Profile management, account data export, and account deletion |
 | `/api/course-plans/posts`, `/api/forum/roommates` | Published course plans and roommate forum posts |
+| `/api/users/*/profile-picture`, `/webhooks/s3` | Verified profile picture uploads and S3 event handling |
 
 Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body limit, and rate limits for Google sign-in, failed S3 webhook requests, and selected API writes. Vite proxies `/api` to Express on port 5001 during development.
 
@@ -192,7 +197,8 @@ GitHub Actions runs the tests, TypeScript check, dependency audit, lint, and pro
 ```text
 UniVerse/
 ├── docs/
-│   └── ERD.md                          # Entity Relationship Diagram & architecture docs
+│   ├── ARCHITECTURE.md                 # Backend architecture and database behavior
+│   └── ERD.md                          # Entity Relationship Diagram
 ├── public/
 │   ├── UniVerseLogo.png                # Main UniVerse branding logo
 │   ├── UniVerseSmallLogo.png           # Small logo and favicon asset
@@ -200,7 +206,7 @@ UniVerse/
 │   └── campus-panorama.jpg             # Campus panorama visual asset
 ├── server/
 │   ├── index.js                        # Express API, Google OAuth, and startup checks
-│   ├── courseRoutes.js                 # Course catalog & degree plan routes (mock data, in-memory plans)
+│   ├── courseRoutes.js                 # Course catalog and authenticated degree plan routes
 │   ├── courseRoutes.test.js            # Degree plan API integration tests
 │   ├── security.js                     # CORS, security headers, and API rate limits
 │   ├── routes/                         # Map reviews and roommate routers
@@ -246,6 +252,10 @@ UniVerse/
 ├── tsconfig.json                       # TypeScript compiler options
 └── vite.config.js                      # Vite config: proxies /api to the Express server
 ```
+
+## License
+
+UniVerse is available under the [MIT License](LICENSE). Third-party assets and dependencies may have separate license terms; see their respective notices and attributions.
 
 ---
 
