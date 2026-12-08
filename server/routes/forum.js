@@ -1,0 +1,701 @@
+/**
+ * server/routes/forum.js
+ *
+ * Posted course plans, roommate forum posts, and roommate post comments.
+ * Extracted from server/index.js so all forum payload, :id, and pagination
+ * validation lives in one place (STORY-07 / SEC-06).
+ *
+ * Routes registered:
+ *   POST   /api/course-plans/posts
+ *   GET    /api/course-plans/posts
+ *   GET    /api/course-plans/posts/:id            – hides non-public plans
+ *   DELETE /api/course-plans/posts/:id
+ *   POST   /api/forum/roommates
+ *   GET    /api/forum/roommates
+ *   GET    /api/forum/roommates/:id
+ *   PUT    /api/forum/roommates/:id
+ *   DELETE /api/forum/roommates/:id
+ *   POST   /api/forum/roommates/:id/comments
+ *   DELETE /api/forum/roommates/comments/:id
+ */
+
+import { Router } from 'express';
+import { getCurrentUserId } from '../lib/getCurrentUserId.js';
+import {
+  createPostedCoursePlan,
+  getPostedCoursePlans,
+  getPostedCoursePlanById,
+  deletePostedCoursePlan,
+  createRoommatePost,
+  queryRoommatePosts,
+  getRoommatePostById,
+  updateRoommatePost,
+  deleteRoommatePost,
+  addCommentToPost,
+  deleteComment,
+  getReviewsByTarget,
+  getReviewSummary,
+} from '../../src/database/forumDB.ts';
+
+// ---------------------------------------------------------------------------
+// Limits, from src/database/init/002_forum_schema.sql
+// ---------------------------------------------------------------------------
+
+const MAX_PLAN_TITLE_LEN = 150;
+const MAX_PLAN_DESCRIPTION_LEN = 5000;
+const MAX_MAJOR_ID_LEN = 64;
+const MAX_PLAN_TERMS = 50;
+const MAX_PLAN_COURSES = 200;
+
+const MAX_POST_TITLE_LEN = 200;
+const MAX_POST_DESCRIPTION_LEN = 5000;
+const MAX_BUDGET = 10000;
+const MAX_LOCATION_LEN = 150;
+const MAX_MOVE_IN_TERM_LEN = 50;
+const MAX_CONTACT_LEN = 150;
+const MAX_COMMENT_LEN = 2000;
+
+const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 20;
+
+// 'unassigned' is a real term value: courseRoutes.js accepts it for saved plan
+// entries and 002_forum_schema.sql documents the same set. Course ids are
+// opaque strings ('c-101'), not UUIDs, so they are validated by shape only.
+const PLAN_SEMESTERS = ['unassigned', 'fall', 'spring', 'summer'];
+const MAX_COURSE_ID_LEN = 64;
+const HOUSING_STATUSES = ['have_place', 'need_place', 'flexible'];
+const SLEEP_SCHEDULES = ['early_bird', 'night_owl', 'flexible'];
+const CLEANLINESS_LEVELS = ['neat', 'moderate', 'relaxed'];
+const POST_STATUSES = ['open', 'closed'];
+
+// ---------------------------------------------------------------------------
+// Param and pagination helpers
+// ---------------------------------------------------------------------------
+
+/** @returns {number|null} the value when it is a positive integer, otherwise null. */
+function parsePositiveInt(value) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+/** Clamps a list endpoint's pagination to limit 1..100 and offset >= 0. */
+function clampPagination(limit, offset) {
+  const rawLimit = Number(limit);
+  const rawOffset = Number(offset);
+  return {
+    limit: Number.isFinite(rawLimit)
+      ? Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(rawLimit)))
+      : DEFAULT_PAGE_SIZE,
+    offset: Number.isFinite(rawOffset) ? Math.max(0, Math.trunc(rawOffset)) : 0,
+  };
+}
+
+function badRequest(res, message) {
+  return res.status(400).json({ error: message });
+}
+
+/** Rejects with 503 when there is no database and memory fallback is off. */
+function storeUnavailable(res) {
+  return res.status(503).json({ error: 'This feature is temporarily unavailable.' });
+}
+
+// ---------------------------------------------------------------------------
+// Payload validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Validates the shape of plan_data: an array of
+ * { year: int >= 0, semester, courses: string[] } terms.
+ */
+function validatePlanData(planData) {
+  if (!Array.isArray(planData)) {
+    return 'plan_data must be an array of terms.';
+  }
+  if (planData.length > MAX_PLAN_TERMS) {
+    return `plan_data must contain at most ${MAX_PLAN_TERMS} terms.`;
+  }
+  for (const term of planData) {
+    if (!term || typeof term !== 'object' || Array.isArray(term)) {
+      return 'Each plan_data term must be an object.';
+    }
+    if (!Number.isInteger(term.year) || term.year < 0) {
+      return 'Each plan_data term needs an integer year greater than or equal to 0.';
+    }
+    if (!PLAN_SEMESTERS.includes(term.semester)) {
+      return `Each plan_data semester must be one of: ${PLAN_SEMESTERS.join(', ')}.`;
+    }
+    if (
+      !Array.isArray(term.courses) ||
+      term.courses.some(
+        (c) => typeof c !== 'string' || c.trim().length === 0 || c.length > MAX_COURSE_ID_LEN
+      )
+    ) {
+      return `Each plan_data term needs a courses array of non-empty strings up to ${MAX_COURSE_ID_LEN} characters.`;
+    }
+    if (term.courses.length > MAX_PLAN_COURSES) {
+      return `Each plan_data term must contain at most ${MAX_PLAN_COURSES} courses.`;
+    }
+  }
+  return null;
+}
+
+function validatePostedPlanBody(body) {
+  const { title, description, major_id, is_public, plan_data } = body ?? {};
+
+  if (typeof title !== 'string' || title.trim().length === 0) {
+    return { ok: false, message: 'title is required and must be a non-empty string.' };
+  }
+  if (title.trim().length > MAX_PLAN_TITLE_LEN) {
+    return { ok: false, message: `title must be at most ${MAX_PLAN_TITLE_LEN} characters.` };
+  }
+  if (description !== undefined && description !== null) {
+    if (typeof description !== 'string' || description.length > MAX_PLAN_DESCRIPTION_LEN) {
+      return {
+        ok: false,
+        message: `description must be a string of at most ${MAX_PLAN_DESCRIPTION_LEN} characters.`,
+      };
+    }
+  }
+  if (major_id !== undefined && major_id !== null) {
+    if (typeof major_id !== 'string' || major_id.length > MAX_MAJOR_ID_LEN) {
+      return { ok: false, message: `major_id must be at most ${MAX_MAJOR_ID_LEN} characters.` };
+    }
+  }
+  if (is_public !== undefined && typeof is_public !== 'boolean') {
+    return { ok: false, message: 'is_public must be a boolean.' };
+  }
+
+  const planDataError = validatePlanData(plan_data);
+  if (planDataError) {
+    return { ok: false, message: planDataError };
+  }
+
+  return {
+    ok: true,
+    data: {
+      title: title.trim(),
+      description: description ?? null,
+      major_id: major_id ?? null,
+      is_public: is_public ?? true,
+      plan_data,
+    },
+  };
+}
+
+/**
+ * Validates roommate post fields. `requireTitleAndDescription` is set on
+ * create; updates validate only the fields that were provided.
+ */
+function validateRoommatePostBody(body, { requireTitleAndDescription }) {
+  const source = body ?? {};
+  const data = {};
+
+  if (requireTitleAndDescription || source.title !== undefined) {
+    if (typeof source.title !== 'string' || source.title.trim().length === 0) {
+      return { ok: false, message: 'title is required and must be a non-empty string.' };
+    }
+    if (source.title.trim().length > MAX_POST_TITLE_LEN) {
+      return { ok: false, message: `title must be at most ${MAX_POST_TITLE_LEN} characters.` };
+    }
+    data.title = source.title.trim();
+  }
+
+  if (requireTitleAndDescription || source.description !== undefined) {
+    if (typeof source.description !== 'string' || source.description.trim().length === 0) {
+      return { ok: false, message: 'description is required and must be a non-empty string.' };
+    }
+    if (source.description.trim().length > MAX_POST_DESCRIPTION_LEN) {
+      return { ok: false, message: `description must be at most ${MAX_POST_DESCRIPTION_LEN} characters.` };
+    }
+    data.description = source.description.trim();
+  }
+
+  if (source.budget_max !== undefined) {
+    if (source.budget_max === null) {
+      data.budget_max = null;
+    } else if (!Number.isInteger(source.budget_max) || source.budget_max < 0 || source.budget_max > MAX_BUDGET) {
+      return { ok: false, message: `budget_max must be an integer between 0 and ${MAX_BUDGET}.` };
+    } else {
+      data.budget_max = source.budget_max;
+    }
+  }
+
+  const enumFields = [
+    ['housing_status', HOUSING_STATUSES, true],
+    ['sleep_schedule', SLEEP_SCHEDULES, true],
+    ['cleanliness', CLEANLINESS_LEVELS, true],
+    ['status', POST_STATUSES, false],
+  ];
+  for (const [field, allowed, nullable] of enumFields) {
+    if (source[field] === undefined) continue;
+    if (source[field] === null) {
+      if (!nullable) return { ok: false, message: `${field} must be one of: ${allowed.join(', ')}.` };
+      data[field] = null;
+      continue;
+    }
+    if (!allowed.includes(source[field])) {
+      return { ok: false, message: `${field} must be one of: ${allowed.join(', ')}.` };
+    }
+    data[field] = source[field];
+  }
+
+  const optionalStrings = [
+    ['location_preference', MAX_LOCATION_LEN],
+    ['move_in_term', MAX_MOVE_IN_TERM_LEN],
+    ['contact_info', MAX_CONTACT_LEN],
+  ];
+  for (const [field, maxLen] of optionalStrings) {
+    if (source[field] === undefined) continue;
+    if (source[field] === null) {
+      data[field] = null;
+      continue;
+    }
+    if (typeof source[field] !== 'string' || source[field].trim().length > maxLen) {
+      return { ok: false, message: `${field} must be a string of at most ${maxLen} characters.` };
+    }
+    data[field] = source[field].trim();
+  }
+
+  for (const field of ['pets_ok', 'smoking_ok']) {
+    if (source[field] === undefined) continue;
+    if (typeof source[field] !== 'boolean') {
+      return { ok: false, message: `${field} must be a boolean.` };
+    }
+    data[field] = source[field];
+  }
+
+  return { ok: true, data };
+}
+
+function validateCommentBody(body) {
+  const { content, parent_comment_id } = body ?? {};
+
+  if (typeof content !== 'string' || content.trim().length === 0) {
+    return { ok: false, message: 'content is required and must be a non-empty string.' };
+  }
+  if (content.trim().length > MAX_COMMENT_LEN) {
+    return { ok: false, message: `content must be at most ${MAX_COMMENT_LEN} characters.` };
+  }
+  if (parent_comment_id !== undefined && parent_comment_id !== null) {
+    if (!Number.isInteger(parent_comment_id) || parent_comment_id <= 0) {
+      return { ok: false, message: 'parent_comment_id must be a positive integer.' };
+    }
+  }
+
+  return {
+    ok: true,
+    data: { content: content.trim(), parent_comment_id: parent_comment_id ?? null },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// In-memory stores, used only without a database (see ../storage.js)
+// ---------------------------------------------------------------------------
+
+function createMemoryStores(inMemoryReviews) {
+  return {
+    reviews: inMemoryReviews,
+    coursePlans: [],
+    roommatePosts: [],
+    comments: [],
+    nextPlanId: 1,
+    nextPostId: 1,
+    nextCommentId: 1,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {{
+ *   forumDb?: import('kysely').Kysely<any> | null,
+ *   authenticateToken: import('express').RequestHandler,
+ *   optionalAuth?: import('express').RequestHandler | null,
+ *   allowMemoryFallback?: boolean,
+ *   inMemoryReviews?: object[],
+ * }} deps
+ */
+export function createForumRouter({
+  forumDb = null,
+  authenticateToken,
+  optionalAuth = null,
+  allowMemoryFallback = false,
+  inMemoryReviews = [],
+} = {}) {
+  const router = Router();
+  const store = createMemoryStores(inMemoryReviews);
+  const readsPlanDetail = optionalAuth ? [optionalAuth] : [];
+
+  // -------------------------------------------------------------------------
+  // Posted course plans
+  // -------------------------------------------------------------------------
+  router.post('/api/course-plans/posts', authenticateToken, async (req, res) => {
+    const validation = validatePostedPlanBody(req.body);
+    if (!validation.ok) return badRequest(res, validation.message);
+
+    const payload = { user_id: req.user.userId, ...validation.data };
+
+    if (forumDb) {
+      const plan = await createPostedCoursePlan(forumDb, payload);
+      return res.status(201).json({ success: true, plan });
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const now = new Date().toISOString();
+    const plan = { ...payload, plan_id: store.nextPlanId++, created_at: now, updated_at: now };
+    store.coursePlans.push(plan);
+    return res.status(201).json({ success: true, plan });
+  });
+
+  router.get('/api/course-plans/posts', async (req, res) => {
+    const { major_id } = req.query;
+    const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
+
+    if (forumDb) {
+      const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset);
+      // Attach review summaries
+      const plans = await Promise.all(
+        result.plans.map(async (plan) => {
+          const summary = await getReviewSummary(forumDb, 'course_plan', String(plan.plan_id));
+          return { ...plan, avg_rating: summary.avg_rating, review_count: summary.count };
+        })
+      );
+      return res.json({ plans, total: result.total });
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const publicPlans = store.coursePlans.filter((p) => p.is_public);
+    const filtered = major_id ? publicPlans.filter((p) => p.major_id === major_id) : publicPlans;
+    const page = filtered.slice(offset, offset + limit);
+    const withSummaries = page.map((plan) => {
+      const planReviews = store.reviews.filter(
+        (r) => r.target_type === 'course_plan' && r.target_id === String(plan.plan_id)
+      );
+      const avg = planReviews.length ? planReviews.reduce((s, r) => s + r.rating, 0) / planReviews.length : 0;
+      return { ...plan, avg_rating: Number(avg.toFixed(2)), review_count: planReviews.length };
+    });
+    return res.json({ plans: withSummaries, total: filtered.length });
+  });
+
+  router.get('/api/course-plans/posts/:id', ...readsPlanDetail, async (req, res) => {
+    const planId = parsePositiveInt(req.params.id);
+    if (planId === null) return badRequest(res, 'Invalid course plan id.');
+    const callerId = getCurrentUserId(req);
+
+    if (forumDb) {
+      const plan = await getPostedCoursePlanById(forumDb, planId);
+      if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
+      if (!plan.is_public && plan.user_id !== callerId) {
+        return res.status(404).json({ error: 'Course plan not found.' });
+      }
+      const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
+      return res.json({ plan, reviews });
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const plan = store.coursePlans.find((p) => p.plan_id === planId);
+    if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
+    if (!plan.is_public && plan.user_id !== callerId) {
+      return res.status(404).json({ error: 'Course plan not found.' });
+    }
+    const reviews = store.reviews.filter(
+      (r) => r.target_type === 'course_plan' && r.target_id === String(planId)
+    );
+    return res.json({ plan, reviews });
+  });
+
+  router.delete('/api/course-plans/posts/:id', authenticateToken, async (req, res) => {
+    const planId = parsePositiveInt(req.params.id);
+    if (planId === null) return badRequest(res, 'Invalid course plan id.');
+
+    if (forumDb) {
+      try {
+        const plan = await getPostedCoursePlanById(forumDb, planId);
+        if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
+        if (plan.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
+        await deletePostedCoursePlan(forumDb, planId);
+        return res.json({ success: true, deleted_id: planId });
+      } catch (err) {
+        console.warn('[UniVerse Forum] deletePostedCoursePlan DB error:', err.message);
+        return res.status(500).json({ error: 'Failed to delete course plan.' });
+      }
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const idx = store.coursePlans.findIndex((p) => p.plan_id === planId);
+    if (idx === -1) return res.status(404).json({ error: 'Course plan not found.' });
+    if (store.coursePlans[idx].user_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Not authorized.' });
+    }
+    store.coursePlans.splice(idx, 1);
+    return res.json({ success: true, deleted_id: planId });
+  });
+
+  // -------------------------------------------------------------------------
+  // Roommate forum posts
+  // -------------------------------------------------------------------------
+  router.post('/api/forum/roommates', authenticateToken, async (req, res) => {
+    const validation = validateRoommatePostBody(req.body, { requireTitleAndDescription: true });
+    if (!validation.ok) return badRequest(res, validation.message);
+
+    const payload = {
+      user_id: req.user.userId,
+      ...validation.data,
+      status: validation.data.status ?? 'open',
+    };
+
+    if (forumDb) {
+      const post = await createRoommatePost(forumDb, payload);
+      return res.status(201).json({ success: true, post });
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const now = new Date().toISOString();
+    const post = { ...payload, post_id: store.nextPostId++, created_at: now, updated_at: now };
+    store.roommatePosts.push(post);
+    return res.status(201).json({ success: true, post });
+  });
+
+  router.get('/api/forum/roommates', async (req, res) => {
+    const { status = 'open', maxBudget, sleepSchedule, cleanliness, petsOk, smokingOk } = req.query;
+    const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
+
+    if (!POST_STATUSES.includes(status)) {
+      return badRequest(res, `status must be one of: ${POST_STATUSES.join(', ')}.`);
+    }
+    if (maxBudget !== undefined && (!Number.isFinite(Number(maxBudget)) || Number(maxBudget) < 0)) {
+      return badRequest(res, 'maxBudget must be a non-negative number.');
+    }
+    if (sleepSchedule !== undefined && !SLEEP_SCHEDULES.includes(sleepSchedule)) {
+      return badRequest(res, `sleepSchedule must be one of: ${SLEEP_SCHEDULES.join(', ')}.`);
+    }
+    if (cleanliness !== undefined && !CLEANLINESS_LEVELS.includes(cleanliness)) {
+      return badRequest(res, `cleanliness must be one of: ${CLEANLINESS_LEVELS.join(', ')}.`);
+    }
+    for (const flag of [petsOk, smokingOk]) {
+      if (flag !== undefined && flag !== 'true' && flag !== 'false') {
+        return badRequest(res, 'petsOk and smokingOk must be true or false.');
+      }
+    }
+
+    const filters = {
+      status,
+      limit,
+      offset,
+      ...(maxBudget !== undefined && { maxBudget: Number(maxBudget) }),
+      ...(sleepSchedule && { sleepSchedule }),
+      ...(cleanliness && { cleanliness }),
+      ...(petsOk !== undefined && { petsOk: petsOk === 'true' }),
+      ...(smokingOk !== undefined && { smokingOk: smokingOk === 'true' }),
+    };
+
+    if (forumDb) {
+      const result = await queryRoommatePosts(forumDb, filters);
+      return res.json(result);
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    let filtered = store.roommatePosts.filter((p) => p.status === status);
+    if (filters.maxBudget !== undefined) {
+      filtered = filtered.filter((p) => p.budget_max == null || p.budget_max <= filters.maxBudget);
+    }
+    if (filters.sleepSchedule) filtered = filtered.filter((p) => p.sleep_schedule === filters.sleepSchedule);
+    if (filters.cleanliness) filtered = filtered.filter((p) => p.cleanliness === filters.cleanliness);
+    if (filters.petsOk !== undefined) filtered = filtered.filter((p) => p.pets_ok === filters.petsOk);
+    if (filters.smokingOk !== undefined) filtered = filtered.filter((p) => p.smoking_ok === filters.smokingOk);
+    const page = filtered.slice(offset, offset + limit);
+    return res.json({ posts: page, total: filtered.length });
+  });
+
+  router.get('/api/forum/roommates/:id', async (req, res) => {
+    const postId = parsePositiveInt(req.params.id);
+    if (postId === null) return badRequest(res, 'Invalid post id.');
+
+    if (forumDb) {
+      const result = await getRoommatePostById(forumDb, postId);
+      if (!result) return res.status(404).json({ error: 'Post not found.' });
+      return res.json(result);
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const post = store.roommatePosts.find((p) => p.post_id === postId);
+    if (!post) return res.status(404).json({ error: 'Post not found.' });
+    const comments = store.comments.filter((c) => c.post_id === postId);
+    return res.json({ post, comments });
+  });
+
+  router.put('/api/forum/roommates/:id', authenticateToken, async (req, res) => {
+    const postId = parsePositiveInt(req.params.id);
+    if (postId === null) return badRequest(res, 'Invalid post id.');
+
+    const validation = validateRoommatePostBody(req.body, { requireTitleAndDescription: false });
+    if (!validation.ok) return badRequest(res, validation.message);
+    const update = validation.data;
+
+    if (forumDb) {
+      try {
+        const existing = await forumDb
+          .selectFrom('roommate_posts')
+          .selectAll()
+          .where('post_id', '=', postId)
+          .executeTakeFirst();
+        if (!existing) return res.status(404).json({ error: 'Post not found.' });
+        if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
+        const post = await updateRoommatePost(forumDb, postId, update);
+        return res.json({ success: true, post });
+      } catch (err) {
+        console.warn('[UniVerse Forum] updateRoommatePost DB error:', err.message);
+        return res.status(500).json({ error: 'Failed to update post.' });
+      }
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const idx = store.roommatePosts.findIndex((p) => p.post_id === postId);
+    if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
+    if (store.roommatePosts[idx].user_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Not authorized.' });
+    }
+    Object.assign(store.roommatePosts[idx], update, { updated_at: new Date().toISOString() });
+    return res.json({ success: true, post: store.roommatePosts[idx] });
+  });
+
+  router.delete('/api/forum/roommates/:id', authenticateToken, async (req, res) => {
+    const postId = parsePositiveInt(req.params.id);
+    if (postId === null) return badRequest(res, 'Invalid post id.');
+
+    if (forumDb) {
+      try {
+        const existing = await forumDb
+          .selectFrom('roommate_posts')
+          .selectAll()
+          .where('post_id', '=', postId)
+          .executeTakeFirst();
+        if (!existing) return res.status(404).json({ error: 'Post not found.' });
+        if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
+        await deleteRoommatePost(forumDb, postId);
+        return res.json({ success: true, deleted_id: postId });
+      } catch (err) {
+        console.warn('[UniVerse Forum] deleteRoommatePost DB error:', err.message);
+        return res.status(500).json({ error: 'Failed to delete post.' });
+      }
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const idx = store.roommatePosts.findIndex((p) => p.post_id === postId);
+    if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
+    if (store.roommatePosts[idx].user_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Not authorized.' });
+    }
+    store.roommatePosts.splice(idx, 1);
+    store.comments = store.comments.filter((c) => c.post_id !== postId);
+    return res.json({ success: true, deleted_id: postId });
+  });
+
+  // -------------------------------------------------------------------------
+  // Roommate post comments
+  // -------------------------------------------------------------------------
+  router.post('/api/forum/roommates/:id/comments', authenticateToken, async (req, res) => {
+    const postId = parsePositiveInt(req.params.id);
+    if (postId === null) return badRequest(res, 'Invalid post id.');
+
+    const validation = validateCommentBody(req.body);
+    if (!validation.ok) return badRequest(res, validation.message);
+    const { content, parent_comment_id: parentCommentId } = validation.data;
+
+    const payload = {
+      post_id: postId,
+      user_id: req.user.userId,
+      content,
+      parent_comment_id: parentCommentId,
+    };
+
+    if (forumDb) {
+      const postExists = await forumDb
+        .selectFrom('roommate_posts')
+        .select('post_id')
+        .where('post_id', '=', postId)
+        .executeTakeFirst();
+      if (!postExists) return res.status(404).json({ error: 'Post not found.' });
+
+      if (parentCommentId !== null) {
+        const parent = await forumDb
+          .selectFrom('roommate_post_comments')
+          .select(['comment_id', 'post_id'])
+          .where('comment_id', '=', parentCommentId)
+          .executeTakeFirst();
+        if (!parent || parent.post_id !== postId) {
+          return badRequest(res, 'parent_comment_id must belong to the same post.');
+        }
+      }
+
+      const comment = await addCommentToPost(forumDb, payload);
+      return res.status(201).json({ success: true, comment });
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const postExists = store.roommatePosts.find((p) => p.post_id === postId);
+    if (!postExists) return res.status(404).json({ error: 'Post not found.' });
+
+    if (parentCommentId !== null) {
+      const parent = store.comments.find((c) => c.comment_id === parentCommentId);
+      if (!parent || parent.post_id !== postId) {
+        return badRequest(res, 'parent_comment_id must belong to the same post.');
+      }
+    }
+
+    const comment = {
+      ...payload,
+      comment_id: store.nextCommentId++,
+      created_at: new Date().toISOString(),
+    };
+    store.comments.push(comment);
+    return res.status(201).json({ success: true, comment });
+  });
+
+  router.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, res) => {
+    const commentId = parsePositiveInt(req.params.id);
+    if (commentId === null) return badRequest(res, 'Invalid comment id.');
+
+    if (forumDb) {
+      try {
+        const existing = await forumDb
+          .selectFrom('roommate_post_comments')
+          .selectAll()
+          .where('comment_id', '=', commentId)
+          .executeTakeFirst();
+        if (!existing) return res.status(404).json({ error: 'Comment not found.' });
+        if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
+        await deleteComment(forumDb, commentId);
+        return res.json({ success: true, deleted_id: commentId });
+      } catch (err) {
+        console.warn('[UniVerse Forum] deleteComment DB error:', err.message);
+        return res.status(500).json({ error: 'Failed to delete comment.' });
+      }
+    }
+    if (!allowMemoryFallback) return storeUnavailable(res);
+
+    const idx = store.comments.findIndex((c) => c.comment_id === commentId);
+    if (idx === -1) return res.status(404).json({ error: 'Comment not found.' });
+    if (store.comments[idx].user_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Not authorized.' });
+    }
+    // Also remove child replies
+    const idsToRemove = new Set([commentId]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const c of store.comments) {
+        if (idsToRemove.has(c.parent_comment_id) && !idsToRemove.has(c.comment_id)) {
+          idsToRemove.add(c.comment_id);
+          changed = true;
+        }
+      }
+    }
+    store.comments = store.comments.filter((c) => !idsToRemove.has(c.comment_id));
+    return res.json({ success: true, deleted_id: commentId });
+  });
+
+  return router;
+}

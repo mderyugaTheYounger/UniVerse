@@ -34,19 +34,9 @@ import {
   getReviewById,
   updateReview,
   deleteReview,
-  createPostedCoursePlan,
-  getPostedCoursePlans,
-  getPostedCoursePlanById,
-  deletePostedCoursePlan,
-  createRoommatePost,
-  queryRoommatePosts,
-  getRoommatePostById,
-  updateRoommatePost,
-  deleteRoommatePost,
-  addCommentToPost,
-  deleteComment,
 } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
+import { createForumRouter } from './routes/forum.js';
 import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
@@ -172,15 +162,9 @@ if (mapTackDb) {
   }
 }
 
-// In-memory forum fallback stores
+// In-memory fallback store for the review routes below
 let inMemoryReviews = [];
 let inMemoryReviewIdSeq = 1;
-let inMemoryCoursePlans = [];
-let inMemoryCoursePlanIdSeq = 1;
-let inMemoryRoommatePosts = [];
-let inMemoryRoommatePostIdSeq = 1;
-let inMemoryComments = [];
-let inMemoryCommentIdSeq = 1;
 
 const VALID_TARGET_TYPES = ['map_tack', 'course', 'major', 'minor', 'course_plan'];
 
@@ -363,6 +347,19 @@ app.post('/api/auth/google', async (req, res) => {
 });
 
 app.post('/api/auth/logout', logout);
+
+/**
+ * Middleware: populate req.user when a valid session token is present, but
+ * never reject. Public routes that still need the caller use this.
+ */
+function optionalAuth(req, _res, next) {
+  const token = readSessionToken(req);
+  if (!token) return next();
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    if (!err) req.user = user;
+    next();
+  });
+}
 
 /**
  * GET /api/auth/me
@@ -659,299 +656,16 @@ app.delete('/api/reviews/:id', authenticateToken, async (req, res) => {
   return res.json({ success: true, deleted_id: reviewId });
 });
 
-// ---------------------------------------------------------------------------
-// Posted Course Plans  –  POST /api/course-plans/posts  |  GET /api/course-plans/posts
-// ---------------------------------------------------------------------------
-app.post('/api/course-plans/posts', authenticateToken, async (req, res) => {
-  const { title, description, major_id, plan_data } = req.body;
-  if (!title || !plan_data) {
-    return res.status(400).json({ error: 'title and plan_data are required.' });
-  }
-
-  const payload = {
-    user_id: req.user.userId,
-    title,
-    description: description || null,
-    major_id: major_id || null,
-    plan_data,
-    is_public: true,
-  };
-
-  if (forumDb) {
-    const plan = await createPostedCoursePlan(forumDb, payload);
-    return res.status(201).json({ success: true, plan });
-  }
-
-  const now = new Date().toISOString();
-  const plan = { ...payload, plan_id: inMemoryCoursePlanIdSeq++, created_at: now, updated_at: now };
-  inMemoryCoursePlans.push(plan);
-  return res.status(201).json({ success: true, plan });
-});
-
-app.get('/api/course-plans/posts', async (req, res) => {
-  const { major_id, limit = '20', offset = '0' } = req.query;
-
-  if (forumDb) {
-    const result = await getPostedCoursePlans(forumDb, major_id || undefined, Number(limit), Number(offset));
-    // Attach review summaries
-    const plans = await Promise.all(
-      result.plans.map(async (plan) => {
-        const summary = await getReviewSummary(forumDb, 'course_plan', String(plan.plan_id));
-        return { ...plan, avg_rating: summary.avg_rating, review_count: summary.count };
-      })
-    );
-    return res.json({ plans, total: result.total });
-  }
-
-  let filtered = inMemoryCoursePlans.filter((p) => p.is_public);
-  if (major_id) filtered = filtered.filter((p) => p.major_id === major_id);
-  const page = filtered.slice(Number(offset), Number(offset) + Number(limit));
-  const withSummaries = page.map((plan) => {
-    const planReviews = inMemoryReviews.filter(
-      (r) => r.target_type === 'course_plan' && r.target_id === String(plan.plan_id)
-    );
-    const avg = planReviews.length ? planReviews.reduce((s, r) => s + r.rating, 0) / planReviews.length : 0;
-    return { ...plan, avg_rating: Number(avg.toFixed(2)), review_count: planReviews.length };
-  });
-  return res.json({ plans: withSummaries, total: filtered.length });
-});
-
-app.get('/api/course-plans/posts/:id', async (req, res) => {
-  const planId = Number(req.params.id);
-
-  if (forumDb) {
-    const plan = await getPostedCoursePlanById(forumDb, planId);
-    if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
-    const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
-    return res.json({ plan, reviews });
-  }
-
-  const plan = inMemoryCoursePlans.find((p) => p.plan_id === planId);
-  if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
-  const reviews = inMemoryReviews.filter(
-    (r) => r.target_type === 'course_plan' && r.target_id === String(planId)
-  );
-  return res.json({ plan, reviews });
-});
-
-app.delete('/api/course-plans/posts/:id', authenticateToken, async (req, res) => {
-  const planId = Number(req.params.id);
-
-  if (forumDb) {
-    try {
-      const plan = await getPostedCoursePlanById(forumDb, planId);
-      if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
-      if (plan.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-      await deletePostedCoursePlan(forumDb, planId);
-      return res.json({ success: true, deleted_id: planId });
-    } catch (err) {
-      console.warn('[UniVerse Forum] deletePostedCoursePlan DB error:', err.message);
-      return res.status(500).json({ error: 'Failed to delete course plan.' });
-    }
-  }
-
-  const idx = inMemoryCoursePlans.findIndex((p) => p.plan_id === planId);
-  if (idx === -1) return res.status(404).json({ error: 'Course plan not found.' });
-  if (inMemoryCoursePlans[idx].user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-  inMemoryCoursePlans.splice(idx, 1);
-  return res.json({ success: true, deleted_id: planId });
-});
-
-// ---------------------------------------------------------------------------
-// Roommate Forum  –  POST /api/forum/roommates  |  GET /api/forum/roommates
-// ---------------------------------------------------------------------------
-app.post('/api/forum/roommates', authenticateToken, async (req, res) => {
-  const { title, description, budget_max, housing_status, location_preference, move_in_term,
-    sleep_schedule, cleanliness, pets_ok, smoking_ok, contact_info } = req.body;
-
-  if (!title || !description) {
-    return res.status(400).json({ error: 'title and description are required.' });
-  }
-
-  const payload = {
-    user_id: req.user.userId,
-    title,
-    description,
-    budget_max: budget_max ?? null,
-    housing_status: housing_status ?? null,
-    location_preference: location_preference ?? null,
-    move_in_term: move_in_term ?? null,
-    sleep_schedule: sleep_schedule ?? null,
-    cleanliness: cleanliness ?? null,
-    pets_ok: pets_ok ?? false,
-    smoking_ok: smoking_ok ?? false,
-    contact_info: contact_info ?? null,
-    status: 'open',
-  };
-
-  if (forumDb) {
-    const post = await createRoommatePost(forumDb, payload);
-    return res.status(201).json({ success: true, post });
-  }
-
-  const now = new Date().toISOString();
-  const post = { ...payload, post_id: inMemoryRoommatePostIdSeq++, created_at: now, updated_at: now };
-  inMemoryRoommatePosts.push(post);
-  return res.status(201).json({ success: true, post });
-});
-
-app.get('/api/forum/roommates', async (req, res) => {
-  const { maxBudget, sleepSchedule, cleanliness, petsOk, smokingOk, status = 'open', limit = '20', offset = '0' } = req.query;
-  const filters = {
-    status,
-    limit: Number(limit),
-    offset: Number(offset),
-    ...(maxBudget !== undefined && { maxBudget: Number(maxBudget) }),
-    ...(sleepSchedule && { sleepSchedule }),
-    ...(cleanliness && { cleanliness }),
-    ...(petsOk !== undefined && { petsOk: petsOk === 'true' }),
-    ...(smokingOk !== undefined && { smokingOk: smokingOk === 'true' }),
-  };
-
-  if (forumDb) {
-    const result = await queryRoommatePosts(forumDb, filters);
-    return res.json(result);
-  }
-
-  let filtered = inMemoryRoommatePosts.filter((p) => p.status === status);
-  if (filters.maxBudget !== undefined) filtered = filtered.filter((p) => p.budget_max == null || p.budget_max <= filters.maxBudget);
-  if (filters.sleepSchedule) filtered = filtered.filter((p) => p.sleep_schedule === filters.sleepSchedule);
-  if (filters.cleanliness) filtered = filtered.filter((p) => p.cleanliness === filters.cleanliness);
-  if (filters.petsOk !== undefined) filtered = filtered.filter((p) => p.pets_ok === filters.petsOk);
-  if (filters.smokingOk !== undefined) filtered = filtered.filter((p) => p.smoking_ok === filters.smokingOk);
-  const page = filtered.slice(Number(offset), Number(offset) + Number(limit));
-  return res.json({ posts: page, total: filtered.length });
-});
-
-app.get('/api/forum/roommates/:id', async (req, res) => {
-  const postId = Number(req.params.id);
-
-  if (forumDb) {
-    const result = await getRoommatePostById(forumDb, postId);
-    if (!result) return res.status(404).json({ error: 'Post not found.' });
-    return res.json(result);
-  }
-
-  const post = inMemoryRoommatePosts.find((p) => p.post_id === postId);
-  if (!post) return res.status(404).json({ error: 'Post not found.' });
-  const comments = inMemoryComments.filter((c) => c.post_id === postId);
-  return res.json({ post, comments });
-});
-
-app.put('/api/forum/roommates/:id', authenticateToken, async (req, res) => {
-  const postId = Number(req.params.id);
-  const allowedFields = ['title', 'description', 'budget_max', 'housing_status', 'location_preference',
-    'move_in_term', 'sleep_schedule', 'cleanliness', 'pets_ok', 'smoking_ok', 'contact_info', 'status'];
-  const update = {};
-  for (const field of allowedFields) {
-    if (req.body[field] !== undefined) update[field] = req.body[field];
-  }
-
-  if (forumDb) {
-    try {
-      const existing = await forumDb.selectFrom('roommate_posts').selectAll().where('post_id', '=', postId).executeTakeFirst();
-      if (!existing) return res.status(404).json({ error: 'Post not found.' });
-      if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-      const post = await updateRoommatePost(forumDb, postId, update);
-      return res.json({ success: true, post });
-    } catch (err) {
-      console.warn('[UniVerse Forum] updateRoommatePost DB error:', err.message);
-      return res.status(500).json({ error: 'Failed to update post.' });
-    }
-  }
-
-  const idx = inMemoryRoommatePosts.findIndex((p) => p.post_id === postId);
-  if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
-  if (inMemoryRoommatePosts[idx].user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-  Object.assign(inMemoryRoommatePosts[idx], update, { updated_at: new Date().toISOString() });
-  return res.json({ success: true, post: inMemoryRoommatePosts[idx] });
-});
-
-app.delete('/api/forum/roommates/:id', authenticateToken, async (req, res) => {
-  const postId = Number(req.params.id);
-
-  if (forumDb) {
-    try {
-      const existing = await forumDb.selectFrom('roommate_posts').selectAll().where('post_id', '=', postId).executeTakeFirst();
-      if (!existing) return res.status(404).json({ error: 'Post not found.' });
-      if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-      await deleteRoommatePost(forumDb, postId);
-      return res.json({ success: true, deleted_id: postId });
-    } catch (err) {
-      console.warn('[UniVerse Forum] deleteRoommatePost DB error:', err.message);
-      return res.status(500).json({ error: 'Failed to delete post.' });
-    }
-  }
-
-  const idx = inMemoryRoommatePosts.findIndex((p) => p.post_id === postId);
-  if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
-  if (inMemoryRoommatePosts[idx].user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-  inMemoryRoommatePosts.splice(idx, 1);
-  inMemoryComments = inMemoryComments.filter((c) => c.post_id !== postId);
-  return res.json({ success: true, deleted_id: postId });
-});
-
-app.post('/api/forum/roommates/:id/comments', authenticateToken, async (req, res) => {
-  const postId = Number(req.params.id);
-  const { content, parent_comment_id } = req.body;
-  if (!content) return res.status(400).json({ error: 'content is required.' });
-
-  const payload = {
-    post_id: postId,
-    user_id: req.user.userId,
-    content,
-    parent_comment_id: parent_comment_id ?? null,
-  };
-
-  if (forumDb) {
-    const postExists = await forumDb.selectFrom('roommate_posts').select('post_id').where('post_id', '=', postId).executeTakeFirst();
-    if (!postExists) return res.status(404).json({ error: 'Post not found.' });
-    const comment = await addCommentToPost(forumDb, payload);
-    return res.status(201).json({ success: true, comment });
-  }
-
-  const postExists = inMemoryRoommatePosts.find((p) => p.post_id === postId);
-  if (!postExists) return res.status(404).json({ error: 'Post not found.' });
-  const now = new Date().toISOString();
-  const comment = { ...payload, comment_id: inMemoryCommentIdSeq++, created_at: now };
-  inMemoryComments.push(comment);
-  return res.status(201).json({ success: true, comment });
-});
-
-app.delete('/api/forum/roommates/comments/:id', authenticateToken, async (req, res) => {
-  const commentId = Number(req.params.id);
-
-  if (forumDb) {
-    try {
-      const existing = await forumDb.selectFrom('roommate_post_comments').selectAll().where('comment_id', '=', commentId).executeTakeFirst();
-      if (!existing) return res.status(404).json({ error: 'Comment not found.' });
-      if (existing.user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-      await deleteComment(forumDb, commentId);
-      return res.json({ success: true, deleted_id: commentId });
-    } catch (err) {
-      console.warn('[UniVerse Forum] deleteComment DB error:', err.message);
-      return res.status(500).json({ error: 'Failed to delete comment.' });
-    }
-  }
-
-  const idx = inMemoryComments.findIndex((c) => c.comment_id === commentId);
-  if (idx === -1) return res.status(404).json({ error: 'Comment not found.' });
-  if (inMemoryComments[idx].user_id !== req.user.userId) return res.status(403).json({ error: 'Not authorized.' });
-  // Also remove child replies
-  const idsToRemove = new Set([commentId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const c of inMemoryComments) {
-      if (idsToRemove.has(c.parent_comment_id) && !idsToRemove.has(c.comment_id)) {
-        idsToRemove.add(c.comment_id);
-        changed = true;
-      }
-    }
-  }
-  inMemoryComments = inMemoryComments.filter((c) => !idsToRemove.has(c.comment_id));
-  return res.json({ success: true, deleted_id: commentId });
-});
+// Posted course plans and the roommate forum – dedicated router
+app.use(
+  createForumRouter({
+    forumDb,
+    authenticateToken,
+    optionalAuth,
+    allowMemoryFallback: allowMemoryFallback(),
+    inMemoryReviews,
+  })
+);
 
 // Map place pins (STORY-17): PostgreSQL-backed with mock fallback when unconfigured
 app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb, allowMemoryFallback: allowMemoryFallback() }));

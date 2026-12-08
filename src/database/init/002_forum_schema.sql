@@ -24,7 +24,8 @@ CREATE INDEX IF NOT EXISTS idx_reviews_user   ON reviews (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_user_target_review ON reviews (user_id, target_type, target_id);
 
 -- User-published course plans shared with the community.
--- plan_data JSONB shape: [{ year: int, semester: 'fall'|'spring'|'summer', courses: uuid[] }]
+-- plan_data JSONB shape: [{ year: int, semester: 'unassigned'|'fall'|'spring'|'summer', courses: string[] }]
+-- Courses are stored as opaque course ids (e.g. 'c-101'); they are not UUIDs.
 CREATE TABLE IF NOT EXISTS posted_course_plans (
   plan_id     SERIAL PRIMARY KEY,
   user_id     INTEGER NOT NULL,
