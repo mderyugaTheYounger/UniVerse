@@ -45,6 +45,7 @@ export default function ProfilePage({
   onNavigateToCatalog,
   onNavigateToRoommates,
   onNavigateToMap,
+  onNavigateToForum,
 }) {
   // Initialize state cleanly from user-scoped localStorage cache as initial/fallback state
   const [profile, setProfile] = useState(() => loadUserProfile(currentUser));
@@ -434,6 +435,11 @@ export default function ProfilePage({
           {profile.preferences.isSeekingRoommate && onNavigateToRoommates && (
             <button type="button" className="profile-nav-btn" onClick={onNavigateToRoommates}>
               Roommate Finder
+            </button>
+          )}
+          {onNavigateToForum && (
+            <button type="button" className="profile-nav-btn" onClick={onNavigateToForum}>
+              Forum
             </button>
           )}
           <button type="button" className="profile-nav-btn signout" onClick={onLogout}>

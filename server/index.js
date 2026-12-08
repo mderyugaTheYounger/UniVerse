@@ -27,7 +27,7 @@ import { createMapTackDB, up as migrateMapTackDB } from '../src/database/mapTack
 import { createForumDB, up as migrateForumDB } from '../src/database/forumDB.ts';
 import { createReviewsRouter } from './routes/reviews.js';
 import { createForumRouter } from './routes/forum.js';
-import { createMapTacksRouter } from './routes/mapTacks.js';
+import { createMapPlaceLoader, createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
@@ -395,7 +395,16 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 // Reviews – one canonical router for every target type (STORY-20).
 // /api/reviews serves all target types; /api/map-reviews is a backwards-
 // compatible alias restricted to target_type 'map_tack'.
-app.use('/api/reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, optionalAuth }));
+app.use(
+  '/api/reviews',
+  createReviewsRouter({
+    forumDb,
+    userDb: db,
+    authenticateToken,
+    optionalAuth,
+    loadMapPlaces: createMapPlaceLoader({ mapTackDb, allowMemoryFallback: allowMemoryFallback() }),
+  })
+);
 app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, optionalAuth, mapTackOnly: true }));
 
 // Roommate matching, saved bookmarks, and connection requests – dedicated router

@@ -30,6 +30,18 @@ function filterPlaces(places, { category, maxDistance }) {
 }
 
 /**
+ * Returns a loader for every map place: map_tack_db when configured, the
+ * bundled mock places when memory fallback is allowed, otherwise null.
+ * Shared with the reviews router, which needs each place's category to split
+ * the Forum feed into housing and food.
+ */
+export function createMapPlaceLoader({ mapTackDb = null, allowMemoryFallback = false } = {}) {
+  if (mapTackDb) return () => getAllMapPlaces(mapTackDb);
+  if (allowMemoryFallback) return async () => allMockPlaces;
+  return null;
+}
+
+/**
  * Serves map tack pins and place metadata from map_tack_db (or in-memory mock data
  * only when mapTackDb is null and allowMemoryFallback is enabled).
  */

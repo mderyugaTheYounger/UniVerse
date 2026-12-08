@@ -358,13 +358,6 @@ main > aside[aria-label="Privacy notice"] > button:hover {
   outline-offset: -2px;
 }
 
-.services-status {
-  align-self: center;
-  margin: 0 0 0 16px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
 
 /* =============================================================
    LANDING PAGE — HERO (Center Area)

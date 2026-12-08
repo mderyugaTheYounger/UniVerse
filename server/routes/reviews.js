@@ -9,6 +9,7 @@
  * Routes registered:
  *   GET    /                  – public listing, paginated, with reviewerName
  *   GET    /summary           – public aggregate { avg_rating, count }
+ *   GET    /recent            – public feed across targets, newest first (Forum page)
  *   POST   /                  – create (auth required)
  *   PUT    /:id               – update own review (auth required)
  *   DELETE /:id               – delete own review (auth required)
@@ -23,6 +24,8 @@ import {
   createReview,
   getReviewsByTarget,
   getReviewSummary,
+  getRecentReviews,
+  PUBLIC_REVIEW_TARGET_TYPES,
   getReviewById,
   updateReview,
   deleteReview,
@@ -40,6 +43,43 @@ const MAX_TITLE_LEN = 150;
 const MAX_COMMENT_LEN = 2000;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
+
+/** Map place categories the feed can split map_tack reviews into. */
+const PLACE_GROUPS = {
+  housing: (place) => place.category === 'housing',
+  food: (place) => place.category === 'food' || place.category === 'hub',
+};
+
+/** Clamps a list endpoint's pagination to limit 1..100 and offset >= 0. */
+function clampPagination(limit, offset) {
+  const rawLimit = Number(limit);
+  const rawOffset = Number(offset);
+  return {
+    limit: Number.isFinite(rawLimit) && rawLimit !== 0
+      ? Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(rawLimit)))
+      : DEFAULT_PAGE_SIZE,
+    offset: Number.isFinite(rawOffset) ? Math.max(0, Math.trunc(rawOffset)) : 0,
+  };
+}
+
+/**
+ * Expands the feed's `type` query param into a list of public target types.
+ * Returns `{ error }` for anything else (course_plan is never public).
+ */
+function parseFeedTypes(raw) {
+  if (raw === undefined || raw === '' || raw === 'all') return PUBLIC_REVIEW_TARGET_TYPES;
+
+  const requested = String(raw)
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  const unknown = requested.filter((type) => !PUBLIC_REVIEW_TARGET_TYPES.includes(type));
+  if (unknown.length > 0 || requested.length === 0) {
+    return { error: `type must be one of: all, ${PUBLIC_REVIEW_TARGET_TYPES.join(', ')}.` };
+  }
+  return requested;
+}
 
 /**
  * Reads a target field accepting either camelCase or snake_case.
@@ -142,7 +182,8 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
  *   userDb: import('kysely').Kysely<any>|null,
  *   authenticateToken: import('express').RequestHandler,
  *   optionalAuth?: import('express').RequestHandler,
- *   mapTackOnly?: boolean
+ *   mapTackOnly?: boolean,
+ *   loadMapPlaces?: (() => Promise<{ id: string, category: string }[]>) | null
  * }} deps
  */
 export function createReviewsRouter({
@@ -151,6 +192,7 @@ export function createReviewsRouter({
   authenticateToken,
   optionalAuth = (_req, _res, next) => next(),
   mapTackOnly = false,
+  loadMapPlaces = null,
 }) {
   const router = Router();
 
@@ -272,6 +314,62 @@ export function createReviewsRouter({
       count: filtered.length,
     });
   });
+
+  // -------------------------------------------------------------------------
+  // GET /recent – public feed across every public target, newest first.
+  //   ?type=all|course|major|minor|map_tack (comma-separated)
+  //   ?place=housing|food  (only with type=map_tack)
+  // Only on the full mount; the map-only alias has no feed.
+  // -------------------------------------------------------------------------
+  if (!mapTackOnly) {
+    router.get('/recent', async (req, res) => {
+      const types = parseFeedTypes(req.query.type);
+      if (types.error) {
+        return res.status(400).json({ error: types.error });
+      }
+      const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
+
+      let targetIds;
+      const place = req.query.place;
+      if (place !== undefined && place !== '' && place !== 'all') {
+        const matchesGroup = PLACE_GROUPS[place];
+        if (!matchesGroup) {
+          return res.status(400).json({ error: `place must be one of: all, ${Object.keys(PLACE_GROUPS).join(', ')}.` });
+        }
+        if (types.length !== 1 || types[0] !== 'map_tack') {
+          return res.status(400).json({ error: 'place can only be used with type=map_tack.' });
+        }
+        if (!loadMapPlaces) {
+          return res.status(503).json({ error: 'Map places are temporarily unavailable.' });
+        }
+        try {
+          const places = await loadMapPlaces();
+          targetIds = places.filter(matchesGroup).map((p) => String(p.id));
+        } catch (err) {
+          console.warn('[reviews] loadMapPlaces failed:', err.message);
+          return res.status(503).json({ error: 'Map places are temporarily unavailable.' });
+        }
+      }
+
+      if (forumDb) {
+        const result = await getRecentReviews(forumDb, { types, targetIds, limit, offset });
+        return res.json({ reviews: await withReviewerNames(result.reviews), total: result.total });
+      }
+
+      const idSet = targetIds ? new Set(targetIds) : null;
+      const filtered = inMemoryReviews
+        .filter((r) => types.includes(r.target_type) && (!idSet || idSet.has(r.target_id)))
+        .sort(
+          (a, b) =>
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime() ||
+            b.review_id - a.review_id
+        );
+      return res.json({
+        reviews: await withReviewerNames(filtered.slice(offset, offset + limit)),
+        total: filtered.length,
+      });
+    });
+  }
 
   // -------------------------------------------------------------------------
   // POST / – create (auth required). 409 on duplicate.

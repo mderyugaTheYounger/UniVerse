@@ -108,6 +108,7 @@ export default function RoommateFinderPage({
   onNavigateToCatalog,
   onNavigateToProfile,
   onNavigateToSignIn,
+  onNavigateToForum,
   onLogout,
 }) {
   // Navigation & View Tabs
@@ -580,6 +581,11 @@ export default function RoommateFinderPage({
               onClick={() => setActiveTab('browse')}
             >
               Roommate Finder
+            </button>
+          )}
+          {onNavigateToForum && (
+            <button type="button" className="roommate-nav-link" onClick={onNavigateToForum}>
+              Forum
             </button>
           )}
           {currentUser ? (

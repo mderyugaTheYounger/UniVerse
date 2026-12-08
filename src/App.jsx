@@ -6,6 +6,7 @@ import ProfilePage from './components/ProfilePage';
 import CourseCatalogPage from './components/CourseCatalogPage';
 import RoommateFinderPage from './components/RoommateFinderPage';
 import HousingMap from './components/Map';
+import ForumPage from './components/ForumPage';
 import { LegalPage } from './components/LegalLinks';
 import { loadUserProfile } from './types/profile';
 import { apiFetch } from './api/http';
@@ -119,6 +120,7 @@ export default function App() {
               onNavigateToCatalog={() => navigate('/catalog')}
               onNavigateToRoommates={navigateToRoommates}
               onNavigateToMap={() => navigate('/map')}
+              onNavigateToForum={() => navigate('/forum')}
               onLogout={handleLogout}
             />
           )}
@@ -159,6 +161,7 @@ export default function App() {
               onNavigateToCatalog={() => navigate('/catalog')}
               onNavigateToRoommates={navigateToRoommates}
               onNavigateToMap={() => navigate('/map')}
+              onNavigateToForum={() => navigate('/forum')}
             />
           )}
         />
@@ -172,6 +175,7 @@ export default function App() {
               onNavigateToRoommates={navigateToRoommates}
               onNavigateToProfile={() => navigate('/profile')}
               onNavigateToSignIn={() => navigate('/signin')}
+              onNavigateToForum={() => navigate('/forum')}
               onLogout={handleLogout}
             />
           )}
@@ -187,6 +191,7 @@ export default function App() {
               onNavigateToCatalog={() => navigate('/catalog')}
               onNavigateToProfile={() => navigate('/profile')}
               onNavigateToSignIn={() => navigate('/signin')}
+              onNavigateToForum={() => navigate('/forum')}
               onLogout={handleLogout}
             />
           )}
@@ -198,6 +203,22 @@ export default function App() {
               onNavigateBack={() => navigate('/')}
               currentUser={currentUser}
               onNavigateToSignIn={() => navigate('/signin')}
+            />
+          )}
+        />
+        <Route
+          path="/forum"
+          element={(
+            <ForumPage
+              currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onNavigateToLanding={() => navigate('/')}
+              onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToRoommates={navigateToRoommates}
+              onNavigateToMap={() => navigate('/map')}
+              onNavigateToProfile={() => navigate('/profile')}
+              onNavigateToSignIn={() => navigate('/signin')}
+              onLogout={handleLogout}
             />
           )}
         />

@@ -388,6 +388,7 @@ export default function CourseCatalogPage({
   onNavigateToRoommates,
   onNavigateToProfile,
   onNavigateToSignIn,
+  onNavigateToForum,
   onLogout,
 }) {
   // ---- Tab state ----
@@ -727,6 +728,11 @@ export default function CourseCatalogPage({
           {isSeekingRoommate !== false && onNavigateToRoommates && (
             <button type="button" className="catalog-nav-link" onClick={onNavigateToRoommates}>
               Roommate Finder
+            </button>
+          )}
+          {onNavigateToForum && (
+            <button type="button" className="catalog-nav-link" onClick={onNavigateToForum}>
+              Forum
             </button>
           )}
           {currentUser ? (

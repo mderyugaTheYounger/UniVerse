@@ -18,7 +18,7 @@ async function startServer(t) {
     forumDb: null,
     userDb: null,
     authenticateToken,
-    mapTackOnly: true,
+    mapTackOnly: true, // matches the /api/map-reviews mount in server/index.js
   }));
   const server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
