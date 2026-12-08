@@ -436,6 +436,20 @@ async function runSeed(): Promise<void> {
     const forumDb = createForumDB(process.env.FORUM_DATABASE_URL);
     try {
       await migrateForumDB(forumDb);
+
+      // Reviews were written against the mock course ids in use at the time.
+      // Map each current mock id, plus a few legacy ids that were renamed, to
+      // the deterministic uuid the catalog now serves, so a rename doesn't
+      // silently orphan its reviews. `null` means the course was removed.
+      const legacyCourseIdAliases: Record<string, string | null> = {
+        // c-107/c-108 used to hold different courses; they were renamed so the
+        // old ids could be retired. Point any old reviews at the new ids.
+        'c-107': 'c-itis-3135',
+        'c-108': 'c-itis-3310',
+        'c-113': null, // ITCS 3160 was removed
+      };
+      const currentCourseIds = new Set(mockCourses.map((c) => c.course_id));
+
       let updatedCount = 0;
       for (const c of mockCourses) {
         const res = await forumDb
@@ -446,6 +460,24 @@ async function runSeed(): Promise<void> {
           .executeTakeFirst();
         updatedCount += Number(res.numUpdatedRows ?? 0);
       }
+
+      // Follow the legacy aliases for reviews still pointing at an old id.
+      for (const [oldId, newId] of Object.entries(legacyCourseIdAliases)) {
+        if (currentCourseIds.has(oldId) || newId === null) {
+          if (newId === null) {
+            console.warn(`[db:seed] Course '${oldId}' was removed; its reviews (if any) stay orphaned under target_id '${oldId}'.`);
+          }
+          continue;
+        }
+        const res = await forumDb
+          .updateTable('reviews')
+          .set({ target_id: deterministicUuid('course', newId) })
+          .where('target_type', '=', 'course')
+          .where('target_id', '=', oldId)
+          .executeTakeFirst();
+        updatedCount += Number(res.numUpdatedRows ?? 0);
+      }
+
       console.log(`[db:seed] Rewrote ${updatedCount} legacy course review target(s) in forum-db.`);
     } catch (err) {
       failed = true;
