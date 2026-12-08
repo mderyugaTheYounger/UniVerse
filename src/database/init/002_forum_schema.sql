@@ -14,9 +14,13 @@ CREATE TABLE IF NOT EXISTS reviews (
   rating      SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
   title       VARCHAR(150),
   comment     TEXT NOT NULL,
+  is_anonymous BOOLEAN NOT NULL DEFAULT FALSE,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Additive migration for databases created before anonymous reviews existed.
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS is_anonymous BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_reviews_target ON reviews (target_type, target_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_user   ON reviews (user_id);

@@ -109,6 +109,7 @@ export function ReviewForm({
   const [rating, setRating] = useState(initialValues?.rating ?? 0);
   const [title, setTitle] = useState(initialValues?.title ?? '');
   const [comment, setComment] = useState(initialValues?.comment ?? '');
+  const [isAnonymous, setIsAnonymous] = useState(Boolean(initialValues?.is_anonymous));
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -135,8 +136,8 @@ export function ReviewForm({
       const url = isEdit ? `${apiBase}/${encodeURIComponent(initialValues.review_id)}` : apiBase;
       const method = isEdit ? 'PUT' : 'POST';
       const body = isEdit
-        ? { rating, title: title.trim() || null, comment: comment.trim() }
-        : { ...createTarget(), rating, title: title.trim() || null, comment: comment.trim() };
+        ? { rating, title: title.trim() || null, comment: comment.trim(), is_anonymous: isAnonymous }
+        : { ...createTarget(), rating, title: title.trim() || null, comment: comment.trim(), is_anonymous: isAnonymous };
 
       const res = await apiFetch(url, {
         method,
@@ -195,6 +196,16 @@ export function ReviewForm({
         />
         <p className={`review-char-count${commentOver ? ' is-over' : ''}`}>{comment.length}/{MAX_COMMENT}</p>
       </div>
+
+      <label className="review-checkbox-label">
+        <input
+          type="checkbox"
+          checked={isAnonymous}
+          onChange={(e) => setIsAnonymous(e.target.checked)}
+          disabled={submitting}
+        />
+        <span>Post as Anonymous (displays as &ldquo;Student&rdquo;)</span>
+      </label>
 
       <button type="submit" className="review-submit-btn" disabled={!canSubmit}>
         {submitting ? 'Saving…' : submitLabel}

@@ -395,8 +395,8 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 // Reviews – one canonical router for every target type (STORY-20).
 // /api/reviews serves all target types; /api/map-reviews is a backwards-
 // compatible alias restricted to target_type 'map_tack'.
-app.use('/api/reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken }));
-app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, mapTackOnly: true }));
+app.use('/api/reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, optionalAuth }));
+app.use('/api/map-reviews', createReviewsRouter({ forumDb, userDb: db, authenticateToken, optionalAuth, mapTackOnly: true }));
 
 // Roommate matching, saved bookmarks, and connection requests – dedicated router
 app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authenticateToken }));

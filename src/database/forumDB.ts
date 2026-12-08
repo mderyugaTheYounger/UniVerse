@@ -41,6 +41,7 @@ export interface ReviewTable {
   rating: number;
   title: string | null;
   comment: string;
+  is_anonymous: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -154,6 +155,7 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('rating', 'smallint', (col) => col.notNull())
     .addColumn('title', 'varchar(150)')
     .addColumn('comment', 'text', (col) => col.notNull())
+    .addColumn('is_anonymous', 'boolean', (col) => col.defaultTo(false).notNull())
     .addColumn('created_at', 'timestamptz', (col) =>
       col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull()
     )
@@ -189,6 +191,9 @@ export async function up(db: Kysely<any>): Promise<void> {
     .columns(['user_id', 'target_type', 'target_id'])
     .unique()
     .execute();
+
+  // Additive migration for databases created before anonymous reviews existed.
+  await sql`ALTER TABLE reviews ADD COLUMN IF NOT EXISTS is_anonymous BOOLEAN NOT NULL DEFAULT FALSE`.execute(db);
 
   // 2. Posted course plans
   await db.schema
