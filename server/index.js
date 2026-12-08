@@ -41,7 +41,12 @@ import { createMapTacksRouter } from './routes/mapTacks.js';
 import { createRoommatesRouter } from './routes/roommates.js';
 import { createUsersRouter } from './routes/users.js';
 import { applySecurity } from './security.js';
-import { SESSION_COOKIE_NAME, createSessionRevocations, createSessionHandlers } from './lib/session.js';
+import {
+  SESSION_COOKIE_NAME,
+  createSessionRevocations,
+  createSessionHandlers,
+  readSessionToken,
+} from './lib/session.js';
 import { allowMemoryFallback, openDatabase, requireStore } from './storage.js';
 
 dotenv.config();
