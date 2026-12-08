@@ -888,6 +888,41 @@ export async function discardProfilePictureKey(
 }
 
 /**
+ * Removes the user's uploaded picture, so their Google avatar shows again.
+ * Also drops an upload still in progress, so it can't replace the reset
+ * afterwards. Returns the keys it removed, so the caller can delete them from
+ * S3; undefined if the user doesn't exist.
+ */
+export async function clearProfilePicture(
+  db: Kysely<UserDatabase>,
+  userId: number
+): Promise<{ removedKeys: string[] } | undefined> {
+  return await db.transaction().execute(async (trx) => {
+    const current = await trx
+      .selectFrom('users')
+      .select(['s3_object_key', 'pending_s3_object_key'])
+      .where('user_id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!current) {
+      return undefined;
+    }
+
+    await trx
+      .updateTable('users')
+      .set({ s3_object_key: null, pending_s3_object_key: null, upload_status: 'PENDING' })
+      .where('user_id', '=', userId)
+      .execute();
+
+    const removedKeys = [current.s3_object_key, current.pending_s3_object_key].filter(
+      (key): key is string => Boolean(key)
+    );
+    return { removedKeys };
+  });
+}
+
+/**
  * Exports the owner's account and profile data without sensitive auth secrets
  * (omits password_hash, google_id, and internal S3 keys).
  */
