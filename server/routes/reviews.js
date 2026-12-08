@@ -1,15 +1,20 @@
 /**
  * server/routes/reviews.js
  *
- * Map-place review routes. Only target_type = 'map_tack' is accepted here;
- * all other target types continue to be served by the existing generic routes
- * in server/index.js.
+ * Canonical review routes (STORY-20). Replaces the duplicate generic handlers
+ * that used to live inline in server/index.js, so map, course, major, minor,
+ * and course-plan reviews all flow through one router with identical
+ * validation and reviewerName enrichment.
  *
  * Routes registered:
- *   GET  /api/map-reviews          – public listing, paginated, with reviewerName
- *   POST /api/map-reviews          – create (auth required)
- *   PUT  /api/map-reviews/:id      – update own review (auth required)
- *   DELETE /api/map-reviews/:id    – delete own review (auth required)
+ *   GET    /                  – public listing, paginated, with reviewerName
+ *   GET    /summary           – public aggregate { avg_rating, count }
+ *   POST   /                  – create (auth required)
+ *   PUT    /:id               – update own review (auth required)
+ *   DELETE /:id               – delete own review (auth required)
+ *
+ * Mounted on /api/reviews (all target types) and /api/map-reviews
+ * (restricted to target_type 'map_tack' via the mapTackOnly option).
  */
 
 import { Router } from 'express';
@@ -23,72 +28,95 @@ import {
   deleteReview,
 } from '../../src/database/forumDB.ts';
 import { getDisplayNamesByIds } from '../../src/database/userDB.ts';
+import { inMemoryReviews, nextReviewId } from './reviewStore.js';
 
 // ---------------------------------------------------------------------------
 // Validation helpers
 // ---------------------------------------------------------------------------
 
-const TARGET_TYPE = 'map_tack';
+const TARGET_TYPES = ['map_tack', 'course', 'major', 'minor', 'course_plan'];
 const MAX_TARGET_ID_LEN = 64;
 const MAX_TITLE_LEN = 150;
 const MAX_COMMENT_LEN = 2000;
+const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 20;
 
 /**
- * Validates and normalises the review fields from req.body.
- * Returns { ok: true, data } or { ok: false, message }.
+ * Reads a target field accepting either camelCase or snake_case.
+ * @returns {string | undefined} the raw value, or undefined when absent.
  */
-function validateReviewBody(body) {
-  const { targetType, targetId, rating, title, comment } = body;
+function readTargetField(body, camel, snake) {
+  if (body?.[snake] !== undefined) return body[snake];
+  return body?.[camel];
+}
 
-  if (targetType !== TARGET_TYPE) {
-    return { ok: false, message: `targetType must be '${TARGET_TYPE}' for map place reviews.` };
+/**
+ * Validates and normalises review fields from a request body.
+ * Accepts both `targetType`/`targetId` and `target_type`/`target_id`.
+ * @param {object} body
+ * @param {{ requireTarget?: boolean, mapTackOnly?: boolean }} [opts]
+ * @returns {{ ok: true, data: object } | { ok: false, message: string }}
+ */
+function validateReviewBody(body, { requireTarget = false, mapTackOnly = false } = {}) {
+  const rawType = readTargetField(body, 'targetType', 'target_type');
+  const rawId = readTargetField(body, 'targetId', 'target_id');
+  const { rating, title, comment } = body ?? {};
+
+  const hasTarget = rawType !== undefined || rawId !== undefined;
+  const data = {};
+
+  // A create (requireTarget) must carry a target; a PUT may omit it.
+  if (requireTarget || hasTarget) {
+    const effectiveType = mapTackOnly ? 'map_tack' : rawType;
+    if (mapTackOnly && rawType !== undefined && rawType !== 'map_tack') {
+      return { ok: false, message: "targetType must be 'map_tack' for map place reviews." };
+    }
+    if (effectiveType === undefined) {
+      return { ok: false, message: 'target_type is required.' };
+    }
+    if (!TARGET_TYPES.includes(effectiveType)) {
+      return { ok: false, message: `target_type must be one of: ${TARGET_TYPES.join(', ')}` };
+    }
+    if (rawId === undefined || rawId === null || String(rawId).trim().length === 0) {
+      return { ok: false, message: 'target_id is required and must be a non-empty string.' };
+    }
+    const targetId = String(rawId).trim();
+    if (targetId.length > MAX_TARGET_ID_LEN) {
+      return { ok: false, message: `target_id must be at most ${MAX_TARGET_ID_LEN} characters.` };
+    }
+    data.target_type = effectiveType;
+    data.target_id = targetId;
   }
 
-  if (!targetId || typeof targetId !== 'string' || targetId.trim().length === 0) {
-    return { ok: false, message: 'targetId is required and must be a non-empty string.' };
-  }
-  if (targetId.trim().length > MAX_TARGET_ID_LEN) {
-    return { ok: false, message: `targetId must be at most ${MAX_TARGET_ID_LEN} characters.` };
-  }
-
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    return { ok: false, message: 'rating must be an integer between 1 and 5.' };
+  if (rating !== undefined) {
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return { ok: false, message: 'rating must be an integer between 1 and 5.' };
+    }
+    data.rating = rating;
   }
 
   if (title !== undefined && title !== null) {
     if (typeof title !== 'string') {
       return { ok: false, message: 'title must be a string.' };
     }
-    if (title.length > MAX_TITLE_LEN) {
+    if (title.trim().length > MAX_TITLE_LEN) {
       return { ok: false, message: `title must be at most ${MAX_TITLE_LEN} characters.` };
     }
+    data.title = title.trim() ? title.trim() : null;
   }
 
-  if (!comment || typeof comment !== 'string' || comment.trim().length === 0) {
-    return { ok: false, message: 'comment is required.' };
-  }
-  if (comment.trim().length > MAX_COMMENT_LEN) {
-    return { ok: false, message: `comment must be at most ${MAX_COMMENT_LEN} characters.` };
+  if (comment !== undefined) {
+    if (typeof comment !== 'string' || comment.trim().length === 0) {
+      return { ok: false, message: 'comment is required.' };
+    }
+    if (comment.trim().length > MAX_COMMENT_LEN) {
+      return { ok: false, message: `comment must be at most ${MAX_COMMENT_LEN} characters.` };
+    }
+    data.comment = comment.trim();
   }
 
-  return {
-    ok: true,
-    data: {
-      target_type: TARGET_TYPE,
-      target_id: targetId.trim(),
-      rating,
-      title: title ? title.trim() : null,
-      comment: comment.trim(),
-    },
-  };
+  return { ok: true, data };
 }
-
-// ---------------------------------------------------------------------------
-// In-memory store, used only without a database (see ../storage.js)
-// ---------------------------------------------------------------------------
-
-let inMemoryReviews = [];
-let inMemoryReviewIdSeq = 2000; // offset to avoid collisions with index.js store
 
 // ---------------------------------------------------------------------------
 // Factory: creates and returns the router.
@@ -96,79 +124,119 @@ let inMemoryReviewIdSeq = 2000; // offset to avoid collisions with index.js stor
 // ---------------------------------------------------------------------------
 
 /**
- * @param {{ forumDb: import('kysely').Kysely<any>|null, userDb: import('kysely').Kysely<any>|null, authenticateToken: import('express').RequestHandler }} deps
+ * @param {{
+ *   forumDb: import('kysely').Kysely<any>|null,
+ *   userDb: import('kysely').Kysely<any>|null,
+ *   authenticateToken: import('express').RequestHandler,
+ *   mapTackOnly?: boolean
+ * }} deps
  */
-export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
+export function createReviewsRouter({ forumDb, userDb, authenticateToken, mapTackOnly = false }) {
   const router = Router();
 
+  /** Enriches reviews with a reviewerName from userDb, falling back to "Student". */
+  async function withReviewerNames(reviews) {
+    if (!reviews.length) return [];
+    const userIds = [...new Set(reviews.map((r) => r.user_id).filter((id) => typeof id === 'number'))];
+    let nameMap = new Map();
+    if (userDb && userIds.length > 0) {
+      try {
+        nameMap = await getDisplayNamesByIds(userDb, userIds);
+      } catch (nameErr) {
+        console.warn('[reviews] getDisplayNamesByIds failed, falling back to "Student":', nameErr.message);
+      }
+    }
+    return reviews.map((r) => ({ ...r, reviewerName: nameMap.get(r.user_id) ?? 'Student' }));
+  }
+
+  /** Rejects target types other than map_tack on the alias mount. */
+  function rejectNonMapTack(res, targetType) {
+    if (mapTackOnly && targetType !== 'map_tack') {
+      res.status(400).json({ error: "This endpoint only serves targetType 'map_tack'." });
+      return true;
+    }
+    return false;
+  }
+
   // -------------------------------------------------------------------------
-  // GET /api/map-reviews
-  // Public. Returns { reviews, summary: { avg_rating, count } }, newest first.
-  // Each review includes reviewerName (from userDb or fallback "Student").
-  // Query params: targetType (required), targetId (required), limit, offset.
+  // GET / – public listing with reviewerName and summary.
   // -------------------------------------------------------------------------
   router.get('/', async (req, res) => {
-    const { targetType, targetId, limit = '20', offset = '0' } = req.query;
+    const rawType = req.query.target_type ?? req.query.targetType;
+    const rawId = req.query.target_id ?? req.query.targetId;
 
-    if (!targetType || !targetId) {
-      return res.status(400).json({ error: 'targetType and targetId query params are required.' });
+    if (!rawType || !rawId) {
+      return res.status(400).json({ error: 'target_type and target_id query params are required.' });
     }
-    if (targetType !== TARGET_TYPE) {
-      return res
-        .status(400)
-        .json({ error: `This endpoint only serves targetType '${TARGET_TYPE}'.` });
+    if (!TARGET_TYPES.includes(rawType)) {
+      return res.status(400).json({ error: `target_type must be one of: ${TARGET_TYPES.join(', ')}` });
     }
-    if (typeof targetId !== 'string' || targetId.trim().length === 0 || targetId.trim().length > MAX_TARGET_ID_LEN) {
-      return res.status(400).json({ error: `targetId must be a non-empty string of at most ${MAX_TARGET_ID_LEN} chars.` });
+    if (rejectNonMapTack(res, rawType)) return;
+    const targetId = String(rawId).trim();
+    if (!targetId || targetId.length > MAX_TARGET_ID_LEN) {
+      return res.status(400).json({ error: `target_id must be 1 to ${MAX_TARGET_ID_LEN} characters.` });
     }
 
-    const lim = Math.max(1, Math.min(100, Number(limit) || 20));
-    const off = Math.max(0, Number(offset) || 0);
-    const tid = targetId.trim();
+    const lim = Math.max(1, Math.min(MAX_PAGE_SIZE, Number(req.query.limit) || DEFAULT_PAGE_SIZE));
+    const off = Math.max(0, Number(req.query.offset) || 0);
 
     if (forumDb) {
-      const { reviews, total } = await getReviewsByTarget(forumDb, TARGET_TYPE, tid, lim, off);
-      const summary = await getReviewSummary(forumDb, TARGET_TYPE, tid);
-
-      // Enrich with reviewer display names
-      const userIds = [...new Set(reviews.map((r) => r.user_id))];
-      let nameMap = new Map();
-      if (userDb && userIds.length > 0) {
-        try {
-          nameMap = await getDisplayNamesByIds(userDb, userIds);
-        } catch (nameErr) {
-          console.warn('[map-reviews] getDisplayNamesByIds failed, falling back to "Student":', nameErr.message);
-        }
-      }
-
-      const enriched = reviews.map((r) => ({
-        ...r,
-        reviewerName: nameMap.get(r.user_id) ?? 'Student',
-      }));
-
-      return res.json({ reviews: enriched, total, summary });
+      const { reviews, total } = await getReviewsByTarget(forumDb, rawType, targetId, lim, off);
+      const summary = await getReviewSummary(forumDb, rawType, targetId);
+      return res.json({ reviews: await withReviewerNames(reviews), total, summary });
     }
 
-    // In-memory development mode
-    const filtered = inMemoryReviews.filter(
-      (r) => r.target_type === TARGET_TYPE && r.target_id === tid
-    );
+    const filtered = inMemoryReviews
+      .filter((r) => r.target_type === rawType && r.target_id === targetId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     const page = filtered.slice(off, off + lim);
-    const avg = filtered.length
-      ? filtered.reduce((s, r) => s + r.rating, 0) / filtered.length
-      : 0;
-    const enriched = page.map((r) => ({ ...r, reviewerName: r.reviewerName ?? 'Student' }));
+    const avg = filtered.length ? filtered.reduce((s, r) => s + r.rating, 0) / filtered.length : 0;
     return res.json({
-      reviews: enriched,
+      reviews: await withReviewerNames(page),
       total: filtered.length,
-      summary: { target_type: TARGET_TYPE, target_id: tid, avg_rating: Number(avg.toFixed(2)), count: filtered.length },
+      summary: {
+        target_type: rawType,
+        target_id: targetId,
+        avg_rating: Number(avg.toFixed(2)),
+        count: filtered.length,
+      },
     });
   });
 
   // -------------------------------------------------------------------------
-  // POST /api/map-reviews
-  // Auth required. Creates a review. 409 if user already reviewed that place.
-  // Body: { targetType, targetId, rating, title?, comment }
+  // GET /summary – public aggregate.
+  // -------------------------------------------------------------------------
+  router.get('/summary', async (req, res) => {
+    const rawType = req.query.target_type ?? req.query.targetType;
+    const rawId = req.query.target_id ?? req.query.targetId;
+
+    if (!rawType || !rawId) {
+      return res.status(400).json({ error: 'target_type and target_id query params are required.' });
+    }
+    if (!TARGET_TYPES.includes(rawType)) {
+      return res.status(400).json({ error: `target_type must be one of: ${TARGET_TYPES.join(', ')}` });
+    }
+    if (rejectNonMapTack(res, rawType)) return;
+    const targetId = String(rawId).trim();
+
+    if (forumDb) {
+      return res.json(await getReviewSummary(forumDb, rawType, targetId));
+    }
+
+    const filtered = inMemoryReviews.filter(
+      (r) => r.target_type === rawType && r.target_id === targetId
+    );
+    const avg = filtered.length ? filtered.reduce((s, r) => s + r.rating, 0) / filtered.length : 0;
+    return res.json({
+      target_type: rawType,
+      target_id: targetId,
+      avg_rating: Number(avg.toFixed(2)),
+      count: filtered.length,
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // POST / – create (auth required). 409 on duplicate.
   // -------------------------------------------------------------------------
   router.post('/', authenticateToken, async (req, res) => {
     const userId = getCurrentUserId(req);
@@ -176,7 +244,7 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
 
-    const validation = validateReviewBody(req.body);
+    const validation = validateReviewBody(req.body, { requireTarget: true, mapTackOnly });
     if (!validation.ok) {
       return res.status(400).json({ error: validation.message });
     }
@@ -186,39 +254,34 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
     if (forumDb) {
       try {
         const review = await createReview(forumDb, payload);
-        return res.status(201).json({ success: true, review });
+        const [enriched] = await withReviewerNames([review]);
+        return res.status(201).json({ success: true, review: enriched });
       } catch (err) {
         if (err.code === '23505' || err.message?.includes('uq_user_target_review')) {
-          return res.status(409).json({
-            error: 'You have already reviewed this place. Use PUT /api/map-reviews/:id to update it.',
-          });
+          return res.status(409).json({ error: 'You have already reviewed this item.' });
         }
         throw err;
       }
     }
 
-    // In-memory development mode
     const dup = inMemoryReviews.find(
       (r) =>
         r.user_id === userId &&
-        r.target_type === TARGET_TYPE &&
+        r.target_type === payload.target_type &&
         r.target_id === payload.target_id
     );
     if (dup) {
-      return res.status(409).json({
-        error: 'You have already reviewed this place. Use PUT /api/map-reviews/:id to update it.',
-      });
+      return res.status(409).json({ error: 'You have already reviewed this item.' });
     }
     const now = new Date().toISOString();
-    const review = { ...payload, review_id: inMemoryReviewIdSeq++, created_at: now, updated_at: now };
+    const review = { ...payload, review_id: nextReviewId(), created_at: now, updated_at: now };
     inMemoryReviews.push(review);
-    return res.status(201).json({ success: true, review });
+    const [enriched] = await withReviewerNames([review]);
+    return res.status(201).json({ success: true, review: enriched });
   });
 
   // -------------------------------------------------------------------------
-  // PUT /api/map-reviews/:id
-  // Auth required. Only the review author may update. 403 otherwise.
-  // Body fields (all optional): { rating?, title?, comment? }
+  // PUT /:id – update own review (auth required).
   // -------------------------------------------------------------------------
   router.put('/:id', authenticateToken, async (req, res) => {
     const reviewId = Number(req.params.id);
@@ -231,63 +294,51 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
 
-    // Partial validation for fields that are present
-    const { rating, title, comment } = req.body;
-    if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
-      return res.status(400).json({ error: 'rating must be an integer between 1 and 5.' });
+    const validation = validateReviewBody(req.body, { mapTackOnly });
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.message });
     }
-    if (title !== undefined && title !== null && typeof title === 'string' && title.length > MAX_TITLE_LEN) {
-      return res.status(400).json({ error: `title must be at most ${MAX_TITLE_LEN} characters.` });
-    }
-    if (comment !== undefined) {
-      if (typeof comment !== 'string' || comment.trim().length === 0) {
-        return res.status(400).json({ error: 'comment must be a non-empty string.' });
-      }
-      if (comment.trim().length > MAX_COMMENT_LEN) {
-        return res.status(400).json({ error: `comment must be at most ${MAX_COMMENT_LEN} characters.` });
-      }
-    }
+    const { rating, title, comment } = validation.data;
 
     if (forumDb) {
       try {
         const existing = await getReviewById(forumDb, reviewId);
         if (!existing) return res.status(404).json({ error: 'Review not found.' });
         if (existing.user_id !== userId) {
-          return res.status(403).json({ error: 'You are not authorised to edit this review.' });
+          return res.status(403).json({ error: 'Not authorized.' });
         }
-        if (existing.target_type !== TARGET_TYPE) {
-          return res.status(400).json({ error: 'This endpoint only manages map_tack reviews.' });
-        }
+        if (rejectNonMapTack(res, existing.target_type)) return;
 
         const updateFields = {};
         if (rating !== undefined) updateFields.rating = rating;
-        if (title !== undefined) updateFields.title = typeof title === 'string' ? title.trim() : null;
-        if (comment !== undefined) updateFields.comment = comment.trim();
+        if (title !== undefined) updateFields.title = title;
+        if (comment !== undefined) updateFields.comment = comment;
 
         const review = await updateReview(forumDb, reviewId, updateFields);
-        return res.json({ success: true, review });
+        const [enriched] = await withReviewerNames([review]);
+        return res.json({ success: true, review: enriched });
       } catch (err) {
-        console.warn('[map-reviews] PUT DB error:', err.message);
+        console.warn('[reviews] PUT DB error:', err.message);
         return res.status(500).json({ error: 'Failed to update review.' });
       }
     }
 
-    // In-memory development mode
     const idx = inMemoryReviews.findIndex((r) => r.review_id === reviewId);
     if (idx === -1) return res.status(404).json({ error: 'Review not found.' });
     if (inMemoryReviews[idx].user_id !== userId) {
-      return res.status(403).json({ error: 'You are not authorised to edit this review.' });
+      return res.status(403).json({ error: 'Not authorized.' });
     }
+    if (rejectNonMapTack(res, inMemoryReviews[idx].target_type)) return;
     if (rating !== undefined) inMemoryReviews[idx].rating = rating;
-    if (title !== undefined) inMemoryReviews[idx].title = typeof title === 'string' ? title.trim() : null;
-    if (comment !== undefined) inMemoryReviews[idx].comment = comment.trim();
+    if (title !== undefined) inMemoryReviews[idx].title = title;
+    if (comment !== undefined) inMemoryReviews[idx].comment = comment;
     inMemoryReviews[idx].updated_at = new Date().toISOString();
-    return res.json({ success: true, review: inMemoryReviews[idx] });
+    const [enriched] = await withReviewerNames([inMemoryReviews[idx]]);
+    return res.json({ success: true, review: enriched });
   });
 
   // -------------------------------------------------------------------------
-  // DELETE /api/map-reviews/:id
-  // Auth required. Only the review author may delete. 403 otherwise.
+  // DELETE /:id – delete own review (auth required).
   // -------------------------------------------------------------------------
   router.delete('/:id', authenticateToken, async (req, res) => {
     const reviewId = Number(req.params.id);
@@ -305,26 +356,23 @@ export function createReviewsRouter({ forumDb, userDb, authenticateToken }) {
         const existing = await getReviewById(forumDb, reviewId);
         if (!existing) return res.status(404).json({ error: 'Review not found.' });
         if (existing.user_id !== userId) {
-          return res.status(403).json({ error: 'You are not authorised to delete this review.' });
+          return res.status(403).json({ error: 'Not authorized.' });
         }
-        if (existing.target_type !== TARGET_TYPE) {
-          return res.status(400).json({ error: 'This endpoint only manages map_tack reviews.' });
-        }
-
+        if (rejectNonMapTack(res, existing.target_type)) return;
         await deleteReview(forumDb, reviewId);
         return res.json({ success: true, deleted_id: reviewId });
       } catch (err) {
-        console.warn('[map-reviews] DELETE DB error:', err.message);
+        console.warn('[reviews] DELETE DB error:', err.message);
         return res.status(500).json({ error: 'Failed to delete review.' });
       }
     }
 
-    // In-memory development mode
     const idx = inMemoryReviews.findIndex((r) => r.review_id === reviewId);
     if (idx === -1) return res.status(404).json({ error: 'Review not found.' });
     if (inMemoryReviews[idx].user_id !== userId) {
-      return res.status(403).json({ error: 'You are not authorised to delete this review.' });
+      return res.status(403).json({ error: 'Not authorized.' });
     }
+    if (rejectNonMapTack(res, inMemoryReviews[idx].target_type)) return;
     inMemoryReviews.splice(idx, 1);
     return res.json({ success: true, deleted_id: reviewId });
   });
