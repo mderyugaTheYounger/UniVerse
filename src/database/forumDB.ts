@@ -450,6 +450,40 @@ export async function getReviewSummary(
   };
 }
 
+/**
+ * Fetches review summaries for many targets of one type in a single grouped
+ * query, avoiding one query per target (DES-07). Targets with no reviews are
+ * absent from the map; callers should default missing ids to a zero summary.
+ */
+export async function getReviewSummaries(
+  db: Kysely<ForumDatabase>,
+  targetType: ReviewTargetType,
+  targetIds: string[]
+): Promise<Map<string, { avg_rating: number; count: number }>> {
+  const summaries = new Map<string, { avg_rating: number; count: number }>();
+  if (targetIds.length === 0) return summaries;
+
+  const rows = await db
+    .selectFrom('reviews')
+    .where('target_type', '=', targetType)
+    .where('target_id', 'in', targetIds)
+    .select([
+      'target_id',
+      db.fn.avg<number>('rating').as('avg_rating'),
+      db.fn.countAll<number>().as('count'),
+    ])
+    .groupBy('target_id')
+    .execute();
+
+  for (const row of rows) {
+    summaries.set(String(row.target_id), {
+      avg_rating: row.avg_rating ? Number(Number(row.avg_rating).toFixed(2)) : 0,
+      count: Number(row.count),
+    });
+  }
+  return summaries;
+}
+
 /** Update a review. Caller must verify ownership before calling. */
 export async function updateReview(
   db: Kysely<ForumDatabase>,
