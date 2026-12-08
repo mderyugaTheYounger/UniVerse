@@ -22,7 +22,7 @@
   --border-color: #C8C8C0;
   --text-primary: #1A1A1A;
   --text-secondary: #4A4A48;
-  --text-muted: #7A7A78;
+  --text-muted: #5C5C5A;
   --error: #B33030;
   --focus-ring: rgba(0, 80, 53, 0.5);
 
@@ -86,7 +86,7 @@ a {
   text-underline-offset: 2px;
 }
 a:hover {
-  color: var(--niner-gold);
+  color: #665522;
 }
 
 /* ----- Focus accessibility ----- */
@@ -249,6 +249,7 @@ main > aside[aria-label="Privacy notice"] {
   right: 0;
   z-index: 300;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 16px;
@@ -259,11 +260,11 @@ main > aside[aria-label="Privacy notice"] {
   border-top: 2px solid var(--niner-gold);
 }
 
-main > aside[aria-label="Privacy notice"] p {
+main > aside[aria-label="Privacy notice"] > p {
   margin: 0;
 }
 
-main > aside[aria-label="Privacy notice"] button {
+main > aside[aria-label="Privacy notice"] > button {
   background: var(--niner-gold);
   color: var(--dark);
   border: none;
@@ -274,7 +275,7 @@ main > aside[aria-label="Privacy notice"] button {
   flex-shrink: 0;
 }
 
-main > aside[aria-label="Privacy notice"] button:hover {
+main > aside[aria-label="Privacy notice"] > button:hover {
   background: #bfad79;
   color: var(--dark);
 }
@@ -303,7 +304,7 @@ main > aside[aria-label="Privacy notice"] button:hover {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 1.4px;
-  color: var(--niner-gold);
+  color: #665522;
   margin: 0;
   padding: 0 20px 0 0;
   display: flex;
@@ -314,7 +315,7 @@ main > aside[aria-label="Privacy notice"] button:hover {
 }
 
 /* Each article is a clickable nav tab */
-#features article {
+#features .service-nav-item {
   display: flex;
   align-items: center;
   padding: 14px 22px;
@@ -325,37 +326,43 @@ main > aside[aria-label="Privacy notice"] button:hover {
   white-space: nowrap;
   user-select: none;
   margin: 0;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 
-#features article:last-child {
+#features .service-nav-item:last-child {
   border-right: none;
 }
 
-#features article h3 {
+#features .service-nav-item span {
   font-family: var(--sans);
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: inherit;
   margin: 0;
   transition: color 0.15s;
 }
 
-#features article p {
-  display: none; /* description hidden in bar layout */
-}
-
-#features article:hover {
+#features .service-nav-item:hover {
   background-color: var(--off-white);
   border-bottom-color: var(--niner-green);
 }
 
-#features article:hover h3 {
+#features .service-nav-item:hover span {
   color: var(--niner-green);
 }
 
-#features article:focus-visible {
+#features .service-nav-item:focus-visible {
   outline: 2px solid var(--niner-green);
   outline-offset: -2px;
+}
+
+.services-status {
+  align-self: center;
+  margin: 0 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 
@@ -496,7 +503,7 @@ main > header:only-of-type p {
 
 main > header:only-of-type button {
   background: transparent;
-  color: var(--niner-gold);
+  color: var(--white);
   border: 1px solid var(--niner-gold);
   font-size: 13px;
   padding: 4px 12px;
@@ -607,7 +614,7 @@ main > section + section button {
 }
 
 main > section + section button:hover {
-  color: var(--niner-gold);
+  color: #665522;
   background: transparent;
 }
 
@@ -711,7 +718,7 @@ main > section:has(+ article) button:hover {
     display: none;
   }
 
-  #features article {
+  #features .service-nav-item {
     padding: 12px 14px;
     font-size: 13px;
   }

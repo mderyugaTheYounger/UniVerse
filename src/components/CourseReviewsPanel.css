@@ -1,0 +1,404 @@
+/* ============================================================
+   CourseReviewsPanel Stylesheet
+   Theme: UNC Charlotte Niner Green & Gold
+   Strict rules: No gradients, no emojis, WCAG AA contrast.
+   ============================================================ */
+
+.crp-root {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 2px solid var(--niner-gold);
+  font-family: var(--sans);
+}
+
+/* ---- Header & Summary ---- */
+.crp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.crp-header-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.crp-heading {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--niner-green);
+}
+
+.crp-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--off-white);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 2px 8px;
+}
+
+.crp-avg {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--niner-green);
+}
+
+.crp-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.crp-empty-summary {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.crp-write-btn {
+  flex-shrink: 0;
+}
+
+/* ---- SVG Stars ---- */
+.crp-stars-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.crp-star-svg {
+  display: block;
+  transition: fill 0.1s, stroke 0.1s;
+}
+
+.crp-star-svg--filled {
+  fill: #B5942B;
+  stroke: #8C7019;
+  stroke-width: 1.4;
+}
+
+.crp-star-svg--empty {
+  fill: #E5E5DF;
+  stroke: #B8B8B0;
+  stroke-width: 1.4;
+}
+
+/* ---- Alerts ---- */
+.crp-alert {
+  font-size: 12px;
+  border-radius: 3px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.crp-alert--error {
+  color: #8E2222;
+  background-color: #FDF2F2;
+  border: 1px solid #E5B4B4;
+}
+
+.crp-alert--success {
+  color: var(--niner-green);
+  background-color: #E8F2EC;
+  border: 1px solid #C4DFC0;
+}
+
+/* ---- Auth Gate Notice ---- */
+.crp-auth-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background-color: var(--off-white);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--niner-gold);
+  border-radius: 3px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ---- Form ---- */
+.crp-form {
+  background-color: var(--off-white);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.crp-form-header {
+  margin-bottom: 10px;
+}
+
+.crp-form-title {
+  font-family: var(--heading);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--niner-green);
+}
+
+.crp-field {
+  margin-bottom: 10px;
+}
+
+.crp-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.crp-star-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.crp-star-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 3px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crp-star-btn:hover,
+.crp-star-btn:focus-visible {
+  background-color: var(--white);
+  border-color: var(--border-color);
+}
+
+.crp-rating-readout {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.crp-input,
+.crp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--sans);
+  font-size: 13px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  background-color: var(--white);
+  color: var(--text-primary);
+}
+
+.crp-textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.crp-input:focus,
+.crp-textarea:focus {
+  outline: none;
+  border-color: var(--niner-green);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.crp-char-count {
+  display: block;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.crp-char-count.is-over {
+  color: var(--error);
+  font-weight: 700;
+}
+
+.crp-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ---- States ---- */
+.crp-loading {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-style: italic;
+  margin: 8px 0;
+}
+
+.crp-empty-state {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 4px 0;
+  padding: 12px;
+  background-color: var(--off-white);
+  border: 1px dashed var(--border-color);
+  border-radius: 3px;
+}
+
+/* ---- Review Cards ---- */
+.crp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.crp-item {
+  background-color: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+
+.crp-item--own {
+  border-left: 3px solid var(--niner-green);
+  background-color: #FAFCFB;
+}
+
+.crp-item--editing {
+  padding: 0;
+  border: none;
+}
+
+.crp-item--editing .crp-form {
+  margin-bottom: 0;
+}
+
+.crp-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.crp-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.crp-item-author {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--niner-green);
+}
+
+.crp-own-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--niner-green);
+  background-color: #E8F2EC;
+  border: 1px solid #C4DFC0;
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+
+.crp-item-date {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.crp-item-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 4px;
+}
+
+.crp-item-comment {
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.55;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.crp-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #EAEAE4;
+}
+
+.crp-action-btn {
+  background: var(--white);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.crp-action-btn:hover:not(:disabled) {
+  background-color: var(--off-white);
+  border-color: var(--niner-green);
+  color: var(--niner-green);
+}
+
+.crp-action-btn--danger {
+  color: #8E2222;
+  border-color: #DFB5B5;
+}
+
+.crp-action-btn--danger:hover:not(:disabled) {
+  background-color: #FDF2F2;
+  border-color: #8E2222;
+  color: #8E2222;
+}
+
+.crp-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.crp-delete-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.crp-delete-confirm-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #8E2222;
+}
+
+.crp-load-more {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  text-align: center;
+}

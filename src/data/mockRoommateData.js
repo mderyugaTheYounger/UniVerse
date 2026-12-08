@@ -30,7 +30,6 @@ export const mockRoommates = [
     user_id: 101,
     preference_id: 1,
     display_name: 'Maya Patel',
-    email: 'mpatel2@charlotte.edu',
     major: 'Computer Science',
     graduation_year: 2026,
     bio: 'Junior studying software engineering. I study in Woodward Hall during evenings and keep common living spaces neat. Looking for an apartment along the LYNX Blue Line or University City Blvd.',
@@ -48,7 +47,6 @@ export const mockRoommates = [
     user_id: 102,
     preference_id: 2,
     display_name: 'Jordan Vance',
-    email: 'jvance5@charlotte.edu',
     major: 'Mechanical Engineering',
     graduation_year: 2027,
     bio: 'Sophomore engineering student. Early riser with 8:00 AM labs. I like cooking dinner on weekends and always wash dishes immediately. Respectful of quiet study hours.',
@@ -66,7 +64,6 @@ export const mockRoommates = [
     user_id: 103,
     preference_id: 3,
     display_name: 'Samantha Chen',
-    email: 'schen41@charlotte.edu',
     major: 'Health Systems Management',
     graduation_year: 2026,
     bio: 'Senior looking for a relaxed, tidy household. Non-smoker, friendly, and easy-going. Love weekend coffee runs and campus volunteering. Seeking a private room near campus shuttles.',
@@ -84,7 +81,6 @@ export const mockRoommates = [
     user_id: 104,
     preference_id: 4,
     display_name: 'Marcus Washington',
-    email: 'mwash12@charlotte.edu',
     major: 'Finance & Business Analytics',
     graduation_year: 2027,
     bio: 'Finance sophomore looking for a lease at Rush, Millennium, or University Walk. Quiet during exam weeks, night owl on Friday/Saturday nights. Very organized with rent and utility splits.',
@@ -102,7 +98,6 @@ export const mockRoommates = [
     user_id: 105,
     preference_id: 5,
     display_name: 'Elena Rostova',
-    email: 'erostov1@charlotte.edu',
     major: 'Architecture',
     graduation_year: 2028,
     bio: 'Architecture freshman spending late hours in the design studio. Need a calm, organized sanctuary at home to rest. I have a friendly, quiet hypoallergenic cat (vet vaccinated).',
@@ -120,7 +115,6 @@ export const mockRoommates = [
     user_id: 106,
     preference_id: 6,
     display_name: 'Devon Reynolds',
-    email: 'dreynol9@charlotte.edu',
     major: 'Electrical Engineering',
     graduation_year: 2026,
     bio: 'Senior working on senior design capstone. Clean, considerate, flexible daily schedule. Enjoys bouldering at the campus rec center and studying along the greenway.',
@@ -138,7 +132,6 @@ export const mockRoommates = [
     user_id: 107,
     preference_id: 7,
     display_name: 'Aisha Al-Mansoor',
-    email: 'aalmans1@charlotte.edu',
     major: 'Data Science',
     graduation_year: 2027,
     bio: 'Data Science major looking for a female roommate. Non-smoker, neat living habits, studious during midterms. Would love a roommate to explore Charlotte coffee shops with.',
@@ -166,6 +159,30 @@ export const defaultUserLivingPreferences = {
 };
 
 /**
+ * Normalizes sleep schedule strings for filter matching (e.g. 'early_bird' <-> 'Early Bird')
+ */
+export function normalizeSleepSchedule(val) {
+  if (!val) return '';
+  const s = String(val).toLowerCase().replace(/[\s-_]+/g, '');
+  if (s.includes('early')) return 'early_bird';
+  if (s.includes('night')) return 'night_owl';
+  if (s.includes('flex')) return 'flexible';
+  return s;
+}
+
+/**
+ * Normalizes cleanliness strings for filter matching (e.g. 'neat' <-> 'Neat & Organized')
+ */
+export function normalizeCleanliness(val) {
+  if (!val) return '';
+  const c = String(val).toLowerCase().replace(/[\s-_&]+/g, '');
+  if (c.includes('neat') || c.includes('organ')) return 'neat';
+  if (c.includes('mod')) return 'moderate';
+  if (c.includes('relax')) return 'relaxed';
+  return c;
+}
+
+/**
  * Filter function implementing the criteria from RoommateFilterOptions in roommateDB.ts
  */
 export function filterRoommateCandidates(candidates, filters) {
@@ -179,14 +196,14 @@ export function filterRoommateCandidates(candidates, filters) {
 
     // Sleep schedule filter
     if (filters.sleepSchedule && filters.sleepSchedule !== 'all') {
-      if (candidate.sleep_schedule !== filters.sleepSchedule) {
+      if (normalizeSleepSchedule(candidate.sleep_schedule) !== normalizeSleepSchedule(filters.sleepSchedule)) {
         return false;
       }
     }
 
     // Cleanliness filter
     if (filters.cleanliness && filters.cleanliness !== 'all') {
-      if (candidate.cleanliness !== filters.cleanliness) {
+      if (normalizeCleanliness(candidate.cleanliness) !== normalizeCleanliness(filters.cleanliness)) {
         return false;
       }
     }
@@ -208,10 +225,10 @@ export function filterRoommateCandidates(candidates, filters) {
     // Keyword search (name, major, interests, bio)
     if (filters.searchQuery && filters.searchQuery.trim() !== '') {
       const q = filters.searchQuery.toLowerCase();
-      const matchName = candidate.display_name.toLowerCase().includes(q);
-      const matchMajor = candidate.major.toLowerCase().includes(q);
-      const matchBio = candidate.bio.toLowerCase().includes(q);
-      const matchInterests = candidate.interests.toLowerCase().includes(q);
+      const matchName = candidate.display_name?.toLowerCase().includes(q);
+      const matchMajor = candidate.major?.toLowerCase().includes(q);
+      const matchBio = candidate.bio?.toLowerCase().includes(q);
+      const matchInterests = candidate.interests?.toLowerCase().includes(q);
       if (!matchName && !matchMajor && !matchBio && !matchInterests) {
         return false;
       }

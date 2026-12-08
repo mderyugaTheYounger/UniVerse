@@ -1,13 +1,16 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
-import {
-  CAMPUS_CENTER,
-  getPlacesByCategory,
-  allMockPlaces,
-} from '../data/mappingData';
+import ReviewsPanel from './ReviewsPanel';
+import './Map.css';
+
+const DEFAULT_CAMPUS_CENTER = {
+  name: 'UNC Charlotte Main Campus',
+  lat: 35.3071,
+  lng: -80.7352,
+};
 
 const METERS_PER_MILE = 1609.34;
 const MIN_MILES = 1;
@@ -15,47 +18,45 @@ const MAX_MILES = 13;
 
 function makeIcon(place, selected) {
   let color = '#2563eb';
-  let emoji = '🏠';
 
   if (place.category === 'hub') {
     color = '#7c3aed'; // Purple badge for food plazas/hubs
-    emoji = '🏬';
   } else if (place.category === 'food') {
     color = '#d97706'; // Amber for standalone food
-    emoji = '🍔';
   } else if (place.tier === 'Gold Standard') {
     color = '#ca8a04'; // Gold accent
-    emoji = '⭐';
   } else if (place.tier === 'Green Standard') {
     color = '#15803d'; // Green accent
-    emoji = '🌿';
   }
 
   const size = selected ? 38 : 30;
+  const el = document.createElement('div');
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.borderRadius = '50%';
+  el.style.background = color;
+  el.style.border = `2px solid ${selected ? '#000' : '#fff'}`;
+  el.style.boxShadow = '0 2px 6px rgba(0,0,0,.45)';
+
   return L.divIcon({
     className: '',
-    html: `<div style="
-      width:${size}px;height:${size}px;border-radius:50%;
-      background:${color};border:2px solid ${selected ? '#000' : '#fff'};
-      box-shadow:0 2px 6px rgba(0,0,0,.45);
-      display:flex;align-items:center;justify-content:center;
-      font-size:${selected ? 18 : 14}px;">${emoji}</div>`,
+    html: el,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
   });
 }
 
-function MapController({ radiusMiles, selectedSpot }) {
+function MapController({ center, radiusMiles, selectedSpot }) {
   const map = useMap();
 
   useEffect(() => {
     // Fits strictly within the boundary circle to avoid out-of-bounds pins
-    const bounds = L.latLng(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng).toBounds(
+    const bounds = L.latLng(center.lat, center.lng).toBounds(
       radiusMiles * METERS_PER_MILE * 2
     );
     map.fitBounds(bounds, { animate: true, padding: [20, 20] });
-  }, [radiusMiles, map]);
+  }, [center.lat, center.lng, radiusMiles, map]);
 
   useEffect(() => {
     if (selectedSpot) {
@@ -68,21 +69,74 @@ function MapController({ radiusMiles, selectedSpot }) {
   return null;
 }
 
-export default function HousingMap({ onNavigateBack }) {
+const TIER_DESCRIPTIONS = {
+  'Gold Standard': 'UNCC Gold Standard partner — meets top campus benchmarks for safety, management responsiveness, and student amenities.',
+  'Green Standard': 'UNCC Green Standard partner — verified off-campus community meeting core campus safety and quality standards.',
+  Standard: 'Standard off-campus option — not formally part of the UNCC partner tier program; verify lease terms directly.',
+};
+
+function DetailRow({ label, value }) {
+  if (!value) return null;
+  return (
+    <div style={{ marginBottom: '6px', fontSize: '0.85rem', lineHeight: 1.4 }}>
+      <span style={{ fontWeight: 600, color: '#1f2937' }}>{label}: </span>
+      <span style={{ color: '#374151' }}>{value}</span>
+    </div>
+  );
+}
+
+export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSignIn }) {
   const [radiusMiles, setRadiusMiles] = useState(5);
   const [filterType, setFilterType] = useState('all');
   const [selectedSpot, setSelectedSpot] = useState(null);
+  const [allPlaces, setAllPlaces] = useState([]);
+  const [campusCenter, setCampusCenter] = useState(DEFAULT_CAMPUS_CENTER);
+  const [mapLoadError, setMapLoadError] = useState('');
 
-  // Instant local data retrieval via mappingData helper
+  useEffect(() => {
+    let active = true;
+    fetch('/api/map-tacks')
+      .then(async (res) => {
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          throw new Error(payload.error || 'Failed to load map locations.');
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        if (data?.center && typeof data.center.lat === 'number' && typeof data.center.lng === 'number') {
+          setCampusCenter(data.center);
+        }
+        setAllPlaces(Array.isArray(data?.places) ? data.places : []);
+        setMapLoadError('');
+      })
+      .catch((err) => {
+        if (active) setMapLoadError(err.message || 'Failed to load map locations.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const places = useMemo(() => {
-    return getPlacesByCategory(filterType, radiusMiles).sort(
-      (a, b) => a.distanceMiles - b.distanceMiles
-    );
-  }, [filterType, radiusMiles]);
+    const inRadius = allPlaces.filter((p) => p.distanceMiles <= radiusMiles);
+    let filtered = inRadius;
+    if (filterType === 'gold') {
+      filtered = inRadius.filter((p) => p.category === 'housing' && p.tier === 'Gold Standard');
+    } else if (filterType === 'green') {
+      filtered = inRadius.filter((p) => p.category === 'housing' && p.tier === 'Green Standard');
+    } else if (filterType === 'housing') {
+      filtered = inRadius.filter((p) => p.category === 'housing');
+    } else if (filterType === 'food') {
+      filtered = inRadius.filter((p) => p.category === 'hub' || p.category === 'food');
+    }
+    return [...filtered].sort((a, b) => a.distanceMiles - b.distanceMiles);
+  }, [allPlaces, filterType, radiusMiles]);
 
   // Aggregate badge counts across the active radius
   const counts = useMemo(() => {
-    const inRadius = allMockPlaces.filter((p) => p.distanceMiles <= radiusMiles);
+    const inRadius = allPlaces.filter((p) => p.distanceMiles <= radiusMiles);
     return {
       all: inRadius.length,
       gold: inRadius.filter((p) => p.category === 'housing' && p.tier === 'Gold Standard').length,
@@ -90,7 +144,7 @@ export default function HousingMap({ onNavigateBack }) {
       housing: inRadius.filter((p) => p.category === 'housing').length,
       food: inRadius.filter((p) => p.category === 'hub' || p.category === 'food').length,
     };
-  }, [radiusMiles]);
+  }, [allPlaces, radiusMiles]);
 
   // Clear selection if filtered out of view
   useEffect(() => {
@@ -111,8 +165,8 @@ export default function HousingMap({ onNavigateBack }) {
         >
           &larr; Back to Home
         </button>
-        <h1>UniVerse Campus, Housing &amp; Food Explorer</h1>
-        <p>Verified off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
+        <h1 data-page-title tabIndex={-1}>UniVerse Campus, Housing &amp; Food Explorer</h1>
+        <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
       </header>
 
       {/* Control Bar */}
@@ -153,6 +207,7 @@ export default function HousingMap({ onNavigateBack }) {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={filterType === tab.id}
               onClick={() => {
                 setFilterType(tab.id);
                 setSelectedSpot(null);
@@ -172,24 +227,30 @@ export default function HousingMap({ onNavigateBack }) {
           ))}
         </div>
 
-        <span style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
+        <span role="status" aria-live="polite" aria-atomic="true" style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
           {places.length} locations visible
         </span>
       </section>
 
+      {mapLoadError && (
+        <p role="alert" style={{ color: '#b91c1c', margin: '0 0 12px', fontSize: '0.9rem' }}>
+          {mapLoadError}
+        </p>
+      )}
+
       {/* Map & Inspector Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: '16px', height: '620px' }}>
+      <div className="map-layout">
         <div
+          className="map-canvas"
           style={{
             position: 'relative',
-            height: '100%',
             borderRadius: '8px',
             overflow: 'hidden',
             border: '1px solid #ccc',
           }}
         >
           <MapContainer
-            center={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}
+            center={[campusCenter.lat, campusCenter.lng]}
             zoom={13}
             scrollWheelZoom
             style={{ height: '100%', width: '100%' }}
@@ -199,15 +260,15 @@ export default function HousingMap({ onNavigateBack }) {
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
               maxZoom={19}
             />
-            <MapController radiusMiles={radiusMiles} selectedSpot={selectedSpot} />
+            <MapController center={campusCenter} radiusMiles={radiusMiles} selectedSpot={selectedSpot} />
 
             <Circle
-              center={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}
+              center={[campusCenter.lat, campusCenter.lng]}
               radius={radiusMiles * METERS_PER_MILE}
               pathOptions={{ color: '#0b3d2e', fillColor: '#0b3d2e', fillOpacity: 0.05 }}
             />
 
-            <Marker position={[CAMPUS_CENTER.lat, CAMPUS_CENTER.lng]}>
+            <Marker position={[campusCenter.lat, campusCenter.lng]}>
               <Popup>UNC Charlotte Main Campus (Student Union)</Popup>
             </Marker>
 
@@ -236,6 +297,7 @@ export default function HousingMap({ onNavigateBack }) {
 
         {/* Spot Details Panel */}
         <aside
+          className="map-inspector"
           style={{
             border: '1px solid #ddd',
             borderRadius: '8px',
@@ -248,10 +310,12 @@ export default function HousingMap({ onNavigateBack }) {
 
           {selectedSpot ? (
             <div style={{ marginBottom: '16px' }}>
-              <h3 style={{ margin: '4px 0' }}>{selectedSpot.name}</h3>
+              <h3 style={{ margin: '4px 0 8px', fontSize: '1.15rem', color: '#0b3d2e' }}>
+                {selectedSpot.name}
+              </h3>
 
               {selectedSpot.category === 'housing' && (
-                <div style={{ margin: '6px 0 10px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 10px' }}>
                   <span
                     style={{
                       display: 'inline-block',
@@ -259,7 +323,7 @@ export default function HousingMap({ onNavigateBack }) {
                       borderRadius: '4px',
                       fontSize: '0.75rem',
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: selectedSpot.tier === 'Gold Standard' ? '#1a1a1a' : '#fff',
                       background:
                         selectedSpot.tier === 'Gold Standard'
                           ? '#ca8a04'
@@ -270,27 +334,39 @@ export default function HousingMap({ onNavigateBack }) {
                   >
                     UNCC {selectedSpot.tier}
                   </span>
-                  {selectedSpot.walkable && (
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      fontSize: '0.75rem',
+                      fontWeight: 'bold',
+                      color: selectedSpot.walkable ? '#0b3d2e' : '#4b5563',
+                      background: selectedSpot.walkable ? '#e0ece4' : '#e5e7eb',
+                    }}
+                  >
+                    {selectedSpot.walkable ? 'Walkable to Class' : 'Transit / Drive'}
+                  </span>
+                  {selectedSpot.propertyType && (
                     <span
                       style={{
                         display: 'inline-block',
-                        marginLeft: '6px',
                         padding: '3px 8px',
                         borderRadius: '4px',
                         fontSize: '0.75rem',
-                        fontWeight: 'bold',
-                        color: '#0b3d2e',
-                        background: '#e0ece4',
+                        fontWeight: 600,
+                        color: '#1e3a8a',
+                        background: '#dbeafe',
                       }}
                     >
-                      Walkable to Class
+                      {selectedSpot.propertyType}
                     </span>
                   )}
                 </div>
               )}
 
               {selectedSpot.category === 'hub' && (
-                <div style={{ margin: '6px 0 10px' }}>
+                <div style={{ margin: '0 0 10px' }}>
                   <span
                     style={{
                       display: 'inline-block',
@@ -307,22 +383,122 @@ export default function HousingMap({ onNavigateBack }) {
                 </div>
               )}
 
-              <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
-                <strong>Distance:</strong> {selectedSpot.distanceMiles.toFixed(2)} mi from campus
-              </p>
-              <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
-                <strong>Address:</strong> {selectedSpot.address}
-              </p>
+              {selectedSpot.category === 'food' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 10px' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      fontSize: '0.75rem',
+                      fontWeight: 'bold',
+                      color: '#1a1a1a',
+                      background: '#d97706',
+                    }}
+                  >
+                    Dining &amp; Takeout
+                  </span>
+                  {selectedSpot.price && (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        color: '#374151',
+                        background: '#e5e7eb',
+                      }}
+                    >
+                      Price: {selectedSpot.price}
+                    </span>
+                  )}
+                </div>
+              )}
 
-              {selectedSpot.summary && (
-                <p style={{ margin: '8px 0', fontSize: '0.85rem', color: '#444' }}>
-                  {selectedSpot.summary}
+              {(selectedSpot.summary || selectedSpot.description) && (
+                <p
+                  style={{
+                    margin: '0 0 12px',
+                    padding: '10px',
+                    background: '#fff',
+                    border: '1px solid #e5e7eb',
+                    borderRadius: '6px',
+                    fontSize: '0.86rem',
+                    lineHeight: 1.5,
+                    color: '#374151',
+                  }}
+                >
+                  {selectedSpot.summary || selectedSpot.description}
                 </p>
               )}
 
-              {selectedSpot.description && (
-                <p style={{ margin: '8px 0', fontSize: '0.85rem', color: '#444' }}>
-                  {selectedSpot.description}
+              <div
+                style={{
+                  background: '#fff',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: '6px',
+                  padding: '10px 12px',
+                  marginBottom: '12px',
+                }}
+              >
+                <DetailRow
+                  label="Distance"
+                  value={`${selectedSpot.distanceMiles.toFixed(2)} miles from UNC Charlotte`}
+                />
+                {selectedSpot.category === 'housing' && (
+                  <>
+                    <DetailRow label="Commute" value={selectedSpot.commuteInfo} />
+                    <DetailRow label="Floor Plans" value={selectedSpot.floorPlans} />
+                    <DetailRow label="Est. Rent" value={selectedSpot.estimatedRent} />
+                    <DetailRow label="Lease Type" value={selectedSpot.leaseType} />
+                  </>
+                )}
+                {selectedSpot.category === 'food' && (
+                  <DetailRow label="Cuisine" value={selectedSpot.cuisine} />
+                )}
+                <DetailRow label="Address" value={selectedSpot.address} />
+              </div>
+
+              {selectedSpot.category === 'housing' && selectedSpot.amenities?.length > 0 && (
+                <div style={{ marginBottom: '12px' }}>
+                  <h4 style={{ margin: '0 0 6px', fontSize: '0.88rem', color: '#111827' }}>
+                    Key Amenities &amp; Highlights
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {selectedSpot.amenities.map((amenity) => (
+                      <span
+                        key={amenity}
+                        style={{
+                          fontSize: '0.76rem',
+                          padding: '3px 8px',
+                          borderRadius: '999px',
+                          background: '#f3f4f6',
+                          border: '1px solid #d1d5db',
+                          color: '#374151',
+                        }}
+                      >
+                        {amenity}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedSpot.category === 'housing' && TIER_DESCRIPTIONS[selectedSpot.tier] && (
+                <p
+                  style={{
+                    margin: '0 0 12px',
+                    padding: '8px 10px',
+                    borderRadius: '6px',
+                    background: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.4,
+                    color: '#166534',
+                  }}
+                >
+                  {TIER_DESCRIPTIONS[selectedSpot.tier]}
                 </p>
               )}
 
@@ -344,6 +520,11 @@ export default function HousingMap({ onNavigateBack }) {
                         }}
                       >
                         <strong>{tenant.name}</strong>
+                        {tenant.price && (
+                          <span style={{ float: 'right', color: '#6b7280', fontSize: '0.8rem' }}>
+                            {tenant.price}
+                          </span>
+                        )}
                         <br />
                         <span style={{ color: '#666' }}>{tenant.cuisine}</span>
                       </li>
@@ -352,11 +533,13 @@ export default function HousingMap({ onNavigateBack }) {
                 </div>
               )}
 
-              {selectedSpot.category === 'food' && (
-                <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
-                  <strong>Cuisine:</strong> {selectedSpot.cuisine}
-                </p>
-              )}
+              <ReviewsPanel
+                key={selectedSpot.id}
+                placeId={selectedSpot.id}
+                placeName={selectedSpot.name}
+                currentUser={currentUser}
+                onNavigateToSignIn={onNavigateToSignIn}
+              />
             </div>
           ) : (
             <p style={{ color: '#666', fontSize: '0.9rem' }}>
@@ -384,18 +567,7 @@ export default function HousingMap({ onNavigateBack }) {
                     fontSize: '0.85rem',
                   }}
                 >
-                  <span>
-                    {place.category === 'hub'
-                      ? '🏬 '
-                      : place.tier === 'Gold Standard'
-                      ? '⭐ '
-                      : place.tier === 'Green Standard'
-                      ? '🌿 '
-                      : place.category === 'food'
-                      ? '🍔 '
-                      : '🏠 '}
-                    <strong>{place.name}</strong>
-                  </span>
+                  <strong>{place.name}</strong>
                   <span style={{ float: 'right', color: '#666' }}>
                     {place.distanceMiles.toFixed(2)} mi
                   </span>

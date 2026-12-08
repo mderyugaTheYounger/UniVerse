@@ -41,6 +41,8 @@ export interface HousingTable {
   housing_id: Generated<number>;
   /** University foreign key association */
   university_id: number | null;
+  /** Stable string identifier used by frontend map pins and reviews (e.g. 'h-gold-1') */
+  external_id: string | null;
   /** Name of the housing facility / complex */
   name: string;
   /** Physical street address */
@@ -51,6 +53,24 @@ export interface HousingTable {
   crime_score: number | null;
   /** Noise level score */
   noise_score: number | null;
+  /** Partner tier ('Gold Standard', 'Green Standard', 'Standard') */
+  tier: string | null;
+  /** Whether the property is walkable to campus */
+  walkable: boolean | null;
+  /** Summary description */
+  summary: string | null;
+  /** Property type label */
+  property_type: string | null;
+  /** Available floor plans */
+  floor_plans: string | null;
+  /** Display rent range string */
+  estimated_rent: string | null;
+  /** Commute description */
+  commute_info: string | null;
+  /** Lease structure */
+  lease_type: string | null;
+  /** JSON array of amenity labels */
+  amenities: string[] | null;
 }
 
 /**
@@ -62,12 +82,22 @@ export interface FoodPlaceTable {
   food_place_id: Generated<number>;
   /** University foreign key association */
   university_id: number | null;
+  /** Stable string identifier used by frontend map pins and reviews (e.g. 'hub-1', 'f-1') */
+  external_id: string | null;
   /** Name of the eatery */
   name: string;
+  /** Place category ('hub' | 'food') */
+  category: string | null;
   /** Cuisine or eatery category (e.g. 'Dining Hall', 'Cafe', 'Fast Food') */
   type: string;
   /** Street address */
   address: string;
+  /** Price tier (e.g. '$', '$$') */
+  price: string | null;
+  /** Hub description */
+  description: string | null;
+  /** JSON array of tenant spots for food hubs */
+  tenants: Array<{ name: string; cuisine: string; price?: string }> | null;
 }
 
 /**
@@ -86,6 +116,8 @@ export interface MapTackTable {
   latitude: number;
   /** Longitude coordinate (-180 to 180) */
   longitude: number;
+  /** Distance from campus center in miles */
+  distance_miles: number | null;
 }
 
 // ============================================================================
@@ -256,6 +288,28 @@ export async function up(db: Kysely<any>): Promise<void> {
     .columns(['latitude', 'longitude'])
     .execute();
 
+  // Extend existing tables idempotently with rich map explorer metadata
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS external_id varchar(64)`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS tier varchar(50)`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS walkable boolean`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS summary text`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS property_type varchar(150)`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS floor_plans varchar(150)`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS estimated_rent varchar(100)`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS commute_info text`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS lease_type varchar(150)`.execute(db);
+  await sql`ALTER TABLE housing ADD COLUMN IF NOT EXISTS amenities jsonb`.execute(db);
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_housing_external_id_unique ON housing (external_id) WHERE external_id IS NOT NULL`.execute(db);
+
+  await sql`ALTER TABLE food_places ADD COLUMN IF NOT EXISTS external_id varchar(64)`.execute(db);
+  await sql`ALTER TABLE food_places ADD COLUMN IF NOT EXISTS category varchar(32)`.execute(db);
+  await sql`ALTER TABLE food_places ADD COLUMN IF NOT EXISTS price varchar(50)`.execute(db);
+  await sql`ALTER TABLE food_places ADD COLUMN IF NOT EXISTS description text`.execute(db);
+  await sql`ALTER TABLE food_places ADD COLUMN IF NOT EXISTS tenants jsonb`.execute(db);
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_food_places_external_id_unique ON food_places (external_id) WHERE external_id IS NOT NULL`.execute(db);
+
+  await sql`ALTER TABLE map_tacks ADD COLUMN IF NOT EXISTS distance_miles double precision`.execute(db);
+
   // Views for compatibility with singular table names and plural alias
   await db.schema
     .createView('university')
@@ -330,13 +384,26 @@ export const mapTackMigration: Migration = {
  * ```
  */
 export function createMapTackDB(config?: PoolConfig | string | Pool): Kysely<MapTackDatabase> {
+  const ssl =
+    process.env.DB_SSL === 'true'
+      ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      : undefined;
+
   let pool: Pool;
   if (config instanceof Pool) {
     pool = config;
   } else if (typeof config === 'string') {
-    pool = new Pool({ connectionString: config });
+    pool = new Pool({ connectionString: config, ssl });
+  } else if (config) {
+    pool = new Pool({ ssl, ...config });
   } else {
-    pool = new Pool(config);
+    const connectionString = process.env.MAP_TACK_DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        'MAP_TACK_DATABASE_URL is not set. Provide a connection string or set it in .env.'
+      );
+    }
+    pool = new Pool({ connectionString, ssl });
   }
 
   return new Kysely<MapTackDatabase>({
@@ -410,5 +477,129 @@ export async function getMapTackWithDetails(
     housing,
     food_place: foodPlace,
   };
+}
+
+export interface MapPlaceRecord {
+  tack_id: number;
+  id: string;
+  category: 'housing' | 'hub' | 'food';
+  name: string;
+  lat: number;
+  lng: number;
+  distanceMiles: number;
+  address: string;
+  tier?: string;
+  walkable?: boolean;
+  summary?: string;
+  propertyType?: string;
+  floorPlans?: string;
+  estimatedRent?: string;
+  commuteInfo?: string;
+  leaseType?: string;
+  amenities?: string[];
+  description?: string;
+  tenants?: Array<{ name: string; cuisine: string; price?: string }>;
+  cuisine?: string;
+  price?: string;
+}
+
+/**
+ * Retrieves all map tacks joined with their housing or food place details,
+ * formatted for the Map Explorer API.
+ */
+export async function getAllMapPlaces(db: Kysely<MapTackDatabase>): Promise<MapPlaceRecord[]> {
+  const rows = await db
+    .selectFrom('map_tacks')
+    .leftJoin('housing', 'housing.housing_id', 'map_tacks.housing_id')
+    .leftJoin('food_places', 'food_places.food_place_id', 'map_tacks.food_place_id')
+    .select([
+      'map_tacks.tack_id as tack_id',
+      'map_tacks.housing_id as tack_housing_id',
+      'map_tacks.food_place_id as tack_food_place_id',
+      'map_tacks.latitude as latitude',
+      'map_tacks.longitude as longitude',
+      'map_tacks.distance_miles as distance_miles',
+      'housing.external_id as h_external_id',
+      'housing.name as h_name',
+      'housing.address as h_address',
+      'housing.monthly_rent as h_monthly_rent',
+      'housing.tier as h_tier',
+      'housing.walkable as h_walkable',
+      'housing.summary as h_summary',
+      'housing.property_type as h_property_type',
+      'housing.floor_plans as h_floor_plans',
+      'housing.estimated_rent as h_estimated_rent',
+      'housing.commute_info as h_commute_info',
+      'housing.lease_type as h_lease_type',
+      'housing.amenities as h_amenities',
+      'food_places.external_id as f_external_id',
+      'food_places.name as f_name',
+      'food_places.category as f_category',
+      'food_places.type as f_type',
+      'food_places.address as f_address',
+      'food_places.price as f_price',
+      'food_places.description as f_description',
+      'food_places.tenants as f_tenants',
+    ])
+    .orderBy('map_tacks.distance_miles', 'asc')
+    .orderBy('map_tacks.tack_id', 'asc')
+    .execute();
+
+  const places: MapPlaceRecord[] = [];
+  for (const row of rows) {
+    if (row.tack_housing_id !== null && row.h_name) {
+      places.push({
+        tack_id: row.tack_id,
+        id: row.h_external_id || `housing-${row.tack_housing_id}`,
+        category: 'housing',
+        name: row.h_name,
+        lat: row.latitude,
+        lng: row.longitude,
+        distanceMiles: row.distance_miles ?? 0,
+        address: row.h_address ?? '',
+        tier: row.h_tier ?? 'Standard',
+        walkable: row.h_walkable ?? false,
+        summary: row.h_summary ?? '',
+        propertyType: row.h_property_type ?? '',
+        floorPlans: row.h_floor_plans ?? '',
+        estimatedRent:
+          row.h_estimated_rent ??
+          (row.h_monthly_rent != null ? `$${row.h_monthly_rent} / mo` : ''),
+        commuteInfo: row.h_commute_info ?? '',
+        leaseType: row.h_lease_type ?? '',
+        amenities: Array.isArray(row.h_amenities) ? row.h_amenities : [],
+      });
+    } else if (row.tack_food_place_id !== null && row.f_name) {
+      const cat = row.f_category === 'hub' ? 'hub' : 'food';
+      if (cat === 'hub') {
+        places.push({
+          tack_id: row.tack_id,
+          id: row.f_external_id || `hub-${row.tack_food_place_id}`,
+          category: 'hub',
+          name: row.f_name,
+          lat: row.latitude,
+          lng: row.longitude,
+          distanceMiles: row.distance_miles ?? 0,
+          address: row.f_address ?? '',
+          description: row.f_description ?? '',
+          tenants: Array.isArray(row.f_tenants) ? row.f_tenants : [],
+        });
+      } else {
+        places.push({
+          tack_id: row.tack_id,
+          id: row.f_external_id || `food-${row.tack_food_place_id}`,
+          category: 'food',
+          name: row.f_name,
+          lat: row.latitude,
+          lng: row.longitude,
+          distanceMiles: row.distance_miles ?? 0,
+          address: row.f_address ?? '',
+          cuisine: row.f_type ?? '',
+          price: row.f_price ?? undefined,
+        });
+      }
+    }
+  }
+  return places;
 }
 

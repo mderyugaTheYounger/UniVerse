@@ -1,0 +1,391 @@
+/* ReviewsPanel.css – UNC Charlotte green & gold theme
+   Uses the same CSS variable conventions as the rest of UniVerse. */
+
+/* ── Container ──────────────────────────────────────────────────────────── */
+.rp-root {
+  margin-top: 16px;
+  border-top: 2px solid #0b3d2e;
+  padding-top: 14px;
+  font-family: inherit;
+}
+
+.rp-heading {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0b3d2e;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Summary bar ─────────────────────────────────────────────────────────── */
+.rp-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 0.88rem;
+  color: #444;
+}
+
+.rp-avg {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: #0b3d2e;
+}
+
+.rp-stars-display {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.rp-star-filled {
+  color: #d4af37;
+}
+
+.rp-star-empty {
+  color: #ccc;
+}
+
+.rp-count {
+  color: #666;
+  font-size: 0.82rem;
+}
+
+.rp-no-reviews {
+  font-size: 0.85rem;
+  color: #666;
+  margin-bottom: 10px;
+  font-style: italic;
+}
+
+/* ── Loading / error ────────────────────────────────────────────────────── */
+.rp-loading {
+  font-size: 0.85rem;
+  color: #555;
+  padding: 8px 0;
+}
+
+.rp-error {
+  font-size: 0.83rem;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+
+/* ── Review list ────────────────────────────────────────────────────────── */
+.rp-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rp-item {
+  background: #fff;
+  border: 1px solid #dde7e0;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+
+.rp-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.rp-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rp-item-name {
+  font-weight: 600;
+  color: #0b3d2e;
+}
+
+.rp-item-date {
+  color: #626260;
+  font-size: 0.78rem;
+}
+
+.rp-item-title {
+  font-weight: 600;
+  margin: 4px 0 2px;
+  color: #222;
+}
+
+.rp-item-comment {
+  color: #333;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+
+.rp-item-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.rp-btn-edit,
+.rp-btn-delete {
+  font-size: 0.78rem;
+  padding: 3px 10px;
+  border-radius: 4px;
+  border: 1px solid;
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.rp-btn-edit {
+  border-color: #0b3d2e;
+  background: #fff;
+  color: #0b3d2e;
+}
+
+.rp-btn-edit:hover {
+  background: #e0ece4;
+}
+
+.rp-btn-delete {
+  border-color: #b91c1c;
+  background: #fff;
+  color: #b91c1c;
+}
+
+.rp-btn-delete:hover {
+  background: #fef2f2;
+}
+
+.rp-btn-edit:disabled,
+.rp-btn-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Load More ──────────────────────────────────────────────────────────── */
+.rp-load-more {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  border: 1px solid #0b3d2e;
+  border-radius: 6px;
+  background: #fff;
+  color: #0b3d2e;
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+
+.rp-load-more:hover {
+  background: #e0ece4;
+}
+
+.rp-load-more:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Sign-in prompt ─────────────────────────────────────────────────────── */
+.rp-signin-prompt {
+  font-size: 0.84rem;
+  color: #444;
+  background: #f0f7f4;
+  border: 1px solid #c3ddd1;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.rp-signin-btn {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 5px 14px;
+  border-radius: 5px;
+  border: none;
+  background: #0b3d2e;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.rp-signin-btn:hover {
+  background: #155d44;
+}
+
+/* ── Review Form ────────────────────────────────────────────────────────── */
+.rp-form-wrapper {
+  background: #f0f7f4;
+  border: 1px solid #c3ddd1;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 4px;
+}
+
+.rp-form-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #0b3d2e;
+  margin: 0 0 10px;
+}
+
+/* Star picker */
+.rp-star-picker {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.rp-star-btn {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+  color: #ccc;
+  transition: color 0.1s;
+}
+
+.rp-star-btn.active {
+  color: #d4af37;
+}
+
+.rp-star-btn:focus-visible {
+  outline: 2px solid #0b3d2e;
+  border-radius: 3px;
+}
+
+/* Form fields */
+.rp-field {
+  margin-bottom: 10px;
+}
+
+.rp-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 3px;
+}
+
+.rp-input,
+.rp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+  font-family: inherit;
+  color: #222;
+  background: #fff;
+  resize: vertical;
+}
+
+.rp-input:focus,
+.rp-textarea:focus {
+  outline: 2px solid #0b3d2e;
+  border-color: #0b3d2e;
+}
+
+.rp-char-count {
+  font-size: 0.75rem;
+  color: #888;
+  text-align: right;
+  margin-top: 2px;
+}
+
+.rp-char-count.rp-over {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+/* Submit button */
+.rp-submit-btn {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: #0b3d2e;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  margin-top: 4px;
+  transition: background 0.15s;
+}
+
+.rp-submit-btn:hover:not(:disabled) {
+  background: #155d44;
+}
+
+.rp-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rp-cancel-btn {
+  display: block;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: #fff;
+  color: #444;
+  font-size: 0.84rem;
+  cursor: pointer;
+  margin-top: 6px;
+}
+
+.rp-cancel-btn:hover {
+  background: #f5f5f5;
+}
+
+/* Success notice */
+.rp-success {
+  font-size: 0.83rem;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 6px;
+  padding: 7px 12px;
+  margin-bottom: 8px;
+}
+
+/* Write review toggle */
+.rp-write-btn {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  border: 1px solid #0b3d2e;
+  border-radius: 6px;
+  background: #0b3d2e;
+  color: #fff;
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+
+.rp-write-btn:hover {
+  background: #155d44;
+}

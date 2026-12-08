@@ -1,125 +1,104 @@
 import { useState } from 'react';
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
+import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail.js';
+import { apiFetch } from '../api/http.js';
+import { TERMS_VERSION } from '../auth/terms.ts';
+import LegalLinks from './LegalLinks.jsx';
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+
+function readCredentialEmail(credential) {
+  try {
+    // Read the unverified claim for UI feedback. The server verifies the token.
+    const payload = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)).email;
+  } catch {
+    return undefined;
+  }
+}
 
 export default function LoginPage({ initialMode = 'login', onNavigateToLanding, onSwitchMode, onAuthSuccess }) {
   // 'login' (Sign In) or 'register' (Sign Up)
   const [internalMode, setInternalMode] = useState(null);
   const isRegistering = internalMode !== null ? internalMode === 'register' : initialMode === 'register';
 
-  // Form Fields
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [emailError, setEmailError] = useState('');
   const [oauthError, setOauthError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingCredential, setPendingCredential] = useState(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [allowOneTap, setAllowOneTap] = useState(true);
 
-  // Restrict to university email domains
-  const isValidCampusEmail = (val) => {
-    const pattern = /^[a-zA-Z0-9._%+-]+@(charlotte\.edu|uncc\.edu)$/i;
-    return pattern.test(val.trim());
-  };
-
-  const handleEmailChange = (e) => {
-    const val = e.target.value;
-    setEmail(val);
-    if (val && !isValidCampusEmail(val)) {
-      setEmailError('Email must end with @charlotte.edu or @uncc.edu');
-    } else {
-      setEmailError('');
-    }
+  const resetTerms = () => {
+    setPendingCredential(null);
+    setAcceptedTerms(false);
+    setOauthError('');
   };
 
   const handleToggleMode = (registering) => {
     setInternalMode(registering ? 'register' : 'login');
-    setEmailError('');
-    setOauthError('');
+    resetTerms();
     if (onSwitchMode) {
       onSwitchMode(registering ? 'register' : 'login');
     }
   };
 
-  const handleGoogleSuccess = async (credentialResponse) => {
+  const signInWithGoogle = async (credential, acceptedTermsVersion) => {
     try {
       setIsLoading(true);
       setOauthError('');
 
-      const res = await fetch('/api/auth/google', {
+      const email = readCredentialEmail(credential);
+      if (typeof email === 'string' && !isCampusEmail(email)) {
+        setOauthError(CAMPUS_EMAIL_REQUIRED);
+        return;
+      }
+
+      const res = await apiFetch('/api/auth/google', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ credential: credentialResponse.credential }),
+        body: JSON.stringify({ credential, acceptedTermsVersion }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Google authentication failed.');
+      if (res.status === 428 && data?.requiredTermsVersion) {
+        if (data.requiredTermsVersion !== TERMS_VERSION) {
+          resetTerms();
+          setOauthError('The Terms of Service have changed. Refresh this page and try again.');
+          return;
+        }
+        setAllowOneTap(false);
+        setPendingCredential(credential);
+        setAcceptedTerms(false);
+        return;
       }
 
-      if (data.token) {
-        localStorage.setItem('universe_auth_token', data.token);
+      if (!res.ok) {
+        setOauthError(data?.error || 'Unable to sign in with Google. Please try again.');
+        return;
+      }
+
+      if (!data?.user) {
+        throw new Error('Google authentication failed.');
       }
 
       if (onAuthSuccess) {
+        resetTerms();
         onAuthSuccess(data.user);
       }
     } catch (err) {
       console.error('OAuth sign in error:', err);
-      setOauthError(err.message || 'Unable to sign in with Google. Please try again.');
+      setOauthError('Unable to sign in with Google. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleError = () => {
-    setOauthError('Google sign in was closed or failed to connect.');
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (!isValidCampusEmail(email)) {
-      setEmailError('Please use a valid @charlotte.edu or @uncc.edu address.');
-      return;
-    }
-
-    if (isRegistering) {
-      if (password !== confirmPassword) {
-        alert('Passwords do not match!');
-        return;
-      }
-      if (!acceptedTerms) {
-        alert('You must acknowledge the Terms of Service and Privacy Policy.');
-        return;
-      }
-      console.log('Sign Up submitted:', { fullName, email, password });
-      if (onAuthSuccess) {
-        onAuthSuccess({
-          user_id: 1,
-          id: 1,
-          fullName,
-          display_name: fullName,
-          email,
-        });
-      }
-    } else {
-      console.log('Sign In submitted:', { email, password });
-
-      if (onAuthSuccess) {
-        const name = fullName || email.split('@')[0];
-        onAuthSuccess({
-          user_id: 1,
-          id: 1,
-          email,
-          fullName: name,
-          display_name: name,
-        });
-      }
-    }
+    setOauthError(`Google sign-in did not complete. ${CAMPUS_EMAIL_REQUIRED}`);
   };
 
   return (
@@ -128,7 +107,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         <button type="button" onClick={onNavigateToLanding}>
           &larr; Back to UniVerse Home
         </button>
-        <h1>{isRegistering ? 'Sign Up' : 'Sign In'}</h1>
+        <h1 data-page-title tabIndex={-1}>{isRegistering ? 'Sign Up' : 'Sign In'}</h1>
         <p>
           {isRegistering
             ? 'Create a UniVerse profile with your UNC Charlotte student email.'
@@ -139,19 +118,50 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
       {/* Google OAuth Section */}
       <section style={{ margin: '1.5rem auto', maxWidth: '400px', textAlign: 'center' }}>
         <p style={{ fontWeight: 600, marginBottom: '0.75rem', color: '#005035' }}>
-          Recommended: Sign in with your UNC Charlotte Account
+          Continue with your UNC Charlotte Google account
         </p>
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <GoogleLogin
-            onSuccess={handleGoogleSuccess}
-            onError={handleGoogleError}
-            useOneTap
-            theme="filled_blue"
-            size="large"
-            text={isRegistering ? 'signup_with' : 'signin_with'}
-            shape="rectangular"
-          />
-        </div>
+        {pendingCredential ? (
+          <form
+            className="terms-acceptance"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (acceptedTerms && !isLoading) signInWithGoogle(pendingCredential, TERMS_VERSION);
+            }}
+          >
+            <p>Review the Terms of Service before creating your UniVerse account.</p>
+            <LegalLinks />
+            <label>
+              <input
+                type="checkbox"
+                required
+                checked={acceptedTerms}
+                disabled={isLoading}
+                autoFocus
+                onChange={(event) => setAcceptedTerms(event.target.checked)}
+              />
+              I agree to the Terms of Service.
+            </label>
+            <button type="submit" disabled={!acceptedTerms || isLoading}>Create account</button>
+            <button type="button" disabled={isLoading} onClick={resetTerms}>Cancel</button>
+          </form>
+        ) : GOOGLE_CLIENT_ID ? (
+          <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <GoogleLogin
+                onSuccess={({ credential }) => signInWithGoogle(credential)}
+                onError={handleGoogleError}
+                useOneTap={allowOneTap}
+                theme="filled_blue"
+                size="large"
+                text={isRegistering ? 'signup_with' : 'signin_with'}
+                shape="rectangular"
+              />
+            </div>
+          </GoogleOAuthProvider>
+        ) : (
+          <p role="alert">Google sign-in is unavailable. An administrator needs to configure it.</p>
+        )}
+        {!pendingCredential && <LegalLinks />}
         {isLoading && (
           <p role="status" style={{ color: '#005035', marginTop: '0.75rem', fontSize: '0.9rem' }}>
             Verifying campus student credentials...
@@ -162,103 +172,6 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
             {oauthError}
           </p>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', width: '100%', margin: '1.5rem 0' }}>
-          <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #ccc' }} />
-          <span style={{ padding: '0 0.75rem', color: '#666', fontSize: '0.85rem' }}>or use password</span>
-          <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #ccc' }} />
-        </div>
-      </section>
-
-      <section>
-        <form onSubmit={handleSubmit}>
-          <fieldset>
-            <legend>{isRegistering ? 'Student Registration' : 'Account Credentials'}</legend>
-
-            {isRegistering && (
-              <div>
-                <label htmlFor="fullName">Full Name:</label>
-                <input
-                  id="fullName"
-                  name="fullName"
-                  type="text"
-                  required
-                  placeholder="e.g. Alex Johnson"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="email">Campus Email:</label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                required
-                pattern="^[a-zA-Z0-9._%+-]+@(charlotte\.edu|uncc\.edu)$"
-                placeholder="student@charlotte.edu"
-                value={email}
-                onChange={handleEmailChange}
-              />
-              {emailError && (
-                <p role="alert" style={{ color: 'red' }}>
-                  {emailError}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="password">Password:</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                minLength={8}
-                placeholder="Minimum 8 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-
-            {isRegistering && (
-              <div>
-                <label htmlFor="confirmPassword">Confirm Password:</label>
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  required
-                  minLength={8}
-                  placeholder="Re-enter password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                />
-              </div>
-            )}
-
-            {isRegistering && (
-              <div>
-                <label>
-                  <input
-                    type="checkbox"
-                    required
-                    checked={acceptedTerms}
-                    onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  />{' '}
-                  I agree to the <a href="#terms">Terms of Service</a> and <a href="#privacy">Privacy Policy</a>.
-                </label>
-              </div>
-            )}
-
-            <div>
-              <button type="submit">
-                {isRegistering ? 'Complete Registration' : 'Log In'}
-              </button>
-            </div>
-          </fieldset>
-        </form>
       </section>
 
       {/* Switcher matching Sign In <-> Sign Up in flowchart */}
@@ -266,7 +179,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
         {isRegistering ? (
           <p>
             Already have an account?{' '}
-            <button type="button" onClick={() => handleToggleMode(false)}>
+            <button type="button" disabled={isLoading} onClick={() => handleToggleMode(false)}>
               Go to Sign In
             </button>
           </p>
@@ -274,12 +187,9 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
           <div>
             <p>
               Don&apos;t have an account yet?{' '}
-              <button type="button" onClick={() => handleToggleMode(true)}>
+              <button type="button" disabled={isLoading} onClick={() => handleToggleMode(true)}>
                 Go to Sign Up
               </button>
-            </p>
-            <p>
-              <a href="#forgot-password">Forgot password?</a>
             </p>
           </div>
         )}

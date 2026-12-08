@@ -31,3 +31,8 @@ dist-ssr
 
 # helper scripts
 /scripts/
+
+# Local audit & remediation planning docs
+docs/AGENT_REMEDIATION_GUIDE.md
+docs/AUDIT_FINDINGS.md
+docs/REMEDIATION_STORIES.md

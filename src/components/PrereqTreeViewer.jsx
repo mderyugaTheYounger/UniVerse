@@ -1,13 +1,11 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from 'react';
-import { mockCourses, mockPrerequisites } from '../data/mockCourseData';
+import { buildGraph, semOrder, NODE_W, NODE_H } from './prereqGraph';
+import CourseReviewsPanel from './CourseReviewsPanel';
 import './PrereqTreeViewer.css';
 
 // ============================================================================
 // Constants
 // ============================================================================
-
-/** Semester display order (index 0 = earliest). */
-const SEMESTER_ORDER = ['fall', 'spring', 'summer'];
 
 /** Semester color palette — WCAG AA contrast on white/dark card backgrounds. */
 const SEMESTER_COLORS = {
@@ -38,155 +36,6 @@ const SEMESTER_COLORS = {
   sem23: { bg: '#5A5A9A', border: '#3A3A6A', text: '#FFFFFF', label: 'Year 8 — Spring' },
   sem24: { bg: '#8A8ACA', border: '#5A5A9A', text: '#1A1A1A', label: 'Year 8 — Summer' },
 };
-
-/** Returns the semKey (e.g. 'sem3') for a plan entry, or 'unassigned'. */
-function getSemKey(entry) {
-  if (!entry || entry.plan_year === 0 || entry.plan_semester === 'unassigned') return 'unassigned';
-  const yearOffset = (entry.plan_year - 1) * SEMESTER_ORDER.length;
-  const semOffset  = SEMESTER_ORDER.indexOf(entry.plan_semester);
-  if (semOffset === -1) return 'unassigned';
-  return `sem${yearOffset + semOffset + 1}`;
-}
-
-/** Sort-weight for a semKey — lower number = earlier in plan. */
-function semOrder(key) {
-  if (key === 'unassigned') return Infinity;
-  return parseInt(key.replace('sem', ''), 10);
-}
-
-// ============================================================================
-// Layout constants for the orthogonal (elbow-routed) tree
-// ============================================================================
-const NODE_W  = 160;  // node card width
-const NODE_H  = 56;   // node card height
-const COL_GAP = 80;   // horizontal space between columns
-const ROW_GAP = 24;   // vertical space between rows in the same column
-
-// ============================================================================
-// Graph builder
-// ============================================================================
-
-/**
- * Builds a topological-layer layout for all courses in planEntries.
- *
- * Returns:
- *   nodes: Array<{ id, course, semKey, col, row, x, y }>
- *   edges: Array<{ from, to, type: 'prereq' | 'coreq' }>
- *
- * Layout algorithm:
- *  1. Collect all relevant course IDs (plan courses + their transitive prereqs).
- *  2. Build adjacency for prereqs.
- *  3. Assign columns via longest-path / topological depth.
- *  4. Pack rows within each column.
- *  5. Compute pixel positions.
- */
-function buildGraph(planEntries, courseMap) {
-  // ---- 1. Gather all needed course IDs ----
-  const planCourseIds = new Set(planEntries.map((e) => e.course_id));
-
-  // Build a quick prereq lookup: prereqsOf[cid] = Set of required_course_ids
-  const prereqsOf = {};
-  mockPrerequisites.forEach(({ course_id, required_course_id }) => {
-    if (!prereqsOf[course_id]) prereqsOf[course_id] = new Set();
-    prereqsOf[course_id].add(required_course_id);
-  });
-
-  // Expand to include transitive prerequisites
-  const allIds = new Set(planCourseIds);
-  const queue  = [...planCourseIds];
-  while (queue.length) {
-    const id = queue.shift();
-    for (const req of (prereqsOf[id] ?? [])) {
-      if (!allIds.has(req)) {
-        allIds.add(req);
-        queue.push(req);
-      }
-    }
-  }
-
-  // ---- 2. Build topological depth (column) via longest-path from roots ----
-  //  col(course) = max(col(prereq) + 1) for all prereqs, or 0 if no prereqs
-  const col = {};
-  const visited = new Set();
-
-  function assignCol(id) {
-    if (visited.has(id)) return col[id] ?? 0;
-    visited.add(id);
-    const prereqIds = [...(prereqsOf[id] ?? [])].filter((r) => allIds.has(r));
-    if (prereqIds.length === 0) {
-      col[id] = 0;
-    } else {
-      prereqIds.forEach(assignCol);
-      col[id] = Math.max(...prereqIds.map((r) => col[r])) + 1;
-    }
-    return col[id];
-  }
-  for (const id of allIds) assignCol(id);
-
-  // ---- 3. Assign row within each column ----
-  //  Sort by plan semester order so courses taken earlier appear higher.
-  const semKeyOf = {};
-  planEntries.forEach((e) => { semKeyOf[e.course_id] = getSemKey(e); });
-  // For prereq-only courses (not in plan), mark as 'unassigned'
-  for (const id of allIds) {
-    if (!semKeyOf[id]) semKeyOf[id] = 'unassigned';
-  }
-
-  const colBuckets = {};
-  for (const id of allIds) {
-    const c = col[id];
-    if (!colBuckets[c]) colBuckets[c] = [];
-    colBuckets[c].push(id);
-  }
-
-  const row = {};
-  for (const [c, ids] of Object.entries(colBuckets)) {
-    // Sort by semester order then by alpha_code+numeric_code for stability
-    ids.sort((a, b) => {
-      const so = semOrder(semKeyOf[a]) - semOrder(semKeyOf[b]);
-      if (so !== 0) return so;
-      const ca = courseMap[a];
-      const cb = courseMap[b];
-      const codeA = ca ? `${ca.alpha_code}${ca.numeric_code}` : a;
-      const codeB = cb ? `${cb.alpha_code}${cb.numeric_code}` : b;
-      return codeA.localeCompare(codeB);
-    });
-    ids.forEach((id, i) => { row[id] = i; });
-  }
-
-  // ---- 4. Compute pixel positions ----
-  const maxCol = Math.max(0, ...Object.values(col));
-  const nodes = [];
-  for (const id of allIds) {
-    const c   = col[id];
-    const r   = row[id];
-    const x   = c * (NODE_W + COL_GAP);
-    const y   = r * (NODE_H + ROW_GAP);
-    const course = courseMap[id] ?? mockCourses.find((mc) => mc.course_id === id);
-    nodes.push({ id, course, semKey: semKeyOf[id], col: c, row: r, x, y });
-  }
-
-  // ---- 5. Build edges ----
-  const edges = [];
-  for (const id of allIds) {
-    for (const req of (prereqsOf[id] ?? [])) {
-      if (allIds.has(req)) {
-        edges.push({ from: req, to: id, type: 'prereq' });
-      }
-    }
-  }
-
-  // Canvas size
-  const colCount  = maxCol + 1;
-  const colSizes  = Object.fromEntries(
-    Object.entries(colBuckets).map(([c, ids]) => [c, ids.length])
-  );
-  const maxRows   = Math.max(1, ...Object.values(colSizes));
-  const svgWidth  = colCount  * NODE_W + (colCount  - 1) * COL_GAP + 40;
-  const svgHeight = maxRows   * NODE_H + (maxRows   - 1) * ROW_GAP + 40;
-
-  return { nodes, edges, svgWidth, svgHeight };
-}
 
 // ============================================================================
 // Orthogonal edge path builder (90° only, elbow routing)
@@ -265,18 +114,41 @@ function Legend({ semKeys }) {
 // Main PrereqTreeViewer component
 // ============================================================================
 
-export default function PrereqTreeViewer({ planEntries, courseMap }) {
+export default function PrereqTreeViewer({
+  planEntries,
+  courseMap,
+  prerequisites,
+  currentUser,
+  onNavigateToSignIn,
+}) {
   const svgRef = useRef(null);
   const [hoveredId, setHoveredId]     = useState(null);
   const [selectedId, setSelectedId]   = useState(null);
   const [transform, setTransform]     = useState({ x: 20, y: 20, scale: 1 });
+  const [fetchedPrereqs, setFetchedPrereqs] = useState([]);
   const isPanning                     = useRef(false);
   const panStart                      = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
 
+  useEffect(() => {
+    if (prerequisites !== undefined) return;
+    let active = true;
+    fetch('/api/courses/prerequisites')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (active && Array.isArray(data)) setFetchedPrereqs(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [prerequisites]);
+
+  const effectivePrerequisites = prerequisites ?? fetchedPrereqs;
+
   // Build graph from plan entries
   const { nodes, edges, svgWidth, svgHeight } = useMemo(
-    () => buildGraph(planEntries, courseMap),
-    [planEntries, courseMap]
+    () => buildGraph(planEntries, courseMap, effectivePrerequisites),
+    [planEntries, courseMap, effectivePrerequisites]
   );
 
   // Build lookup maps
@@ -446,7 +318,7 @@ export default function PrereqTreeViewer({ planEntries, courseMap }) {
 
           <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.scale})`}>
             {/* ---- Edges ---- */}
-            {edges.map(({ from, to, type }) => {
+            {edges.map(({ from, to }) => {
               const fn = nodeById[from];
               const tn = nodeById[to];
               if (!fn || !tn) return null;
@@ -496,6 +368,7 @@ export default function PrereqTreeViewer({ planEntries, courseMap }) {
                   aria-pressed={isSelected}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.key === ' ') e.preventDefault();
                       setSelectedId((prev) => (prev === id ? null : id));
                     }
                   }}
@@ -630,6 +503,12 @@ export default function PrereqTreeViewer({ planEntries, courseMap }) {
               </div>
             );
           })()}
+
+          <CourseReviewsPanel
+            course={selectedNode.course}
+            currentUser={currentUser}
+            onNavigateToSignIn={onNavigateToSignIn}
+          />
         </div>
       )}
 

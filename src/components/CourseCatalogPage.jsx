@@ -1,12 +1,14 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
+import CourseReviewsPanel from './CourseReviewsPanel';
+import { apiFetch } from '../api/http';
+import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import {
   mockDepartments,
   mockCourses,
   mockMajors,
   mockMinors,
-  getPrerequisiteCourses,
   getCoursesForMajor,
   getCoursesForMinor,
 } from '../data/mockCourseData';
@@ -106,8 +108,24 @@ async function apiFetchPrerequisites(courseId) {
     if (!res.ok) throw new Error('Failed to fetch prerequisites');
     return await res.json();
   } catch (err) {
-    console.warn('apiFetchPrerequisites failed, using fallback:', err);
-    return getPrerequisiteCourses(courseId);
+    console.warn('apiFetchPrerequisites failed:', err);
+    return [];
+  }
+}
+
+/**
+ * Fetches all prerequisite edges ({ course_id, required_course_id }) in one batch.
+ * @returns {Promise<Array<{ course_id: string, required_course_id: string }>>}
+ */
+async function apiFetchAllPrerequisites() {
+  try {
+    const res = await fetch('/api/courses/prerequisites');
+    if (!res.ok) throw new Error('Failed to fetch prerequisite graph');
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.warn('apiFetchAllPrerequisites failed:', err);
+    return [];
   }
 }
 
@@ -167,43 +185,32 @@ async function apiFetchMinorsWithCourses() {
 }
 
 /**
- * Fetches saved course plan entries for the current user.
+ * Fetches saved course plan entries for the authenticated user.
  * Mirrors: course_plan_entries table in coursePlanDB.ts
  *
- * @param {number} userId
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry[]>}
  */
-async function apiFetchPlan(userId) {
-  try {
-    const res = await fetch(`/api/plan?user_id=${encodeURIComponent(userId)}`);
-    if (!res.ok) throw new Error('Failed to load plan');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiFetchPlan failed, using fallback:', err);
-    return [];
-  }
+async function apiFetchPlan() {
+  const res = await apiFetch('/api/plan');
+  if (!res.ok) throw new Error('Failed to load plan');
+  return await res.json();
 }
 
 /**
  * Saves a course plan entry (adds course to a semester slot or the unassigned bucket).
  * Mirrors: INSERT INTO course_plan_entries in coursePlanDB.ts
  *
- * @param {{ user_id: number, course_id: string, plan_year: number, plan_semester: string, notes?: string|null }} entry
+ * @param {{ course_id: string, plan_year: number, plan_semester: string, notes?: string|null }} entry
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiSavePlanEntry(entry) {
-  try {
-    const res = await fetch('/api/plan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(entry),
-    });
-    if (!res.ok) throw new Error('Failed to save plan entry');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiSavePlanEntry failed, using fallback:', err);
-    return { ...entry, entry_id: Date.now(), created_at: new Date().toISOString() };
-  }
+  const res = await apiFetch('/api/plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entry),
+  });
+  if (!res.ok) throw new Error('Failed to save plan entry');
+  return await res.json();
 }
 
 /**
@@ -215,18 +222,13 @@ async function apiSavePlanEntry(entry) {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiMovePlanEntry(entryId, update) {
-  try {
-    const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(update),
-    });
-    if (!res.ok) throw new Error('Failed to move plan entry');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiMovePlanEntry failed, using fallback:', err);
-    return { entry_id: entryId, ...update };
-  }
+  const res = await apiFetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
+  });
+  if (!res.ok) throw new Error('Failed to move plan entry');
+  return await res.json();
 }
 
 /**
@@ -237,12 +239,10 @@ async function apiMovePlanEntry(entryId, update) {
  * @returns {Promise<void>}
  */
 async function apiDeletePlanEntry(entryId) {
-  try {
-    const res = await fetch(`/api/plan/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Failed to delete plan entry');
-  } catch (err) {
-    console.warn('apiDeletePlanEntry failed, using fallback:', err);
-  }
+  const res = await apiFetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Failed to delete plan entry');
 }
 
 // ============================================================================
@@ -279,7 +279,7 @@ function SkeletonRows({ count = 6 }) {
 // ============================================================================
 // Sub-component: CourseListRow — single expandable course row
 // ============================================================================
-function CourseListRow({ course, isInPlan, onAddToPlan }) {
+function CourseListRow({ course, isInPlan, onAddToPlan, currentUser, onNavigateToSignIn }) {
   const [expanded, setExpanded] = useState(false);
   const [prereqs, setPrereqs] = useState(null); // null = not yet fetched
   const [loadingPrereqs, setLoadingPrereqs] = useState(false);
@@ -373,6 +373,12 @@ function CourseListRow({ course, isInPlan, onAddToPlan }) {
               {isInPlan ? 'Added to Plan' : 'Add to Plan'}
             </button>
           </div>
+
+          <CourseReviewsPanel
+            course={course}
+            currentUser={currentUser}
+            onNavigateToSignIn={onNavigateToSignIn}
+          />
         </div>
       )}
     </article>
@@ -399,6 +405,7 @@ function CourseListHeader() {
 // ============================================================================
 export default function CourseCatalogPage({
   currentUser,
+  isSeekingRoommate,
   onNavigateToLanding,
   onNavigateToRoommates,
   onNavigateToProfile,
@@ -418,6 +425,8 @@ export default function CourseCatalogPage({
   // ---- API data state ----
   const [departments, setDepartments] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [allCatalogCourses, setAllCatalogCourses] = useState([]);
+  const [prerequisiteEdges, setPrerequisiteEdges] = useState([]);
   const [majorsData, setMajorsData] = useState([]);
   const [minorsData, setMinorsData] = useState([]);
   const [loadingDepts, setLoadingDepts] = useState(false);
@@ -434,12 +443,14 @@ export default function CourseCatalogPage({
   const [planLoading, setPlanLoading] = useState(false);
   const [loginPromptCourse, setLoginPromptCourse] = useState(null); // course awaiting auth
 
-  // Load departments once on mount
+  // Load departments, full course lookup, and prerequisite edges once on mount
   useEffect(() => {
     setLoadingDepts(true);
     apiFetchDepartments()
       .then(setDepartments)
       .finally(() => setLoadingDepts(false));
+    apiFetchCourses().then(setAllCatalogCourses);
+    apiFetchAllPrerequisites().then(setPrerequisiteEdges);
   }, []);
 
   // Load courses whenever filters change (debounced query)
@@ -476,19 +487,26 @@ export default function CourseCatalogPage({
       .finally(() => setLoadingMinors(false));
   }, [activeTab, minorsData.length]);
 
-  // Load saved plan when that tab becomes active
+  // Load saved plan when authenticated and that tab becomes active
   useEffect(() => {
-    if (activeTab !== 'plans') return;
-    const userId = currentUser ? (currentUser.user_id ?? currentUser.id ?? 1) : 1;
+    if (!currentUser || activeTab !== 'plans') return;
+    let cancelled = false;
+
     if (planEntries.length === 0) {
       setPlanLoading(true);
     }
-    apiFetchPlan(userId)
+    apiFetchPlan()
       .then((serverEntries) => {
-        if (!Array.isArray(serverEntries)) return;
+        if (cancelled || !Array.isArray(serverEntries)) return;
+        const activeUserId = currentUser.user_id ?? currentUser.id;
         setPlanEntries((prev) => {
           const serverMap = new Map(serverEntries.map((e) => [e.course_id, e]));
-          const localOnly = prev.filter((e) => !serverMap.has(e.course_id));
+          const pendingLocal = prev.filter(
+            (e) =>
+              String(e.entry_id).startsWith('tmp-') &&
+              e.user_id === activeUserId &&
+              !serverMap.has(e.course_id)
+          );
           const merged = serverEntries.map((e) => {
             const existing = prev.find((p) => p.course_id === e.course_id);
             return {
@@ -496,11 +514,17 @@ export default function CourseCatalogPage({
               _course: existing?._course ?? courseMap[e.course_id],
             };
           });
-          return [...merged, ...localOnly];
+          return [...merged, ...pendingLocal];
         });
       })
       .catch((err) => console.warn('Failed to load plan entries:', err))
-      .finally(() => setPlanLoading(false));
+      .finally(() => {
+        if (!cancelled) setPlanLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, currentUser]);
 
   const handleResetFilters = () => {
@@ -512,14 +536,22 @@ export default function CourseCatalogPage({
 
   /**
    * Called from the course list "Add to Plan" button.
-   * Saves course to the unassigned bucket and switches to the plans tab.
+   * Prompts guests to sign in; for authenticated users, saves to the unassigned bucket
+   * and switches to the plans tab.
    */
   const handleAddToPlan = useCallback(
     (course) => {
-      // Check for duplicate
-      if (planEntries.some((e) => e.course_id === course.course_id)) return;
+      if (!currentUser) {
+        setLoginPromptCourse(course);
+        return;
+      }
 
-      const userId = currentUser ? (currentUser.user_id ?? currentUser.id ?? 1) : 1;
+      const userId = currentUser.user_id ?? currentUser.id;
+
+      // Check for duplicate for the active user
+      if (planEntries.some((e) => e.course_id === course.course_id && e.user_id === userId)) {
+        return;
+      }
       const optimistic = {
         entry_id: `tmp-${Date.now()}`,
         user_id: userId,
@@ -527,13 +559,12 @@ export default function CourseCatalogPage({
         plan_year: 0,
         plan_semester: 'unassigned',
         notes: null,
-        _course: course,  // local denormalized ref for display
+        _course: course, // local denormalized ref for display
       };
 
       setPlanEntries((prev) => [...prev, optimistic]);
 
       apiSavePlanEntry({
-        user_id: optimistic.user_id,
         course_id: course.course_id,
         plan_year: 0,
         plan_semester: 'unassigned',
@@ -553,7 +584,10 @@ export default function CourseCatalogPage({
             return prev;
           });
         })
-        .catch((err) => console.error('Failed to save plan entry to API:', err));
+        .catch((err) => {
+          console.error('Failed to save plan entry to API:', err);
+          setPlanEntries((prev) => prev.filter((e) => e.entry_id !== optimistic.entry_id));
+        });
 
       // Switch to plans tab so user can see the result
       setActiveTab('plans');
@@ -564,20 +598,38 @@ export default function CourseCatalogPage({
   /**
    * Move a plan entry to a different year/semester (or back to unassigned).
    */
-  const handleMovePlanEntry = useCallback((entryId, plan_year, plan_semester) => {
-    setPlanEntries((prev) =>
-      prev.map((e) => (e.entry_id === entryId ? { ...e, plan_year, plan_semester } : e))
-    );
-    apiMovePlanEntry(entryId, { plan_year, plan_semester });
-  }, []);
+  const handleMovePlanEntry = useCallback(
+    (entryId, plan_year, plan_semester) => {
+      if (!currentUser) return;
+      setPlanEntries((prev) =>
+        prev.map((e) => (e.entry_id === entryId ? { ...e, plan_year, plan_semester } : e))
+      );
+      apiMovePlanEntry(entryId, { plan_year, plan_semester }).catch((err) =>
+        console.error('Failed to move plan entry:', err)
+      );
+    },
+    [currentUser]
+  );
 
   /**
    * Remove a course from the plan entirely.
    */
-  const handleRemovePlanEntry = useCallback((entryId) => {
-    setPlanEntries((prev) => prev.filter((e) => e.entry_id !== entryId));
-    apiDeletePlanEntry(entryId);
-  }, []);
+  const handleRemovePlanEntry = useCallback(
+    (entryId) => {
+      if (!currentUser) return;
+      setPlanEntries((prev) => prev.filter((e) => e.entry_id !== entryId));
+      apiDeletePlanEntry(entryId).catch((err) =>
+        console.error('Failed to delete plan entry:', err)
+      );
+    },
+    [currentUser]
+  );
+
+  const activeUserId = currentUser ? (currentUser.user_id ?? currentUser.id) : null;
+  const visiblePlanEntries = useMemo(
+    () => (activeUserId === null ? [] : planEntries.filter((e) => e.user_id === activeUserId)),
+    [activeUserId, planEntries]
+  );
 
   // Credit hour options derived from loaded courses
   const creditOptions = useMemo(() => {
@@ -596,6 +648,7 @@ export default function CourseCatalogPage({
   const courseMap = useMemo(() => {
     const map = {};
     mockCourses.forEach((c) => { map[c.course_id] = c; });
+    allCatalogCourses.forEach((c) => { map[c.course_id] = c; });
     courses.forEach((c) => { map[c.course_id] = c; });
     planEntries.forEach((e) => {
       if (e._course && e._course.course_id) {
@@ -603,7 +656,18 @@ export default function CourseCatalogPage({
       }
     });
     return map;
-  }, [courses, planEntries]);
+  }, [allCatalogCourses, courses, planEntries]);
+
+  const prereqCoursesById = useMemo(() => {
+    const grouped = {};
+    for (const edge of prerequisiteEdges) {
+      const reqCourse = courseMap[edge.required_course_id];
+      if (!reqCourse) continue;
+      if (!grouped[edge.course_id]) grouped[edge.course_id] = [];
+      grouped[edge.course_id].push(reqCourse);
+    }
+    return grouped;
+  }, [prerequisiteEdges, courseMap]);
 
   return (
     <div className="catalog-page">
@@ -631,9 +695,11 @@ export default function CourseCatalogPage({
           >
             Course Catalog
           </button>
-          <button type="button" className="catalog-nav-link" onClick={onNavigateToRoommates}>
-            Roommate Finder
-          </button>
+          {isSeekingRoommate !== false && onNavigateToRoommates && (
+            <button type="button" className="catalog-nav-link" onClick={onNavigateToRoommates}>
+              Roommate Finder
+            </button>
+          )}
           {currentUser ? (
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
@@ -665,7 +731,7 @@ export default function CourseCatalogPage({
       <section className="catalog-banner">
         <div className="catalog-banner-inner">
           <span className="catalog-badge-institution">UNC Charlotte Academic Registry</span>
-          <h1>Course Catalog &amp; Degree Pathways</h1>
+          <h1 data-page-title tabIndex={-1}>Course Catalog &amp; Degree Pathways</h1>
           <p>
             Explore academic departments, course prerequisites, and official degree requirements
             modeled from the UniVerse course database. Plan ahead for upcoming semesters.
@@ -679,6 +745,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'courses' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'courses'}
             onClick={() => setActiveTab('courses')}
           >
             All Courses
@@ -689,6 +756,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'majors' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'majors'}
             onClick={() => setActiveTab('majors')}
           >
             Majors &amp; Requirements
@@ -697,6 +765,7 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'minors' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'minors'}
             onClick={() => setActiveTab('minors')}
           >
             Minors
@@ -705,11 +774,12 @@ export default function CourseCatalogPage({
           <button
             type="button"
             className={`catalog-tab-btn ${activeTab === 'plans' ? 'active' : ''}`}
+            aria-pressed={activeTab === 'plans'}
             onClick={() => setActiveTab('plans')}
           >
             Saved Plans
-            {planEntries.length > 0 && (
-              <span className="tab-count">{planEntries.length}</span>
+            {visiblePlanEntries.length > 0 && (
+              <span className="tab-count">{visiblePlanEntries.length}</span>
             )}
           </button>
         </div>
@@ -821,7 +891,7 @@ export default function CourseCatalogPage({
               </div>
 
               {/* Results status bar */}
-              <div className="catalog-results-status">
+              <div className="catalog-results-status" role="status" aria-live="polite" aria-atomic="true">
                 {loadingCourses ? (
                   <span className="status-loading">Fetching courses…</span>
                 ) : courseError ? (
@@ -873,6 +943,8 @@ export default function CourseCatalogPage({
                       course={course}
                       isInPlan={planEntries.some((e) => e.course_id === course.course_id)}
                       onAddToPlan={handleAddToPlan}
+                      currentUser={currentUser}
+                      onNavigateToSignIn={onNavigateToSignIn}
                     />
                   ))}
                 </>
@@ -930,7 +1002,7 @@ export default function CourseCatalogPage({
                         </thead>
                         <tbody>
                           {reqCourses.map((rc) => {
-                            const prereqs = getPrerequisiteCourses(rc.course_id);
+                            const prereqs = prereqCoursesById[rc.course_id] ?? [];
                             return (
                               <tr key={rc.course_id}>
                                 <td>
@@ -1008,11 +1080,12 @@ export default function CourseCatalogPage({
         {activeTab === 'plans' && (
           <SavedPlansView
             currentUser={currentUser}
-            planEntries={planEntries}
+            planEntries={visiblePlanEntries}
             planYears={planYears}
             setPlanYears={setPlanYears}
             planLoading={planLoading}
             courseMap={courseMap}
+            prerequisiteEdges={prerequisiteEdges}
             onMove={handleMovePlanEntry}
             onRemove={handleRemovePlanEntry}
             onNavigateToSignIn={onNavigateToSignIn}
@@ -1093,10 +1166,13 @@ function MinorRow({ minor, reqCourses, totalCredits }) {
 // Shown when a guest tries to add a course to their plan.
 // ============================================================================
 function LoginPromptModal({ course, onSignIn, onDismiss }) {
+  const dialogRef = useAccessibleDialog(true, onDismiss);
   return (
     <div
       className="catalog-modal-overlay"
       role="dialog"
+      ref={dialogRef}
+      tabIndex={-1}
       aria-modal="true"
       aria-labelledby="login-prompt-title"
       onClick={onDismiss}
@@ -1140,25 +1216,135 @@ function LoginPromptModal({ course, onSignIn, onDismiss }) {
 }
 
 // ============================================================================
+// Sub-component: CourseDetailModal
+// Displays full course details and student reviews when a course is clicked
+// inside the Saved Plans planning window.
+// ============================================================================
+function CourseDetailModal({ course, currentUser, onNavigateToSignIn, onDismiss }) {
+  const [prereqs, setPrereqs] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetchPrerequisites(course.course_id).then((data) => {
+      if (active) setPrereqs(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [course.course_id]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onDismiss();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onDismiss]);
+
+  return (
+    <div
+      className="catalog-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="course-detail-modal-title"
+      onClick={onDismiss}
+    >
+      <div
+        className="catalog-modal catalog-modal--wide"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="catalog-modal-header">
+          <div className="catalog-modal-heading">
+            <span className="course-code-badge" style={{ marginBottom: '6px', display: 'inline-block' }}>
+              {course.alpha_code} {course.numeric_code}
+            </span>
+            <h3 id="course-detail-modal-title" className="catalog-modal-title">
+              {course.title}
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="catalog-modal-close-btn"
+            onClick={onDismiss}
+            aria-label="Close course details"
+          >
+            &times;
+          </button>
+        </div>
+
+        <p className="course-detail-desc">{course.description}</p>
+
+        <div className="course-detail-meta">
+          <div className="course-detail-meta-item">
+            <span className="course-meta-label">Credit Hours</span>
+            <span>{course.credit_hours}</span>
+          </div>
+          <div className="course-detail-meta-item">
+            <span className="course-meta-label">Department</span>
+            <span>{course.alpha_code}</span>
+          </div>
+          <div className="course-detail-meta-item">
+            <span className="course-meta-label">Course Code</span>
+            <span>{course.numeric_code}</span>
+          </div>
+        </div>
+
+        <div className="course-detail-prereqs">
+          <span className="course-meta-label">Prerequisites</span>
+          {prereqs === null ? (
+            <div className="prereq-loading">Loading prerequisites...</div>
+          ) : prereqs.length === 0 ? (
+            <span className="course-none-tag">None — open to all eligible undergraduates</span>
+          ) : (
+            <div className="course-tag-group">
+              {prereqs.map((pr) => (
+                <span key={pr.course_id} className="course-prereq-tag">
+                  {pr.alpha_code} {pr.numeric_code}: {pr.title}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <CourseReviewsPanel
+          course={course}
+          currentUser={currentUser}
+          onNavigateToSignIn={() => {
+            onDismiss();
+            onNavigateToSignIn?.();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
 // Sub-component: PlanCourseChip
-// A draggable course chip shown inside plan semester slots or the unassigned bucket.
+// A clickable course chip shown inside plan semester slots or the unassigned bucket.
 // ============================================================================
 const SEMESTERS = ['fall', 'spring', 'summer'];
 
-function PlanCourseChip({ entry, course, onMove, onRemove, planYears }) {
+function PlanCourseChip({ entry, course, onMove, onRemove, onSelectCourse, planYears }) {
   const [showMover, setShowMover] = useState(false);
 
   if (!course) return null;
 
   return (
     <div className="plan-chip">
-      <div className="plan-chip-info">
+      <button
+        type="button"
+        className="plan-chip-trigger"
+        onClick={() => onSelectCourse?.(course)}
+        title={`View details and reviews for ${course.alpha_code} ${course.numeric_code}`}
+        aria-label={`View details and reviews for ${course.alpha_code} ${course.numeric_code}: ${course.title}`}
+      >
         <span className="course-code-badge plan-chip-badge">
           {course.alpha_code} {course.numeric_code}
         </span>
         <span className="plan-chip-title">{course.title}</span>
         <span className="plan-chip-cr">{course.credit_hours} cr</span>
-      </div>
+      </button>
       <div className="plan-chip-actions">
         <button
           type="button"
@@ -1221,12 +1407,15 @@ function SavedPlansView({
   setPlanYears,
   planLoading,
   courseMap,
+  prerequisiteEdges,
   onMove,
   onRemove,
   onNavigateToSignIn,
   loginPromptCourse,
   onDismissLoginPrompt,
 }) {
+  const [selectedCourse, setSelectedCourse] = useState(null);
+
   // If not logged in, show a gate
   if (!currentUser) {
     return (
@@ -1273,7 +1462,7 @@ function SavedPlansView({
           <h2 className="plan-title">My Course Plan</h2>
           <p className="plan-subtitle">
             {planEntries.length} course{planEntries.length !== 1 ? 's' : ''} saved &bull;{' '}
-            {totalCredits} total credit hours
+            {totalCredits} total credit hours &bull; Click any course to view details and student reviews
           </p>
         </div>
         <div className="plan-header-controls">
@@ -1307,8 +1496,8 @@ function SavedPlansView({
           </span>
         </div>
         <p className="plan-section-desc">
-          Courses saved to your plan but not yet placed in a semester. Use the{' '}
-          <strong>Move</strong> button on each course to assign it to a year and semester.
+          Courses saved to your plan but not yet placed in a semester. Click any course to inspect
+          details and student reviews, or use <strong>Move</strong> to assign it to a year and semester.
         </p>
         <div className="plan-chip-list">
           {unassigned.length === 0 ? (
@@ -1321,6 +1510,7 @@ function SavedPlansView({
                 course={entry._course ?? courseMap[entry.course_id]}
                 onMove={onMove}
                 onRemove={onRemove}
+                onSelectCourse={setSelectedCourse}
                 planYears={planYears}
               />
             ))
@@ -1370,6 +1560,7 @@ function SavedPlansView({
                               course={entry._course ?? courseMap[entry.course_id]}
                               onMove={onMove}
                               onRemove={onRemove}
+                              onSelectCourse={setSelectedCourse}
                               planYears={planYears}
                             />
                           ))
@@ -1395,10 +1586,26 @@ function SavedPlansView({
         <p className="plan-section-desc">
           Visual map of every course in your plan and its prerequisite chain. Courses shown with a
           dashed border are required prerequisites that are not yet in your plan. Click any node
-          to inspect it; scroll and drag to navigate.
+          to inspect its prerequisites and student reviews; scroll and drag to navigate.
         </p>
-        <PrereqTreeViewer planEntries={planEntries} courseMap={courseMap} />
+        <PrereqTreeViewer
+          planEntries={planEntries}
+          courseMap={courseMap}
+          prerequisites={prerequisiteEdges}
+          currentUser={currentUser}
+          onNavigateToSignIn={onNavigateToSignIn}
+        />
       </div>
+
+      {selectedCourse && (
+        <CourseDetailModal
+          key={selectedCourse.course_id}
+          course={selectedCourse}
+          currentUser={currentUser}
+          onNavigateToSignIn={onNavigateToSignIn}
+          onDismiss={() => setSelectedCourse(null)}
+        />
+      )}
     </section>
   );
 }

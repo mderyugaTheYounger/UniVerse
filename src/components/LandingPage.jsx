@@ -1,7 +1,11 @@
 import { useState } from 'react';
+import LegalLinks from './LegalLinks.jsx';
+
+const PRIVACY_ACKNOWLEDGMENT_KEY = 'universe_privacy_ack';
 
 export default function LandingPage({
   currentUser,
+  isSeekingRoommate,
   onNavigateToSignIn,
   onNavigateToSignUp,
   onNavigateToProfile,
@@ -10,19 +14,36 @@ export default function LandingPage({
   onNavigateToMap,
   onLogout
 }) {
-  const [showCookies, setShowCookies] = useState(true);
+  const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => {
+    try {
+      return localStorage.getItem(PRIVACY_ACKNOWLEDGMENT_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [forumNotice, setForumNotice] = useState('');
+
+  const acknowledgePrivacyNotice = () => {
+    setShowPrivacyNotice(false);
+    try {
+      localStorage.setItem(PRIVACY_ACKNOWLEDGMENT_KEY, '1');
+    } catch {
+      // Dismiss for this visit when the browser blocks storage.
+    }
+  };
 
   return (
     <main>
-      {/* Cookie / Privacy Pop-up Notice */}
-      {showCookies && (
+      {showPrivacyNotice && (
         <aside aria-label="Privacy notice">
           <p>
-            We collect personal data and utilize AI services. By using UniVerse, you agree to our policies.
+            UniVerse uses a session cookie to keep you signed in and browser storage to remember
+            some preferences. We save your campus account information when you sign in.
           </p>
-          <button type="button" onClick={() => setShowCookies(false)}>
-            Accept Cookies
+          <LegalLinks />
+          <button type="button" onClick={acknowledgePrivacyNotice}>
+            Acknowledge
           </button>
         </aside>
       )}
@@ -30,7 +51,7 @@ export default function LandingPage({
       {/* Header — logo + profile button only */}
       <header>
         <div>
-          <h1>UniVerse</h1>
+          <h1 data-page-title tabIndex={-1}>UniVerse</h1>
         </div>
 
         <nav aria-label="Main Navigation">
@@ -78,17 +99,19 @@ export default function LandingPage({
                         Course Catalog
                       </button>
                     </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          onNavigateToRoommates && onNavigateToRoommates();
-                        }}
-                      >
-                        Roommate Finder
-                      </button>
-                    </li>
+                    {isSeekingRoommate !== false && onNavigateToRoommates && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onNavigateToRoommates();
+                          }}
+                        >
+                          Roommate Finder
+                        </button>
+                      </li>
+                    )}
                     <li>
                       <button
                         type="button"
@@ -136,17 +159,19 @@ export default function LandingPage({
                         Course Catalog
                       </button>
                     </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          onNavigateToRoommates && onNavigateToRoommates();
-                        }}
-                      >
-                        Roommate Finder
-                      </button>
-                    </li>
+                    {isSeekingRoommate !== false && onNavigateToRoommates && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onNavigateToRoommates();
+                          }}
+                        >
+                          Roommate Finder
+                        </button>
+                      </li>
+                    )}
                     <li>
                       <button
                         type="button"
@@ -180,42 +205,37 @@ export default function LandingPage({
       {/* Services Nav Bar — directly below topbar, above hero */}
       <section id="features" aria-label="Services Navigation">
         <h2>Services</h2>
-        <article
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
+          className="service-nav-item"
           onClick={onNavigateToMap}
-          onKeyDown={e => e.key === 'Enter' && onNavigateToMap && onNavigateToMap()}
         >
-          <h3>Campus &amp; Housing Map</h3>
-          <p>Explore off-campus complexes with crime and noise statistics.</p>
-        </article>
-        <article
-          role="button"
-          tabIndex={0}
+          <span>Campus &amp; Housing Map</span>
+        </button>
+        <button
+          type="button"
+          className="service-nav-item"
           onClick={onNavigateToCatalog}
-          onKeyDown={e => e.key === 'Enter' && onNavigateToCatalog && onNavigateToCatalog()}
         >
-          <h3>Course Catalog</h3>
-          <p>Degree requirements, majors, minors, and prerequisite trees.</p>
-        </article>
-        <article
-          role="button"
-          tabIndex={0}
-          onClick={onNavigateToRoommates}
-          onKeyDown={e => e.key === 'Enter' && onNavigateToRoommates && onNavigateToRoommates()}
+          <span>Course Catalog</span>
+        </button>
+        {isSeekingRoommate !== false && onNavigateToRoommates && (
+          <button
+            type="button"
+            className="service-nav-item"
+            onClick={onNavigateToRoommates}
+          >
+            <span>Roommate Matching</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="service-nav-item"
+          onClick={() => setForumNotice('The forum is coming soon.')}
         >
-          <h3>Roommate Matching</h3>
-          <p>Find roommates based on living habits, cleanliness, and budgets.</p>
-        </article>
-        <article
-          role="button"
-          tabIndex={0}
-          onClick={() => alert('Forum coming soon')}
-          onKeyDown={e => e.key === 'Enter' && alert('Forum coming soon')}
-        >
-          <h3>Forum</h3>
-          <p>Discuss housing, courses, and campus life with other students.</p>
-        </article>
+          <span>Forum</span>
+        </button>
+        {forumNotice && <p className="services-status" role="status" aria-live="polite">{forumNotice}</p>}
       </section>
 
       {/* Hero Section */}
@@ -239,6 +259,7 @@ export default function LandingPage({
       </section>
 
       <footer>
+        <LegalLinks />
         <p>&copy; 2026 UniVerse. All rights reserved.</p>
       </footer>
     </main>
