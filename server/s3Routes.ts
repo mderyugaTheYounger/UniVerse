@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import {
   beginProfilePictureUpload,
+  clearProfilePicture,
   getProfilePictureState,
   type ProfilePictureState,
   type UserDatabase,
@@ -30,6 +31,7 @@ import { handleS3Event } from './s3Events.ts';
  *                                           (fallback when notifications can't
  *                                           reach the server, e.g. local dev)
  *   GET  /api/users/:id/profile-picture  -> presigned GET (client displays it)
+ *   DELETE /api/users/me/profile-picture -> back to the Google avatar
  *
  * An upload only replaces the current picture once the server has checked that
  * the uploaded file really is an image (see ./profilePictureVerify.ts).
@@ -46,6 +48,8 @@ export interface S3RouterOptions {
   webhookSecret: string | undefined;
   /** Whether other signed-in users may see this user's picture */
   isSeekingRoommate: (userId: number) => Promise<boolean>;
+  /** Deletes an object from S3 (tests pass a fake) */
+  deletePicture?: (key: string) => Promise<void>;
 }
 
 function authenticatedUserId(req: Request): number | undefined {
@@ -92,6 +96,7 @@ export function createS3Router({
   authenticate,
   webhookSecret,
   isSeekingRoommate,
+  deletePicture = deleteObject,
 }: S3RouterOptions): Router {
   const router = Router();
 
@@ -128,7 +133,7 @@ export function createS3Router({
 
     // An earlier upload that never finished is no longer referenced.
     if (begun.abandonedKey) {
-      await deleteObject(begun.abandonedKey).catch((err) =>
+      await deletePicture(begun.abandonedKey).catch((err) =>
         console.warn(`Could not delete abandoned upload ${begun.abandonedKey}:`, err)
       );
     }
@@ -177,6 +182,36 @@ export function createS3Router({
       return res.status(422).json({ error: 'That file is not a valid JPEG, PNG or WebP image.' });
     }
     return res.json({ status: checked.state.upload_status });
+  });
+
+  /**
+   * Removes the logged-in user's uploaded picture (and any upload still in
+   * progress), so their Google avatar is shown again. Safe to repeat.
+   *
+   * 200: { status: 'PENDING' }
+   */
+  router.delete('/api/users/me/profile-picture', authenticate, async (req, res) => {
+    if (!isS3Configured()) {
+      return notConfigured(res);
+    }
+    const userId = authenticatedUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: 'Not authenticated.' });
+    }
+
+    const cleared = await clearProfilePicture(db, userId);
+    if (!cleared) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    // The database no longer points at these files, so the reset already
+    // holds; a file S3 fails to delete is only left behind, never shown.
+    await Promise.all(
+      cleared.removedKeys.map((key) =>
+        deletePicture(key).catch((err) => console.warn(`Could not delete picture ${key}:`, err))
+      )
+    );
+    return res.json({ status: 'PENDING' });
   });
 
   /**

@@ -71,6 +71,14 @@ export async function uploadProfilePicture(file) {
 }
 
 /**
+ * Removes the logged-in user's uploaded picture, so their Google avatar is
+ * shown again. The uploaded file is deleted.
+ */
+export async function resetProfilePicture() {
+  await request('/api/users/me/profile-picture', { method: 'DELETE' });
+}
+
+/**
  * Returns a short-lived URL for a user's profile picture (default: the
  * logged-in user's), or null if they have no confirmed picture yet. The URL
  * expires after a few minutes, so fetch a fresh one rather than storing it.
