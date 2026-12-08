@@ -434,6 +434,7 @@ export default function CourseCatalogPage({
   const [loadingMajors, setLoadingMajors] = useState(false);
   const [loadingMinors, setLoadingMinors] = useState(false);
   const [courseError, setCourseError] = useState(null);
+  const [courseRefreshKey, setCourseRefreshKey] = useState(0);
 
   // ---- Saved Plan state ----
   // planEntries shape: { entry_id, course_id, plan_year, plan_semester, notes }
@@ -500,7 +501,7 @@ export default function CourseCatalogPage({
       }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, selectedDept, selectedLevel, selectedCredits, debouncedQuery]);
+  }, [activeTab, selectedDept, selectedLevel, selectedCredits, debouncedQuery, courseRefreshKey]);
 
   // Load majors when that tab becomes active
   useEffect(() => {
@@ -972,7 +973,7 @@ export default function CourseCatalogPage({
                   <button
                     type="button"
                     className="btn-primary"
-                    onClick={() => setSelectedDept(selectedDept)}
+                    onClick={() => setCourseRefreshKey((key) => key + 1)}
                   >
                     Retry
                   </button>
@@ -1461,6 +1462,16 @@ function SavedPlansView({
   onNavigateToSignIn,
 }) {
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [planYearsDraft, setPlanYearsDraft] = useState(String(planYears));
+
+  const commitPlanYears = () => {
+    const parsedYears = Number(planYearsDraft);
+    const nextYears = Number.isFinite(parsedYears)
+      ? Math.max(4, Math.min(8, Math.round(parsedYears)))
+      : 4;
+    setPlanYears(nextYears);
+    setPlanYearsDraft(String(nextYears));
+  };
 
   // If not logged in, show a gate
   if (!currentUser) {
@@ -1521,8 +1532,13 @@ function SavedPlansView({
             className="plan-years-input"
             min={4}
             max={8}
-            value={planYears}
-            onChange={(e) => setPlanYears(Math.max(4, Math.min(8, Number(e.target.value))))}
+            step={1}
+            value={planYearsDraft}
+            onChange={(e) => setPlanYearsDraft(e.target.value)}
+            onBlur={commitPlanYears}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
           />
         </div>
       </div>
