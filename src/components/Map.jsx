@@ -51,6 +51,14 @@ function MapController({ center, radiusMiles, selectedSpot }) {
   const map = useMap();
 
   useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ debounceMoveend: true });
+    });
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+
+  useEffect(() => {
     // Fits strictly within the boundary circle to avoid out-of-bounds pins
     const bounds = L.latLng(center.lat, center.lng).toBounds(
       radiusMiles * METERS_PER_MILE * 2
@@ -156,7 +164,7 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
   const milesLabel = (n) => `${n} ${n === 1 ? 'mile' : 'miles'}`;
 
   return (
-    <main style={{ padding: '20px', fontFamily: 'sans-serif' }}>
+    <main className="map-page">
       <header style={{ marginBottom: '16px' }}>
         <button
           type="button"
