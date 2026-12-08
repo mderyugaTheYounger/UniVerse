@@ -6,8 +6,10 @@ import {
   getPrerequisitesForCourse,
   getMajors,
   getCoursesForMajor,
+  getMajorsWithCourses,
   getMinors,
   getCoursesForMinor,
+  getMinorsWithCourses,
 } from '../src/database/courseDB.ts';
 import {
   getPlanEntriesByUserId,
@@ -256,14 +258,17 @@ export function createCourseRouter({
     )
   );
 
-  router.get('/api/majors', (_req, res) =>
-    handleCatalogRead(
+  router.get('/api/majors', (req, res) => {
+    const includeCourses = req.query.include === 'courses';
+    return handleCatalogRead(
       res,
-      (db) => getMajors(db),
-      () => mockMajors,
+      (db) => (includeCourses ? getMajorsWithCourses(db) : getMajors(db)),
+      () => (includeCourses
+        ? mockMajors.map((major) => ({ ...major, courses: getMockCoursesForMajor(major.major_id) }))
+        : mockMajors),
       'Failed to load majors.'
-    )
-  );
+    );
+  });
 
   router.get('/api/majors/:majorId/courses', (req, res) =>
     handleCatalogRead(
@@ -281,14 +286,17 @@ export function createCourseRouter({
     )
   );
 
-  router.get('/api/minors', (_req, res) =>
-    handleCatalogRead(
+  router.get('/api/minors', (req, res) => {
+    const includeCourses = req.query.include === 'courses';
+    return handleCatalogRead(
       res,
-      (db) => getMinors(db),
-      () => mockMinors,
+      (db) => (includeCourses ? getMinorsWithCourses(db) : getMinors(db)),
+      () => (includeCourses
+        ? mockMinors.map((minor) => ({ ...minor, courses: getMockCoursesForMinor(minor.minor_id) }))
+        : mockMinors),
       'Failed to load minors.'
-    )
-  );
+    );
+  });
 
   router.get('/api/minors/:minorId/courses', (req, res) =>
     handleCatalogRead(
