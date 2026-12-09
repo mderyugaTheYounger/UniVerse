@@ -266,6 +266,35 @@ test('GET /api/course-plans/posts/:id hides non-public plans from non-owners', a
   }
 });
 
+test('GET /api/course-plans/posts/:id hides who wrote anonymous reviews', async () => {
+  const plan = { plan_id: 7, user_id: 1, title: 'Open', plan_data: validPlan(), is_public: true };
+  const review = (id, userId, isAnonymous) => ({
+    review_id: id,
+    user_id: userId,
+    target_type: 'course_plan',
+    target_id: '7',
+    rating: 4,
+    comment: 'ok',
+    is_anonymous: isAnonymous,
+    reviewerName: `User ${userId}`,
+  });
+  const forumDb = createMockForumDb({ plans: [plan], reviews: [review(1, 2, true), review(2, 3, false)] });
+  const { baseUrl, close } = await startTestServer({ forumDb, allowMemoryFallback: false });
+  try {
+    const res = await fetch(`${baseUrl}/api/course-plans/posts/7`);
+    assert.equal(res.status, 200);
+    const { reviews } = await res.json();
+    const anon = reviews.find((r) => r.review_id === 1);
+    assert.equal(anon.user_id, null);
+    assert.equal(anon.reviewerName, 'Student');
+    const named = reviews.find((r) => r.review_id === 2);
+    assert.equal(named.user_id, 3);
+    assert.equal(named.reviewerName, 'User 3');
+  } finally {
+    await close();
+  }
+});
+
 test('POST /api/forum/roommates validates enums, budget, and lengths', async () => {
   const { baseUrl, close } = await startTestServer();
   const post = (body) =>

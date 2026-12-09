@@ -354,6 +354,16 @@ export function createForumRouter({
     }));
   }
 
+  /**
+   * Hides who wrote anonymous reviews, matching the reviews router: no user_id
+   * and a generic "Student" name. Non-anonymous reviews are returned as stored.
+   */
+  function maskAnonymousReviews(reviews) {
+    return reviews.map((r) =>
+      r.is_anonymous ? { ...r, user_id: null, reviewerName: 'Student' } : r
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Posted course plans
   // -------------------------------------------------------------------------
@@ -451,7 +461,7 @@ export function createForumRouter({
       }
       const [enrichedPlan] = await withAuthorNames([plan]);
       const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
-      return res.json({ plan: enrichedPlan, reviews });
+      return res.json({ plan: enrichedPlan, reviews: maskAnonymousReviews(reviews) });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
@@ -464,7 +474,7 @@ export function createForumRouter({
     const reviews = store.reviews.filter(
       (r) => r.target_type === 'course_plan' && r.target_id === String(planId)
     );
-    return res.json({ plan: enrichedPlan, reviews });
+    return res.json({ plan: enrichedPlan, reviews: maskAnonymousReviews(reviews) });
   });
 
   router.delete('/api/course-plans/posts/:id', authenticateToken, async (req, res) => {
