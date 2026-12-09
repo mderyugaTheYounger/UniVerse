@@ -121,12 +121,11 @@
 .forum-banner {
   background-color: var(--white);
   border-bottom: 1px solid var(--border-color);
-  padding: 24px 32px;
+  padding: 16px 24px;
 }
 
 .forum-banner-inner {
-  max-width: 1200px;
-  margin: 0 auto;
+  width: 100%;
 }
 
 .forum-badge-institution {
@@ -161,13 +160,12 @@
 .forum-tabs-bar {
   background-color: var(--white);
   border-bottom: 1px solid var(--border-color);
-  padding: 0 32px;
+  padding: 0 24px;
   box-shadow: var(--shadow-sm);
 }
 
 .forum-tabs-inner {
-  max-width: 1200px;
-  margin: 0 auto;
+  width: 100%;
   display: flex;
   gap: 0;
   overflow-x: auto;
@@ -217,9 +215,8 @@
 
 /* --- Main Content Layout --- */
 .forum-content {
-  max-width: 1200px;
   width: 100%;
-  margin: 24px auto;
+  margin: 20px 0 0;
   padding: 0 24px 48px;
   flex: 1;
 }
@@ -368,6 +365,10 @@
   .forum-tabs-bar {
     padding-left: 16px;
     padding-right: 16px;
+  }
+
+  .forum-content {
+    padding: 0 16px 32px;
   }
 
   .forum-header-nav {
