@@ -3959,14 +3959,7 @@ export const mockMajors = [
     "alpha_code": "ITSC",
     "title": "Computer Science (Major Core)",
     "type": "BS",
-    "description": "Shared major core required across all B.S. in Computer Science concentrations: Core Computing (ITSC 1212, 1213, 1600/2600, 2175/MATH 2165, 2181, 2214, 3146, 3155, 3688), Calculus I & II (MATH 1241, 1242), Linear Algebra (MATH 2164), and Probability & Statistics (STAT 2122), plus 15 credit hours outside computing and a capstone."
-  },
-  {
-    "major_id": "m-cs-ba",
-    "alpha_code": "ITSC",
-    "title": "Computer Science (Major Core)",
-    "type": "BA",
-    "description": "Shared core courses across standard B.A. in Computer Science concentrations: Core Computing (ITSC 1212, 1213, 1600/2600, 2175/MATH 2165, 2214, 3688), paired with General Education Calculus (MATH 1120) and Statistics (STAT 1222). Note: Pre-medical Bioinformatics substitutes ITSC 3688 and allows MATH 2164 or STAT 2122 for ITSC 2175."
+    "description": "Shared major core used across Computer Science concentrations: Core Computing (ITSC 1212, 1213, 1600/2600, 2175/MATH 2165, 2214, 3688), B.S. Systems & Software (ITSC 2181, 3146, 3155), Calculus I & II (MATH 1241, 1242), Linear Algebra (MATH 2164), and Probability & Statistics (STAT 2122). Note: B.A. concentrations use the Core Computing subset (ITSC 1212, 1213, 1600/2600, 2175, 2214, 3688)."
   },
   {
     "major_id": "m-cs-bs-ai",
@@ -4144,30 +4137,6 @@ export const mockMajorRequirements = [
   {
     "major_id": "m-cs-bs",
     "course_id": "c-112"
-  },
-  {
-    "major_id": "m-cs-ba",
-    "course_id": "c-101"
-  },
-  {
-    "major_id": "m-cs-ba",
-    "course_id": "c-102"
-  },
-  {
-    "major_id": "m-cs-ba",
-    "course_id": "c-itsc-1600"
-  },
-  {
-    "major_id": "m-cs-ba",
-    "course_id": "c-103"
-  },
-  {
-    "major_id": "m-cs-ba",
-    "course_id": "c-104"
-  },
-  {
-    "major_id": "m-cs-ba",
-    "course_id": "c-itsc-3688"
   },
   {
     "major_id": "m-cs-bs-bio",

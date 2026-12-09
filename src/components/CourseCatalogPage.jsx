@@ -893,7 +893,7 @@ export default function CourseCatalogPage({
             aria-pressed={activeTab === 'majors'}
             onClick={() => setActiveTab('majors')}
           >
-            Majors &amp; Requirements
+            Majors and Concentrations
             <span className="tab-count">{majorsData.length || mockMajors.length}</span>
           </button>
           <button
@@ -1121,10 +1121,10 @@ export default function CourseCatalogPage({
         )}
 
         {/* ================================================================
-            VIEW 2: MAJORS & DEGREE REQUIREMENTS
+            VIEW 2: MAJORS & CONCENTRATIONS
             ================================================================ */}
         {activeTab === 'majors' && (
-          <section aria-label="Majors and Degree Requirements">
+          <section aria-label="Majors and Concentrations">
             <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
               Academic major specifications defined in the UniVerse schema. Expand a degree to
               inspect all required courses, credit totals, and prerequisite chains.
