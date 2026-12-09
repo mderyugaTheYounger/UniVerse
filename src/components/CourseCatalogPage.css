@@ -722,9 +722,18 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 16px;
   border-bottom: 2px solid var(--niner-gold);
   padding-bottom: 12px;
   margin-bottom: 16px;
+}
+
+.major-card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .major-title-block h3 {
@@ -887,6 +896,70 @@
   font-size: 20px;
   color: #665522;
   line-height: 1;
+}
+
+/* ============================================================
+   Plan Feedback Banners
+   ============================================================ */
+.catalog-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 4px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+.catalog-feedback--error {
+  background-color: #FFF5F5;
+  border: 1px solid #e8b4b0;
+  color: #8E2222;
+}
+
+.catalog-feedback--success {
+  background-color: #E8F2EC;
+  border: 1px solid #C4DFC0;
+  color: var(--niner-green);
+}
+
+.catalog-feedback-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.catalog-feedback-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--niner-green);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.catalog-feedback-link:hover {
+  background: none;
+  color: #003d29;
+}
+
+.catalog-feedback-dismiss {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  font-size: 18px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+
+.catalog-feedback-dismiss:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: inherit;
 }
 
 /* ============================================================

@@ -287,3 +287,68 @@ test('GET /api/minors?include=courses returns minors with courses nested inline'
     await srv.close();
   }
 });
+
+test('POST /api/plan/bulk enforces auth, validates payloads, and skips duplicates', async (t) => {
+  const srv = await startTestServer();
+  t.after(() => srv.close());
+  const token = srv.signToken(303);
+
+  const unauth = await requestJson(srv.baseUrl, '/api/plan/bulk', {
+    method: 'POST',
+    body: { course_ids: ['CS-1101'] },
+  });
+  assert.equal(unauth.status, 401);
+
+  for (const invalidBody of [
+    {},
+    { course_ids: [] },
+    { course_ids: 'CS-1101' },
+    { course_ids: ['   '] },
+    { course_ids: [123] },
+    { course_ids: Array.from({ length: 101 }, (_, i) => `CS-${i}`) },
+    { course_ids: ['CS-1101'], plan_semester: 'winter' },
+  ]) {
+    const bad = await requestJson(srv.baseUrl, '/api/plan/bulk', {
+      method: 'POST',
+      token,
+      body: invalidBody,
+    });
+    assert.equal(bad.status, 400);
+  }
+
+  // Pre-seed one course in Year 2 Fall so bulk add skips it without duplicating
+  const existing = await requestJson(srv.baseUrl, '/api/plan', {
+    method: 'POST',
+    token,
+    body: { course_id: 'CS-1101', plan_year: 2, plan_semester: 'fall' },
+  });
+  assert.equal(existing.status, 201);
+
+  const bulkCreate = await requestJson(srv.baseUrl, '/api/plan/bulk', {
+    method: 'POST',
+    token,
+    body: {
+      user_id: 999,
+      course_ids: ['CS-1101', 'CS-2201', 'CS-2201', 'CS-3155'],
+    },
+  });
+  assert.equal(bulkCreate.status, 201);
+  assert.equal(bulkCreate.data.addedCount, 2);
+  assert.equal(bulkCreate.data.skippedCount, 1);
+  assert.equal(bulkCreate.data.entries.length, 3);
+  assert.ok(bulkCreate.data.entries.every((e) => e.user_id === 303));
+
+  const bulkRepeat = await requestJson(srv.baseUrl, '/api/plan/bulk', {
+    method: 'POST',
+    token,
+    body: { course_ids: ['CS-1101', 'CS-2201', 'CS-3155'] },
+  });
+  assert.equal(bulkRepeat.status, 200);
+  assert.equal(bulkRepeat.data.addedCount, 0);
+  assert.equal(bulkRepeat.data.skippedCount, 3);
+
+  const list = await requestJson(srv.baseUrl, '/api/plan', { token });
+  assert.equal(list.status, 200);
+  assert.equal(list.data.length, 3);
+  assert.equal(list.data.find((e) => e.course_id === 'CS-1101').plan_year, 2);
+});
