@@ -959,15 +959,6 @@ export default function CourseCatalogPage({
           </div>
         )}
 
-        {/* API integration note */}
-        <aside className="catalog-integration-banner" aria-label="Developer Architecture Note">
-          <strong>Live API Layer:</strong> Integrated with REST API endpoints mirroring{' '}
-          <code>courseDB.ts</code> and <code>coursePlanDB.ts</code> entities:{' '}
-          <code>departments</code>, <code>courses</code>, <code>majors</code>,{' '}
-          <code>minors</code>, <code>prerequisites</code>, <code>major_requirements</code>, and{' '}
-          <code>course_plan_entries</code>.
-        </aside>
-
         {/* ================================================================
             VIEW 1: ALL COURSES — filterable, expandable list
             ================================================================ */}

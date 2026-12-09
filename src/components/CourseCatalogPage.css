@@ -963,33 +963,6 @@
 }
 
 /* ============================================================
-   Schema Integration Note Box
-   ============================================================ */
-.catalog-integration-banner {
-  background-color: var(--white);
-  border: 1px dashed var(--silver);
-  border-left: 4px solid var(--niner-gold);
-  border-radius: 3px;
-  padding: 14px 18px;
-  margin-bottom: 20px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.catalog-integration-banner strong {
-  color: var(--dark);
-}
-
-.catalog-integration-banner code {
-  background-color: var(--off-white);
-  padding: 2px 5px;
-  border-radius: 2px;
-  font-size: 12px;
-  color: var(--niner-green);
-}
-
-/* ============================================================
    Accessibility utility
    ============================================================ */
 .sr-only {
