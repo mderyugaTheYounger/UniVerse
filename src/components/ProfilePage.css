@@ -87,12 +87,11 @@
 .profile-banner {
   background-color: var(--white);
   border-bottom: 1px solid var(--border-color);
-  padding: 24px;
+  padding: 20px 24px;
 }
 
 .profile-banner-inner {
-  max-width: 960px;
-  margin: 0 auto;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -158,9 +157,8 @@
 
 /* Main Container */
 .profile-container {
-  max-width: 960px;
-  margin: 24px auto 48px;
-  padding: 0 16px;
+  margin: 20px 0 48px;
+  padding: 0 24px;
   width: 100%;
 }
 
@@ -223,7 +221,7 @@
 /* Form Layout */
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(clamp(260px, 26vw, 360px), 1fr));
   gap: 16px;
 }
 

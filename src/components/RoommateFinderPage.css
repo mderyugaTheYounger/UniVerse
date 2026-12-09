@@ -120,12 +120,11 @@
 .roommate-banner {
   background-color: var(--white);
   border-bottom: 1px solid var(--border-color);
-  padding: 24px 32px;
+  padding: 16px 24px;
 }
 
 .roommate-banner-inner {
-  max-width: 1200px;
-  margin: 0 auto;
+  width: 100%;
 }
 
 .roommate-badge-institution {
@@ -160,13 +159,12 @@
 .roommate-tabs-bar {
   background-color: var(--white);
   border-bottom: 1px solid var(--border-color);
-  padding: 0 32px;
+  padding: 0 24px;
   box-shadow: var(--shadow-sm);
 }
 
 .roommate-tabs-inner {
-  max-width: 1200px;
-  margin: 0 auto;
+  width: 100%;
   display: flex;
   gap: 0;
   overflow-x: auto;
@@ -201,9 +199,8 @@
 
 /* --- Content Layout --- */
 .roommate-content {
-  max-width: 1200px;
   width: 100%;
-  margin: 24px auto;
+  margin: 20px 0 0;
   padding: 0 24px 48px;
   flex: 1;
 }
@@ -343,7 +340,7 @@
 /* --- Roommate Cards Grid --- */
 .roommate-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(280px, 28vw, 380px), 1fr));
   gap: 20px;
 }
 
@@ -689,6 +686,13 @@
 
 /* --- Responsive Adjustments --- */
 @media (max-width: 768px) {
+  .roommate-header,
+  .roommate-banner,
+  .roommate-tabs-bar {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .roommate-filters-grid {
     grid-template-columns: 1fr;
   }
@@ -698,7 +702,8 @@
   }
 
   .roommate-banner {
-    padding: 18px 20px;
+    padding-top: 16px;
+    padding-bottom: 16px;
   }
 
   .roommate-content {
