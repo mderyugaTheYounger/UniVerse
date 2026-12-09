@@ -37,6 +37,17 @@ import {
  * Provides student profile management with strict separation between universal
  * academic attributes (BaseUserProfile) and dynamic roommate preferences (RoommatePreferences).
  */
+function withAuthoritativeEmail(loaded, user) {
+  if (!user?.email) return loaded;
+  return {
+    ...loaded,
+    base: {
+      ...loaded.base,
+      campusEmail: user.email,
+    },
+  };
+}
+
 export default function ProfilePage({
   currentUser,
   onLogout,
@@ -46,9 +57,12 @@ export default function ProfilePage({
   onNavigateToRoommates,
   onNavigateToMap,
   onNavigateToForum,
+  onNavigateToSignIn,
 }) {
   // Initialize state cleanly from user-scoped localStorage cache as initial/fallback state
-  const [profile, setProfile] = useState(() => loadUserProfile(currentUser));
+  const [profile, setProfile] = useState(() =>
+    withAuthoritativeEmail(loadUserProfile(currentUser), currentUser)
+  );
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [roommateSyncError, setRoommateSyncError] = useState('');
@@ -64,7 +78,7 @@ export default function ProfilePage({
   // Sync if currentUser context updates from auth session without effect cascade
   if (currentUser !== prevUser) {
     setPrevUser(currentUser);
-    setProfile(loadUserProfile(currentUser));
+    setProfile(withAuthoritativeEmail(loadUserProfile(currentUser), currentUser));
     setSaveError('');
     setRoommateSyncError('');
     setShowSaveSuccess(false);
@@ -174,13 +188,16 @@ export default function ProfilePage({
   const handleRoommateToggle = (e) => {
     const isSeeking = e.target.checked;
     dirtyFieldsRef.current.add('preferences.isSeekingRoommate');
-    const updated = {
-      ...profile,
-      preferences: {
-        ...profile.preferences,
-        isSeekingRoommate: isSeeking,
+    const updated = withAuthoritativeEmail(
+      {
+        ...profile,
+        preferences: {
+          ...profile.preferences,
+          isSeekingRoommate: isSeeking,
+        },
       },
-    };
+      currentUser
+    );
     setProfile(updated);
     // Persist immediately to user-scoped localStorage and dispatch profileUpdated event for instant navbar sync
     saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
@@ -238,11 +255,14 @@ export default function ProfilePage({
     });
   };
 
+  const authoritativeCampusEmail = currentUser?.email || profile.base.campusEmail || '';
+  const profileWithAuthEmail = withAuthoritativeEmail(profile, currentUser);
+
   const persistUserProfileToServer = async () => {
     const userRes = await apiFetch('/api/users/me/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildUserProfileUpdatePayload(profile)),
+      body: JSON.stringify(buildUserProfileUpdatePayload(profileWithAuthEmail)),
     });
     if (!userRes.ok) {
       const body = await userRes.json().catch(() => ({}));
@@ -281,7 +301,9 @@ export default function ProfilePage({
     setShowSaveSuccess(false);
 
     const userId = currentUser?.user_id ?? currentUser?.id;
-    saveUserProfile(profile, userId);
+    const syncedProfile = withAuthoritativeEmail(profile, currentUser);
+    if (syncedProfile !== profile) setProfile(syncedProfile);
+    saveUserProfile(syncedProfile, userId);
 
     if (!currentUser) {
       setSaveError('Please sign in to save your profile to the server.');
@@ -442,9 +464,17 @@ export default function ProfilePage({
               Forum
             </button>
           )}
-          <button type="button" className="profile-nav-btn signout" onClick={onLogout}>
-            Sign Out
-          </button>
+          {currentUser ? (
+            <button type="button" className="profile-nav-btn signout" onClick={onLogout}>
+              Sign Out
+            </button>
+          ) : (
+            onNavigateToSignIn && (
+              <button type="button" className="profile-nav-btn" onClick={onNavigateToSignIn}>
+                Sign In
+              </button>
+            )
+          )}
         </nav>
       </header>
 
@@ -453,15 +483,18 @@ export default function ProfilePage({
         <div className="profile-banner-inner">
           <div className="profile-identity">
             <ProfilePictureEditor
-              displayName={profile.base.displayName || 'Charlotte Student'}
+              displayName={currentUser ? (profile.base.displayName || 'Charlotte Student') : 'Guest'}
               googleAvatarUrl={currentUser?.avatar_url}
               canEdit={Boolean(currentUser)}
             />
             <div className="profile-titles">
-              <h1 data-page-title tabIndex={-1}>{profile.base.displayName || 'Charlotte Student'}</h1>
+              <h1 data-page-title tabIndex={-1}>
+                {currentUser ? (profile.base.displayName || 'Charlotte Student') : 'Student Profile'}
+              </h1>
               <p className="profile-subline">
-                {profile.base.campusEmail || currentUser?.email || 'Campus email not set'} &bull;{' '}
-                {profile.base.degreeLevel || 'Student'} &bull; Class of {profile.base.gradYear || '2027'}
+                {currentUser
+                  ? `${authoritativeCampusEmail || 'Campus email not set'} \u2022 ${profile.base.degreeLevel || 'Student'} \u2022 Class of ${profile.base.gradYear || '2027'}`
+                  : 'Sign in with your UNC Charlotte Google account to view and manage your profile.'}
               </p>
               {currentUser?.auth_provider === 'google' && (
                 <span className="verified-badge">
@@ -471,22 +504,43 @@ export default function ProfilePage({
             </div>
           </div>
 
-          <div>
-            {profile.preferences.isSeekingRoommate ? (
-              <span className="status-pill status-pill-active">
-                &bull; Status: Actively searching for roommates
-              </span>
-            ) : (
-              <span className="status-pill status-pill-inactive">
-                &bull; Status: Not looking for roommates
-              </span>
-            )}
-          </div>
+          {currentUser && (
+            <div>
+              {profile.preferences.isSeekingRoommate ? (
+                <span className="status-pill status-pill-active">
+                  &bull; Status: Actively searching for roommates
+                </span>
+              ) : (
+                <span className="status-pill status-pill-inactive">
+                  &bull; Status: Not looking for roommates
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
       {/* Main Profile Form */}
       <main className="profile-container">
+        {!currentUser ? (
+          <section className="profile-card profile-auth-gate" aria-labelledby="profile-signin-heading">
+            <div className="profile-card-header">
+              <h2 id="profile-signin-heading" className="profile-card-title">
+                Sign in to access your profile
+              </h2>
+              <p className="profile-card-desc">
+                Your student profile, roommate preferences, and account data tools require an
+                authenticated UNC Charlotte session.
+              </p>
+            </div>
+            {onNavigateToSignIn && (
+              <button type="button" className="save-profile-btn" onClick={onNavigateToSignIn}>
+                Sign In / Create Account
+              </button>
+            )}
+          </section>
+        ) : (
+          <>
         {saveError && (
           <div
             className="profile-error-alert"
@@ -506,6 +560,7 @@ export default function ProfilePage({
             <span>{saveError}</span>
             <button
               type="button"
+              aria-label="Dismiss error"
               onClick={() => setSaveError('')}
               style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
             >
@@ -543,6 +598,7 @@ export default function ProfilePage({
               </button>
               <button
                 type="button"
+                aria-label="Dismiss roommate sync error"
                 onClick={() => setRoommateSyncError('')}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
               >
@@ -559,6 +615,7 @@ export default function ProfilePage({
             </span>
             <button
               type="button"
+              aria-label="Dismiss success message"
               onClick={() => setShowSaveSuccess(false)}
               style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
             >
@@ -599,10 +656,15 @@ export default function ProfilePage({
                   id="campusEmail"
                   type="email"
                   placeholder="Enter your UNC Charlotte email"
-                  value={profile.base.campusEmail}
+                  value={authoritativeCampusEmail}
                   onChange={(e) => handleBaseChange('campusEmail', e.target.value)}
+                  readOnly={Boolean(currentUser?.email)}
+                  aria-describedby="campusEmailHint"
                   required
                 />
+                <span id="campusEmailHint" className="field-hint">
+                  Managed by your UNC Charlotte Google sign-in
+                </span>
               </div>
 
               <div className="form-field">
@@ -1145,6 +1207,8 @@ export default function ProfilePage({
             </div>
           </div>
         </section>
+          </>
+        )}
       </main>
     </div>
   );

@@ -39,6 +39,7 @@ export interface ServerRoommatePreference {
 
 /** The signed-in user as held by the app (Google profile fields). */
 interface CurrentUser {
+  email?: string | null;
   display_name?: string | null;
   fullName?: string | null;
 }
@@ -167,10 +168,12 @@ export function mergeServerProfile({
     return serverVal !== null && serverVal !== undefined ? (serverVal as T) : localVal;
   };
 
+  const signedInEmail = currentUser?.email || serverUser?.email;
+
   const nextBase = {
     ...prevBase,
     displayName: nextDisplayName,
-    campusEmail: pickBase('base.campusEmail', serverUser?.email, prevBase.campusEmail),
+    campusEmail: signedInEmail || pickBase('base.campusEmail', serverUser?.email, prevBase.campusEmail),
     major: pickBase('base.major', serverUser?.major, prevBase.major),
     gradYear: isDirty('base.gradYear')
       ? prevBase.gradYear

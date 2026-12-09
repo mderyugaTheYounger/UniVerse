@@ -2,21 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
-test('landing, login, and course catalog render their primary accessible structure', async (t) => {
+test('landing, login, course catalog, profile guest gate, and legal pages render accessible structure', async (t) => {
   const vite = await createServer({ configFile: './vite.config.js', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   t.after(() => vite.close());
-  const [landingModule, loginModule, catalogModule, forumModule] = await Promise.all([
+  const [landingModule, loginModule, catalogModule, forumModule, profileModule, legalModule] = await Promise.all([
     vite.ssrLoadModule('/src/components/LandingPage.jsx'),
     vite.ssrLoadModule('/src/components/LoginPage.jsx'),
     vite.ssrLoadModule('/src/components/CourseCatalogPage.jsx'),
     vite.ssrLoadModule('/src/components/ForumPage.jsx'),
+    vite.ssrLoadModule('/src/components/ProfilePage.jsx'),
+    vite.ssrLoadModule('/src/components/LegalLinks.jsx'),
   ]);
   const LandingPage = landingModule.default;
   const LoginPage = loginModule.default;
   const CourseCatalogPage = catalogModule.default;
   const ForumPage = forumModule.default;
+  const ProfilePage = profileModule.default;
+  const { LegalPage } = legalModule;
 
   const landing = renderToStaticMarkup(React.createElement(LandingPage, {}));
   assert.match(landing, /<main>/);
@@ -34,4 +39,38 @@ test('landing, login, and course catalog render their primary accessible structu
 
   const forum = renderToStaticMarkup(React.createElement(ForumPage, {}));
   assert.match(forum, /Course Plans/);
+
+  const guestProfile = renderToStaticMarkup(
+    React.createElement(ProfilePage, { currentUser: null, onNavigateToSignIn: () => {} })
+  );
+  assert.match(guestProfile, /Sign in to access your profile/);
+  assert.match(guestProfile, /Sign In \/ Create Account/);
+  assert.doesNotMatch(guestProfile, />Sign Out</);
+
+  const privacy = renderToStaticMarkup(
+    React.createElement(MemoryRouter, null, React.createElement(LegalPage, { policy: 'privacy' }))
+  );
+  assert.match(privacy, /class="legal-page"/);
+  assert.match(privacy, /Privacy Policy/);
+  assert.match(privacy, /Back to UniVerse Home/);
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  store.set(
+    'universe_user_profile_42',
+    JSON.stringify({ base: { displayName: 'Student', campusEmail: 'stale@uncc.edu' }, preferences: {} })
+  );
+  const signedInProfile = renderToStaticMarkup(
+    React.createElement(ProfilePage, {
+      currentUser: { user_id: 42, display_name: 'Student', email: 'fresh@charlotte.edu', auth_provider: 'google' },
+      onNavigateToSignIn: () => {},
+    })
+  );
+  delete globalThis.localStorage;
+  assert.match(signedInProfile, /value="fresh@charlotte\.edu"/);
+  assert.doesNotMatch(signedInProfile, /stale@uncc\.edu/);
 });
