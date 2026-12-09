@@ -162,6 +162,7 @@ export default function App() {
               onNavigateToRoommates={navigateToRoommates}
               onNavigateToMap={() => navigate('/map')}
               onNavigateToForum={() => navigate('/forum')}
+              onNavigateToSignIn={() => navigate('/signin')}
             />
           )}
         />

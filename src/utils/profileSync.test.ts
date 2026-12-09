@@ -179,3 +179,18 @@ test('account switching isolates user profiles via user-scoped localStorage keys
 
   delete (globalThis as { localStorage?: Storage }).localStorage;
 });
+
+test('mergeServerProfile overrides stale local campusEmail with signed-in currentUser email', () => {
+  const currentUser = { user_id: 7, display_name: 'Student', email: 'auth@charlotte.edu' };
+  const localProfile = loadUserProfile(currentUser);
+  localProfile.base.campusEmail = 'stale@uncc.edu';
+
+  const merged = mergeServerProfile({
+    localProfile,
+    serverUser: { display_name: 'Student' },
+    serverPref: null,
+    currentUser,
+    dirtyFields: new Set(['base.campusEmail']),
+  });
+  assert.equal(merged.base.campusEmail, 'auth@charlotte.edu');
+});
