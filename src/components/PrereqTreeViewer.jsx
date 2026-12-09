@@ -1,5 +1,5 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from 'react';
-import { buildGraph, semOrder, NODE_W, NODE_H } from './prereqGraph';
+import { buildGraph, routeEdges, semOrder, NODE_W, NODE_H, GRAPH_PAD } from './prereqGraph';
 import CourseReviewsPanel from './CourseReviewsPanel';
 import './PrereqTreeViewer.css';
 
@@ -37,37 +37,7 @@ const SEMESTER_COLORS = {
   sem24: { bg: '#8A8ACA', border: '#5A5A9A', text: '#1A1A1A', label: 'Year 8 — Summer' },
 };
 
-// ============================================================================
-// Orthogonal edge path builder (90° only, elbow routing)
-// ============================================================================
-
-/**
- * Returns an SVG `d` path string for an orthogonal (elbow) connector
- * from the right edge of the "from" node to the left edge of the "to" node.
- *
- *  from ──────────┐
- *                 │
- *                 └────── to
- */
-function elbowPath(fromNode, toNode) {
-  // Start: right-center of from node
-  const x1 = fromNode.x + NODE_W;
-  const y1 = fromNode.y + NODE_H / 2;
-  // End: left-center of to node
-  const x2 = toNode.x;
-  const y2 = toNode.y + NODE_H / 2;
-
-  // Midpoint X for the vertical segment
-  const mx = Math.round((x1 + x2) / 2);
-
-  if (y1 === y2) {
-    // Same row: simple horizontal line
-    return `M ${x1} ${y1} H ${x2}`;
-  }
-
-  // Elbow: right → vertical → right
-  return `M ${x1} ${y1} H ${mx} V ${y2} H ${x2}`;
-}
+// Orthogonal edge paths are computed by routeEdges() in ./prereqGraph
 
 // ============================================================================
 // Legend component
@@ -124,7 +94,7 @@ export default function PrereqTreeViewer({
   const svgRef = useRef(null);
   const [hoveredId, setHoveredId]     = useState(null);
   const [selectedId, setSelectedId]   = useState(null);
-  const [transform, setTransform]     = useState({ x: 20, y: 20, scale: 1 });
+  const [transform, setTransform]     = useState({ x: GRAPH_PAD, y: GRAPH_PAD, scale: 1 });
   const [fetchedPrereqs, setFetchedPrereqs] = useState([]);
   const isPanning                     = useRef(false);
   const panStart                      = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
@@ -145,10 +115,15 @@ export default function PrereqTreeViewer({
 
   const effectivePrerequisites = prerequisites ?? fetchedPrereqs;
 
-  // Build graph from plan entries
+  // Build graph and non-overlapping orthogonal edge routes with bridge bumps
   const { nodes, edges, svgWidth, svgHeight } = useMemo(
     () => buildGraph(planEntries, courseMap, effectivePrerequisites),
     [planEntries, courseMap, effectivePrerequisites]
+  );
+
+  const routedEdges = useMemo(
+    () => routeEdges(nodes, edges),
+    [nodes, edges]
   );
 
   // Build lookup maps
@@ -188,7 +163,7 @@ export default function PrereqTreeViewer({
     });
   }, []);
 
-  const resetView = () => setTransform({ x: 20, y: 20, scale: 1 });
+  const resetView = () => setTransform({ x: GRAPH_PAD, y: GRAPH_PAD, scale: 1 });
 
   // Attach non-passive wheel listener
   useEffect(() => {
@@ -317,27 +292,29 @@ export default function PrereqTreeViewer({
           </defs>
 
           <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.scale})`}>
-            {/* ---- Edges ---- */}
-            {edges.map(({ from, to }) => {
-              const fn = nodeById[from];
-              const tn = nodeById[to];
-              if (!fn || !tn) return null;
-              const dim   = dimEdge(from, to);
-              const path  = elbowPath(fn, tn);
-              const isFocused = focusId && connectedIds.has(from) && connectedIds.has(to);
-              return (
-                <path
-                  key={`${from}→${to}`}
-                  d={path}
-                  className={[
-                    'prereq-edge',
-                    dim       ? 'prereq-edge--dim'     : '',
-                    isFocused ? 'prereq-edge--focused' : '',
-                  ].join(' ')}
-                  markerEnd={dim ? 'url(#arr-prereq-dim)' : 'url(#arr-prereq)'}
-                />
-              );
-            })}
+            {/* ---- Edges (render focused edges last so active lines sit cleanly on top) ---- */}
+            {[...routedEdges]
+              .sort((a, b) => {
+                const af = focusId && connectedIds.has(a.from) && connectedIds.has(a.to) ? 1 : 0;
+                const bf = focusId && connectedIds.has(b.from) && connectedIds.has(b.to) ? 1 : 0;
+                return af - bf;
+              })
+              .map(({ key, from, to, d }) => {
+                const dim = dimEdge(from, to);
+                const isFocused = focusId && connectedIds.has(from) && connectedIds.has(to);
+                return (
+                  <path
+                    key={key}
+                    d={d}
+                    className={[
+                      'prereq-edge',
+                      dim       ? 'prereq-edge--dim'     : '',
+                      isFocused ? 'prereq-edge--focused' : '',
+                    ].join(' ')}
+                    markerEnd={dim ? 'url(#arr-prereq-dim)' : 'url(#arr-prereq)'}
+                  />
+                );
+              })}
 
             {/* ---- Nodes ---- */}
             {nodes.map(({ id, course, semKey, x, y }) => {

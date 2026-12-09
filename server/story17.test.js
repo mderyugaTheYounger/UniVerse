@@ -10,7 +10,12 @@ import {
 } from 'kysely';
 import { createCourseRouter } from './courseRoutes.js';
 import { createMapTacksRouter } from './routes/mapTacks.js';
-import { buildGraph } from '../src/components/prereqGraph.js';
+import { buildGraph, routeEdges, NODE_W, NODE_H } from '../src/components/prereqGraph.js';
+import {
+  mockCourses,
+  mockPrerequisites,
+  mockMajorRequirements,
+} from '../src/data/mockCourseData.js';
 import { deterministicUuid } from '../src/database/seed.ts';
 
 const TEST_JWT_SECRET = 'story-17-test-secret';
@@ -338,5 +343,127 @@ test('buildGraph handles synthetic prerequisite cycles without infinite recursio
     assert.ok(Number.isFinite(node.row), `row should be finite for ${node.id}`);
     assert.ok(Number.isFinite(node.x), `x should be finite for ${node.id}`);
     assert.ok(Number.isFinite(node.y), `y should be finite for ${node.id}`);
+  }
+});
+
+test('routeEdges avoids node blocks, avoids overlapping parallel segments, and adds jump bumps at crossings', () => {
+  const courseMap = {};
+  const ids = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
+  for (const id of ids) {
+    courseMap[id] = { course_id: id, alpha_code: 'ITSC', numeric_code: id.toUpperCase(), title: id };
+  }
+  // b1 depends on a1 & a2; b2 depends on a1; c1 depends on a1 & b2 (skips col 1, crosses verticals); c2 depends on b1 & a2
+  const prereqs = [
+    { course_id: 'b1', required_course_id: 'a1' },
+    { course_id: 'b1', required_course_id: 'a2' },
+    { course_id: 'b2', required_course_id: 'a1' },
+    { course_id: 'c1', required_course_id: 'a1' },
+    { course_id: 'c1', required_course_id: 'b2' },
+    { course_id: 'c2', required_course_id: 'b1' },
+    { course_id: 'c2', required_course_id: 'a2' },
+  ];
+  const planEntries = ids.map((id, i) => ({
+    course_id: id,
+    plan_year: Math.floor(i / 2) + 1,
+    plan_semester: 'fall',
+  }));
+
+  const graph = buildGraph(planEntries, courseMap, prereqs);
+  const routes = routeEdges(graph.nodes, graph.edges);
+  assert.equal(routes.length, graph.edges.length);
+
+  const horizSegs = [];
+  const vertSegs = [];
+
+  for (const r of routes) {
+    for (let i = 0; i < r.points.length - 1; i++) {
+      const p = r.points[i];
+      const q = r.points[i + 1];
+      const isH = Math.abs(p.y - q.y) < 0.01;
+      const isV = Math.abs(p.x - q.x) < 0.01;
+      assert.ok(isH || isV, `Segment in ${r.key} must be orthogonal`);
+
+      // Must never cut under ANY node block interior
+      for (const n of graph.nodes) {
+        if (isH) {
+          const minX = Math.min(p.x, q.x);
+          const maxX = Math.max(p.x, q.x);
+          const insideY = p.y > n.y + 0.5 && p.y < n.y + NODE_H - 0.5;
+          const crossesInteriorX = maxX > n.x + 0.5 && minX < n.x + NODE_W - 0.5;
+          assert.ok(!(insideY && crossesInteriorX), `Horizontal seg of ${r.key} hits node ${n.id}`);
+        } else {
+          const minY = Math.min(p.y, q.y);
+          const maxY = Math.max(p.y, q.y);
+          const insideX = p.x > n.x + 0.5 && p.x < n.x + NODE_W - 0.5;
+          const crossesInteriorY = maxY > n.y + 0.5 && minY < n.y + NODE_H - 0.5;
+          assert.ok(!(insideX && crossesInteriorY), `Vertical seg of ${r.key} hits node ${n.id}`);
+        }
+      }
+
+      if (isH && Math.abs(p.x - q.x) > 0.5) {
+        horizSegs.push({ key: r.key, y: p.y, minX: Math.min(p.x, q.x), maxX: Math.max(p.x, q.x) });
+      }
+      if (isV && Math.abs(p.y - q.y) > 0.5) {
+        vertSegs.push({ key: r.key, x: p.x, minY: Math.min(p.y, q.y), maxY: Math.max(p.y, q.y) });
+      }
+    }
+  }
+
+  for (let i = 0; i < horizSegs.length; i++) {
+    for (let j = i + 1; j < horizSegs.length; j++) {
+      const a = horizSegs[i];
+      const b = horizSegs[j];
+      if (Math.abs(a.y - b.y) < 1) {
+        const overlap = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+        assert.ok(overlap <= 0.5, `Overlapping H segs ${a.key} and ${b.key} at y=${a.y}`);
+      }
+    }
+  }
+  for (let i = 0; i < vertSegs.length; i++) {
+    for (let j = i + 1; j < vertSegs.length; j++) {
+      const a = vertSegs[i];
+      const b = vertSegs[j];
+      if (Math.abs(a.x - b.x) < 1) {
+        const overlap = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+        assert.ok(overlap <= 0.5, `Overlapping V segs ${a.key} and ${b.key} at x=${a.x}`);
+      }
+    }
+  }
+
+  // Should contain at least one semicircular bump arc (" A ") for crossings
+  assert.ok(routes.some((r) => / A /.test(r.d)), 'Expected bump arc (" A ") at crossing');
+});
+
+test('routeEdges handles full CS Major Core prerequisites cleanly without block or edge overlaps', () => {
+  const courseMap = Object.fromEntries(mockCourses.map((c) => [c.course_id, c]));
+  const coreIds = mockMajorRequirements
+    .filter((r) => r.major_id === 'm-cs-bs' || r.major_id === 'm-cs-bs-cyber')
+    .map((r) => r.course_id);
+  const planEntries = coreIds.map((id, i) => ({
+    course_id: id,
+    plan_year: Math.floor(i / 4) + 1,
+    plan_semester: i % 2 === 0 ? 'fall' : 'spring',
+  }));
+  const graph = buildGraph(planEntries, courseMap, mockPrerequisites);
+  const routes = routeEdges(graph.nodes, graph.edges);
+  assert.equal(routes.length, graph.edges.length);
+
+  for (const r of routes) {
+    for (let i = 0; i < r.points.length - 1; i++) {
+      const p = r.points[i];
+      const q = r.points[i + 1];
+      const isH = Math.abs(p.y - q.y) < 0.01;
+      for (const n of graph.nodes) {
+        if (isH) {
+          const insideY = p.y > n.y + 0.5 && p.y < n.y + NODE_H - 0.5;
+          const hitX = Math.max(p.x, q.x) > n.x + 0.5 && Math.min(p.x, q.x) < n.x + NODE_W - 0.5;
+          assert.ok(!(insideY && hitX), `Edge ${r.key} hits node ${n.id}`);
+        } else {
+          const insideX = p.x > n.x + 0.5 && p.x < n.x + NODE_W - 0.5;
+          const hitY = Math.max(p.y, q.y) > n.y + 0.5 && Math.min(p.y, q.y) < n.y + NODE_H - 0.5;
+          assert.ok(!(insideX && hitY), `Edge ${r.key} hits node ${n.id}`);
+        }
+      }
+    }
   }
 });
