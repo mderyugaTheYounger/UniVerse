@@ -4,6 +4,8 @@ import {
   buildPlanDataFromEntries,
   countPlanCourses,
   formatPlanTermLabel,
+  getVisiblePlanError,
+  isPlanUnavailableError,
   sortPlanTerms,
 } from './coursePlanPost.js';
 
@@ -26,4 +28,31 @@ test('buildPlanDataFromEntries groups, deduplicates, and sorts entries chronolog
   assert.equal(formatPlanTermLabel(0, 'unassigned'), 'Unassigned Courses');
   assert.equal(formatPlanTermLabel(2, 'fall'), 'Year 2 — Fall');
   assert.equal(sortPlanTerms(null).length, 0);
+});
+
+test('getVisiblePlanError hides passive 503 unavailability while browsing non-plan tabs', () => {
+  const err503 = Object.assign(new Error('Course plan database is not configured.'), { status: 503 });
+  assert.equal(isPlanUnavailableError(err503), true);
+  assert.equal(isPlanUnavailableError(new Error('Network error')), false);
+
+  assert.equal(
+    getVisiblePlanError({ activeTab: 'courses', planError: null, planUnavailableError: err503.message }),
+    null
+  );
+  assert.equal(
+    getVisiblePlanError({ activeTab: 'majors', planError: null, planUnavailableError: err503.message }),
+    null
+  );
+  assert.equal(
+    getVisiblePlanError({ activeTab: 'plans', planError: null, planUnavailableError: err503.message }),
+    'Course plan database is not configured.'
+  );
+  assert.equal(
+    getVisiblePlanError({
+      activeTab: 'courses',
+      planError: 'Course plan database is not configured.',
+      planUnavailableError: err503.message,
+    }),
+    'Course plan database is not configured.'
+  );
 });

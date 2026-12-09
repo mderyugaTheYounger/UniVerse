@@ -10,6 +10,10 @@ import {
   mockMajors,
   mockMinors,
 } from '../data/mockCourseData';
+import {
+  getVisiblePlanError,
+  isPlanUnavailableError,
+} from '../utils/coursePlanPost';
 
 // ============================================================================
 // Skeleton API Layer
@@ -376,6 +380,7 @@ export default function CourseCatalogPage({
   const [planYears, setPlanYears] = useState(4);       // user can extend beyond 4
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState(null);
+  const [planUnavailableError, setPlanUnavailableError] = useState(null);
   const [planNotice, setPlanNotice] = useState(null);
   const [bulkAddingKey, setBulkAddingKey] = useState(null);
   const [loginPromptTarget, setLoginPromptTarget] = useState(null); // item awaiting auth
@@ -494,6 +499,7 @@ export default function CourseCatalogPage({
       if (!currentUser) {
         setPlanEntries([]);
         setPlanLoading(false);
+        setPlanUnavailableError(null);
         return;
       }
 
@@ -520,10 +526,15 @@ export default function CourseCatalogPage({
           return [...merged, ...pendingLocal];
         });
         setPlanError(null);
+        setPlanUnavailableError(null);
       } catch (err) {
         if (!cancelled) {
           console.warn('Failed to load plan entries:', err);
-          setPlanError(err.message || 'Could not load your saved course plan.');
+          if (isPlanUnavailableError(err)) {
+            setPlanUnavailableError(err.message || 'Course plan database is not configured.');
+          } else {
+            setPlanError(err.message || 'Could not load your saved course plan.');
+          }
         }
       } finally {
         if (!cancelled) setPlanLoading(false);
@@ -762,6 +773,11 @@ export default function CourseCatalogPage({
     () => new Set(visiblePlanEntries.map((e) => e.course_id)),
     [visiblePlanEntries]
   );
+  const visiblePlanError = getVisiblePlanError({
+    activeTab,
+    planError,
+    planUnavailableError,
+  });
 
   // Credit hour options derived from loaded courses (falling back to mock list before load)
   const creditOptions = useMemo(() => {
@@ -922,13 +938,16 @@ export default function CourseCatalogPage({
 
       {/* ---- Main Content ---- */}
       <main className="catalog-content">
-        {planError && (
+        {visiblePlanError && (
           <div className="catalog-feedback catalog-feedback--error" role="alert">
-            <span>{planError}</span>
+            <span>{visiblePlanError}</span>
             <button
               type="button"
               className="catalog-feedback-dismiss"
-              onClick={() => setPlanError(null)}
+              onClick={() => {
+                setPlanError(null);
+                if (activeTab === 'plans') setPlanUnavailableError(null);
+              }}
               aria-label="Dismiss error"
             >
               &times;
