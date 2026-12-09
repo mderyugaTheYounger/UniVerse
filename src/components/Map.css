@@ -131,13 +131,12 @@
 .map-banner {
   background-color: var(--white);
   border-bottom: 1px solid var(--border-color);
-  padding: 20px 32px;
+  padding: 14px 24px;
   flex-shrink: 0;
 }
 
 .map-banner-inner {
-  max-width: 1200px;
-  margin: 0 auto;
+  width: 100%;
 }
 
 .map-badge-institution {
@@ -170,11 +169,10 @@
 
 /* --- Main Content Layout --- */
 .map-content {
-  max-width: 1200px;
   width: 100%;
-  margin: 20px auto;
-  padding: 0 24px;
-  flex: 1 1 auto;
+  margin: 0;
+  padding: 16px 24px 20px;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -189,8 +187,8 @@
   background-color: var(--white);
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  padding: 12px 20px;
-  margin-bottom: 16px;
+  padding: 10px 18px;
+  margin-bottom: 12px;
   box-shadow: var(--shadow-sm);
   flex-shrink: 0;
 }
@@ -266,12 +264,12 @@
 /* --- Map & Inspector Split Layout --- */
 .map-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 28vw, 480px);
   grid-template-rows: minmax(0, 1fr);
-  flex: 1 0 300px;
+  flex: 1 1 0;
   gap: 16px;
   min-width: 0;
-  min-height: 0;
+  min-height: min(320px, 45vh);
 }
 
 .map-canvas {
@@ -281,6 +279,7 @@
   border: 1px solid var(--border-color);
   background-color: var(--white);
   box-shadow: var(--shadow-sm);
+  height: 100%;
   min-width: 0;
   min-height: 0;
 }
@@ -292,6 +291,7 @@
   padding: 16px 20px;
   box-shadow: var(--shadow-sm);
   overflow-y: auto;
+  height: 100%;
   min-width: 0;
   min-height: 0;
 }
@@ -546,13 +546,13 @@
   }
 
   .map-banner {
-    padding: 18px 16px;
+    padding: 14px 16px;
   }
 
   .map-content {
     display: block;
-    margin: 16px auto;
-    padding: 0 16px 32px;
+    margin: 0;
+    padding: 14px 16px 24px;
   }
 
   .map-location-count {
@@ -562,16 +562,21 @@
   .map-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
+    min-height: 0;
   }
 
   .map-canvas {
-    height: min(62vh, 500px);
+    height: clamp(320px, 58vh, 540px);
     min-height: 300px;
+  }
+
+  .map-inspector {
+    height: auto;
   }
 }
 
 @media (max-width: 480px) {
   .map-canvas {
-    height: 360px;
+    height: clamp(300px, 54vh, 420px);
   }
 }
