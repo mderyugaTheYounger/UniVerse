@@ -13,10 +13,12 @@ import { createMapTacksRouter } from './routes/mapTacks.js';
 import { buildGraph, routeEdges, NODE_W, NODE_H } from '../src/components/prereqGraph.js';
 import {
   mockCourses,
+  mockMajors,
+  mockMinors,
   mockPrerequisites,
   mockMajorRequirements,
 } from '../src/data/mockCourseData.js';
-import { deterministicUuid } from '../src/database/seed.ts';
+import { deterministicUuid, seedCourseCatalog } from '../src/database/seed.ts';
 
 const TEST_JWT_SECRET = 'story-17-test-secret';
 
@@ -484,4 +486,27 @@ test('routeEdges handles full CS Major Core prerequisites cleanly without block 
       }
     }
   }
+});
+
+test('seedCourseCatalog deletes retired majors and minors not in mock data', async () => {
+  const executed = [];
+  const db = createMockKysely(async ({ sql, parameters }) => {
+    executed.push({ sql, parameters });
+    if (/insert into "courses"/i.test(sql)) {
+      return { rows: [{ course_id: parameters[0] }] };
+    }
+    return { rows: [] };
+  });
+
+  await seedCourseCatalog(db);
+
+  const majorDel = executed.find((q) => /delete from "majors"/i.test(q.sql));
+  assert.ok(majorDel, 'Expected seedCourseCatalog to delete retired majors');
+  assert.match(majorDel.sql, /"major_id" not in/i);
+  assert.equal(majorDel.parameters.length, mockMajors.length);
+
+  const minorDel = executed.find((q) => /delete from "minors"/i.test(q.sql));
+  assert.ok(minorDel, 'Expected seedCourseCatalog to delete retired minors');
+  assert.match(minorDel.sql, /"minor_id" not in/i);
+  assert.equal(minorDel.parameters.length, mockMinors.length);
 });

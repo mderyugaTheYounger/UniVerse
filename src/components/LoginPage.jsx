@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
-import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail.js';
-import { apiFetch } from '../api/http.js';
+import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail';
+import { apiFetch } from '../api/http';
 import { TERMS_VERSION } from '../auth/terms.ts';
-import LegalLinks from './LegalLinks.jsx';
+import LegalLinks from './LegalLinks';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
 

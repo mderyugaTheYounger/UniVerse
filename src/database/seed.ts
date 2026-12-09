@@ -184,11 +184,19 @@ export async function seedCourseCatalog(db: Kysely<CourseDatabase>): Promise<Cou
     if (seededMajorIds.length > 0) {
       await trx.deleteFrom('major_requirements')
         .where('major_id', 'in', seededMajorIds).execute();
+      // Remove retired majors (and cascade their major_requirements) left over
+      // from an earlier seed so re-seeding reflects the current catalog cleanly.
+      await trx.deleteFrom('majors')
+        .where('major_id', 'not in', seededMajorIds).execute();
     }
     const seededMinorIds = [...minorIdByMockId.values()];
     if (seededMinorIds.length > 0) {
       await trx.deleteFrom('minor_requirements')
         .where('minor_id', 'in', seededMinorIds).execute();
+      // Remove retired minors (and cascade their minor_requirements) left over
+      // from an earlier seed.
+      await trx.deleteFrom('minors')
+        .where('minor_id', 'not in', seededMinorIds).execute();
     }
 
     for (const req of mockMajorRequirements) {
