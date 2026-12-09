@@ -61,7 +61,7 @@ Course catalog and campus map content can use PostgreSQL when configured; bundle
 - **Pre-signed Access & Cleanup**: Generates short-lived GET signed URLs for secure private bucket delivery and automated deletion upon avatar updates.
 - **MinIO / LocalStack Compatible**: Supports local S3-compatible endpoints for offline development.
 
-**Upload flow.** File bytes never pass through our server (see `src/s3.ts`, `server/s3Routes.ts`, `server/s3Events.ts`, and the browser helpers in `src/api/profilePicture.js`):
+**Upload flow.** File bytes never pass through our server (see `src/s3.ts`, `server/s3Routes.ts`, `server/s3Events.ts`, and the browser helpers in `src/api/profilePicture.ts`):
 
 1. **Sign in**: the user logs in with Google, which creates their `users` row (`upload_status = 'PENDING'`).
 2. **Request a presigned POST**: `POST /api/users/me/profile-picture` with `{ contentType }`. The server picks the object key, stores it as the pending key with `upload_status = 'UPLOADING'`, and returns the presigned POST. The current picture is kept until the new one is verified, then deleted.
@@ -207,8 +207,8 @@ UniVerse/
 ├── server/
 │   ├── index.js                        # Express API, Google OAuth, and startup checks
 │   ├── courseRoutes.js                 # Course catalog and authenticated degree plan routes
-│   ├── courseRoutes.test.js            # Degree plan API integration tests
-│   ├── security.js                     # CORS, security headers, and API rate limits
+│   ├── courseRoutes.test.ts            # Degree plan API integration tests
+│   ├── security.ts                     # CORS, security headers, and API rate limits
 │   ├── routes/                         # Map reviews and roommate routers
 │   ├── s3Routes.ts                     # Profile picture routes (presigned POST/GET, S3 webhook)
 │   ├── s3Events.ts                     # S3 ObjectCreated notification handler
@@ -218,12 +218,12 @@ UniVerse/
 │   │   ├── LandingPage.jsx             # Public landing page with portal navigation
 │   │   ├── LoginPage.jsx               # Campus-restricted Sign-in / Sign-up with Google OAuth
 │   │   ├── ProfilePage.jsx             # Student profile dashboard & lifestyle preferences
-│   │   ├── Map.jsx                     # Interactive Leaflet campus & housing explorer
+│   │   ├── Map.tsx                     # Interactive Leaflet campus & housing explorer
 │   │   ├── CourseCatalogPage.jsx       # Course catalog, major requirements & 4-year degree planner
 │   │   ├── CourseCatalogPage.css       # Catalog & planner styling
 │   │   ├── PrereqTreeViewer.jsx        # Visual prerequisite dependency tree viewer
 │   │   ├── PrereqTreeViewer.css        # Tree visualizer styling
-│   │   ├── RoommateFinderPage.jsx      # Roommate finder & lifestyle compatibility matching
+│   │   ├── RoommateFinderPage.tsx      # Roommate finder & lifestyle compatibility matching
 │   │   └── RoommateFinderPage.css      # Roommate page styling
 │   ├── database/
 │   │   ├── docker-compose.yaml         # Multi-database container orchestration (ports 5433–5438)
@@ -239,12 +239,12 @@ UniVerse/
 │   ├── data/
 │   │   ├── mappingData.ts              # Verified Charlotte housing & dining dataset with tiers
 │   │   ├── mockCourseData.js           # UNC Charlotte course, department, major & prerequisite data
-│   │   └── mockRoommateData.js         # Roommate candidates dataset and filter algorithms
+│   │   └── mockRoommateData.ts         # Roommate candidates dataset and filter algorithms
 │   ├── s3.ts                           # AWS S3 avatar upload & pre-signed URL management
 │   ├── App.jsx                         # Main client routing and view controller
 │   ├── App.css                         # Global application layout styling
 │   ├── index.css                       # Base stylesheet & reset rules
-│   └── main.jsx                        # React root entrypoint
+│   └── main.tsx                        # React root entrypoint
 ├── .env.example                        # Template environment variables
 ├── eslint.config.js                    # ESLint configuration
 ├── index.html                          # HTML5 root template
