@@ -66,12 +66,20 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
   let seq = 5000;
 
   const matches = (row, filters) =>
-    filters.every(([col, op, val]) => {
+    filters.every((entry) => {
+      if (typeof entry === 'function') return entry(row);
+      const [col, op, val] = entry;
       if (op === '=') return row[col] === val;
       if (op === 'is') return row[col] === val;
       if (op === 'in') return Array.isArray(val) && val.map(String).includes(String(row[col]));
       return true;
     });
+
+  const makeEb = (row) => {
+    const eb = (col, op, val) => matches(row, [[col, op, val]]);
+    eb.or = (conds) => conds.some(Boolean);
+    return eb;
+  };
 
   function builder(table) {
     const state = { filters: [], limit: undefined, offset: undefined, aggregate: false };
@@ -86,6 +94,7 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
       },
       where(col, op, val) {
         if (typeof col === 'string') state.filters.push([col, op, val]);
+        else if (typeof col === 'function') state.filters.push((row) => col(makeEb(row)));
         return q;
       },
       orderBy: () => q,
@@ -237,6 +246,21 @@ test('GET /api/course-plans/posts/:id hides non-public plans from non-owners', a
     assert.equal(other.status, 404);
     const owner = await fetch(`${baseUrl}/api/course-plans/posts/${plan.plan_id}`, { headers: auth(1) });
     assert.equal(owner.status, 200);
+
+    // Caller's own private plans appear in list for the owner & under ?mine=true, never for others
+    const otherList = await (await fetch(`${baseUrl}/api/course-plans/posts`, { headers: auth(2) })).json();
+    assert.ok(!otherList.plans.some((p) => p.plan_id === plan.plan_id));
+    const ownerList = await (await fetch(`${baseUrl}/api/course-plans/posts`, { headers: auth(1) })).json();
+    assert.ok(ownerList.plans.some((p) => p.plan_id === plan.plan_id && p.is_public === false));
+    const mineList = await (await fetch(`${baseUrl}/api/course-plans/posts?mine=true`, { headers: auth(1) })).json();
+    assert.ok(mineList.plans.some((p) => p.plan_id === plan.plan_id));
+    assert.equal((await fetch(`${baseUrl}/api/course-plans/posts?mine=true`)).status, 401);
+
+    // Owner can delete their private plan from that list
+    assert.equal(
+      (await fetch(`${baseUrl}/api/course-plans/posts/${plan.plan_id}`, { method: 'DELETE', headers: auth(1) })).status,
+      200
+    );
   } finally {
     await close();
   }

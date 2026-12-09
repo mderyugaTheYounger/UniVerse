@@ -20,7 +20,11 @@
  */
 
 import { Router } from 'express';
-import { inMemoryReviews as sharedInMemoryReviews } from './reviewStore.js';
+import {
+  inMemoryReviews as sharedInMemoryReviews,
+  inMemoryCoursePlans as sharedInMemoryCoursePlans,
+  nextCoursePlanId,
+} from './reviewStore.js';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
 import {
   createPostedCoursePlan,
@@ -294,13 +298,12 @@ function validateCommentBody(body) {
 // In-memory stores, used only without a database (see ../storage.js)
 // ---------------------------------------------------------------------------
 
-function createMemoryStores(inMemoryReviews) {
+function createMemoryStores(inMemoryReviews, inMemoryCoursePlans) {
   return {
     reviews: inMemoryReviews,
-    coursePlans: [],
+    coursePlans: inMemoryCoursePlans,
     roommatePosts: [],
     comments: [],
-    nextPlanId: 1,
     nextPostId: 1,
     nextCommentId: 1,
   };
@@ -318,6 +321,7 @@ function createMemoryStores(inMemoryReviews) {
  *   optionalAuth?: import('express').RequestHandler | null,
  *   allowMemoryFallback?: boolean,
  *   inMemoryReviews?: object[],
+ *   inMemoryCoursePlans?: object[],
  * }} deps
  */
 export function createForumRouter({
@@ -327,9 +331,10 @@ export function createForumRouter({
   optionalAuth = null,
   allowMemoryFallback = false,
   inMemoryReviews = sharedInMemoryReviews,
+  inMemoryCoursePlans = sharedInMemoryCoursePlans,
 } = {}) {
   const router = Router();
-  const store = createMemoryStores(inMemoryReviews);
+  const store = createMemoryStores(inMemoryReviews, inMemoryCoursePlans);
   const readsPlanDetail = optionalAuth ? [optionalAuth] : [];
 
   async function withAuthorNames(plans) {
@@ -369,7 +374,7 @@ export function createForumRouter({
     const plan = {
       ...payload,
       authorName: req.user?.displayName,
-      plan_id: store.nextPlanId++,
+      plan_id: nextCoursePlanId(),
       created_at: now,
       updated_at: now,
     };
@@ -378,12 +383,20 @@ export function createForumRouter({
     return res.status(201).json({ success: true, plan: enriched });
   });
 
-  router.get('/api/course-plans/posts', async (req, res) => {
+  router.get('/api/course-plans/posts', ...readsPlanDetail, async (req, res) => {
     const { major_id } = req.query;
+    const mineOnly = req.query.mine === 'true' || req.query.mine === '1';
+    const callerId = getCurrentUserId(req);
+    if (mineOnly && callerId === null) {
+      return res.status(401).json({ error: 'Authentication required to view your shared plans.' });
+    }
     const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
 
     if (forumDb) {
-      const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset);
+      const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset, {
+        viewerUserId: callerId,
+        mineOnly,
+      });
       // Attach review summaries in one grouped query instead of one per plan.
       const summaries = await getReviewSummaries(
         forumDb,
@@ -403,8 +416,17 @@ export function createForumRouter({
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
-    const publicPlans = store.coursePlans.filter((p) => p.is_public);
-    const filtered = major_id ? publicPlans.filter((p) => p.major_id === major_id) : publicPlans;
+    const visiblePlans = store.coursePlans
+      .filter((p) => {
+        if (mineOnly) return p.user_id === callerId;
+        return p.is_public || (callerId !== null && p.user_id === callerId);
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime() ||
+          b.plan_id - a.plan_id
+      );
+    const filtered = major_id ? visiblePlans.filter((p) => p.major_id === major_id) : visiblePlans;
     const page = await withAuthorNames(filtered.slice(offset, offset + limit));
     const withSummaries = page.map((plan) => {
       const planReviews = store.reviews.filter(
@@ -469,6 +491,11 @@ export function createForumRouter({
       return res.status(403).json({ error: 'Not authorized.' });
     }
     store.coursePlans.splice(idx, 1);
+    for (let i = store.reviews.length - 1; i >= 0; i--) {
+      if (store.reviews[i].target_type === 'course_plan' && store.reviews[i].target_id === String(planId)) {
+        store.reviews.splice(i, 1);
+      }
+    }
     return res.json({ success: true, deleted_id: planId });
   });
 

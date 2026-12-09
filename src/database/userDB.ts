@@ -110,6 +110,12 @@ export interface ProfileTable {
 // Database Interface
 // ============================================================================
 
+/** Signed-out session tokens (stored as SHA-256 hashes) until they would have expired. */
+export interface RevokedSessionTable {
+  token_hash: string;
+  expires_at: Date;
+}
+
 /**
  * Database schema definition for User entities using Kysely.
  * Supports both plural and singular table names for convenience and ERD alignment.
@@ -119,6 +125,7 @@ export interface UserDatabase {
   universities: UniversityTable;
   users: UserTable;
   profiles: ProfileTable;
+  revoked_sessions: RevokedSessionTable;
 
   // Singular names (matching ERD entities; created as views)
   university: UniversityTable;

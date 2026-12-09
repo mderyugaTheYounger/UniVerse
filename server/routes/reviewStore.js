@@ -10,11 +10,20 @@
  */
 
 let nextIdSeq = 2000; // offset to avoid collisions with other in-memory id sequences
+let nextPlanSeq = 5000;
 
 /** @type {object[]} */
 export const inMemoryReviews = [];
 
+/** @type {object[]} */
+export const inMemoryCoursePlans = [];
+
 /** @returns {number} the next in-memory review id */
 export function nextReviewId() {
   return nextIdSeq++;
+}
+
+/** @returns {number} the next in-memory posted course plan id */
+export function nextCoursePlanId() {
+  return nextPlanSeq++;
 }

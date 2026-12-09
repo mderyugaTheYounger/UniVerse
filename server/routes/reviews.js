@@ -32,7 +32,11 @@ import {
   deleteReview,
 } from '../../src/database/forumDB.ts';
 import { getDisplayNamesByIds } from '../../src/database/userDB.ts';
-import { inMemoryReviews, nextReviewId } from './reviewStore.js';
+import {
+  inMemoryReviews,
+  inMemoryCoursePlans as sharedInMemoryCoursePlans,
+  nextReviewId,
+} from './reviewStore.js';
 
 // ---------------------------------------------------------------------------
 // Validation helpers
@@ -184,7 +188,8 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
  *   authenticateToken: import('express').RequestHandler,
  *   optionalAuth?: import('express').RequestHandler,
  *   mapTackOnly?: boolean,
- *   loadMapPlaces?: (() => Promise<{ id: string, category: string }[]>) | null
+ *   loadMapPlaces?: (() => Promise<{ id: string, category: string }[]>) | null,
+ *   inMemoryCoursePlans?: object[]
  * }} deps
  */
 export function createReviewsRouter({
@@ -194,6 +199,7 @@ export function createReviewsRouter({
   optionalAuth = (_req, _res, next) => next(),
   mapTackOnly = false,
   loadMapPlaces = null,
+  inMemoryCoursePlans = sharedInMemoryCoursePlans,
 }) {
   const router = Router();
 
@@ -238,6 +244,34 @@ export function createReviewsRouter({
     return false;
   }
 
+  /**
+   * Shared visibility & self-review guard for target_type === 'course_plan'
+   * across both PostgreSQL (forumDb) and the in-memory store.
+   *
+   * - Missing plans or private plans viewed by non-owners -> 404.
+   * - Plan author attempting to review their own plan -> 403.
+   */
+  async function checkCoursePlanAccess(res, targetType, targetId, viewerUserId, { forWrite = false } = {}) {
+    if (targetType !== 'course_plan') return true;
+    const planId = Number(targetId);
+    if (!Number.isInteger(planId) || planId <= 0) {
+      res.status(404).json({ error: 'Course plan not found.' });
+      return false;
+    }
+    const plan = forumDb
+      ? await getPostedCoursePlanById(forumDb, planId)
+      : inMemoryCoursePlans.find((p) => p.plan_id === planId);
+    if (!plan || (!plan.is_public && plan.user_id !== viewerUserId)) {
+      res.status(404).json({ error: 'Course plan not found.' });
+      return false;
+    }
+    if (forWrite && plan.user_id === viewerUserId) {
+      res.status(403).json({ error: 'You cannot review your own shared course plan.' });
+      return false;
+    }
+    return true;
+  }
+
   // -------------------------------------------------------------------------
   // GET / – public listing with reviewerName and summary.
   // -------------------------------------------------------------------------
@@ -261,17 +295,9 @@ export function createReviewsRouter({
     const off = Math.max(0, Number(req.query.offset) || 0);
     const viewerUserId = getCurrentUserId(req);
 
+    if (!(await checkCoursePlanAccess(res, rawType, targetId, viewerUserId))) return;
+
     if (forumDb) {
-      if (rawType === 'course_plan') {
-        const planId = Number(targetId);
-        if (!Number.isInteger(planId) || planId <= 0) {
-          return res.status(404).json({ error: 'Course plan not found.' });
-        }
-        const plan = await getPostedCoursePlanById(forumDb, planId);
-        if (!plan || (!plan.is_public && plan.user_id !== viewerUserId)) {
-          return res.status(404).json({ error: 'Course plan not found.' });
-        }
-      }
       const { reviews, total } = await getReviewsByTarget(forumDb, rawType, targetId, lim, off);
       const summary = await getReviewSummary(forumDb, rawType, targetId);
       return res.json({ reviews: await withReviewerNames(reviews, viewerUserId), total, summary });
@@ -295,9 +321,9 @@ export function createReviewsRouter({
   });
 
   // -------------------------------------------------------------------------
-  // GET /summary – public aggregate.
+  // GET /summary – public aggregate (respects private course_plan visibility).
   // -------------------------------------------------------------------------
-  router.get('/summary', async (req, res) => {
+  router.get('/summary', optionalAuth, async (req, res) => {
     const rawType = req.query.target_type ?? req.query.targetType;
     const rawId = req.query.target_id ?? req.query.targetId;
 
@@ -309,6 +335,9 @@ export function createReviewsRouter({
     }
     if (rejectNonMapTack(res, rawType)) return;
     const targetId = String(rawId).trim();
+    const viewerUserId = getCurrentUserId(req);
+
+    if (!(await checkCoursePlanAccess(res, rawType, targetId, viewerUserId))) return;
 
     if (forumDb) {
       return res.json(await getReviewSummary(forumDb, rawType, targetId));
@@ -398,17 +427,11 @@ export function createReviewsRouter({
 
     const payload = { user_id: userId, ...validation.data };
 
+    if (!(await checkCoursePlanAccess(res, payload.target_type, payload.target_id, userId, { forWrite: true }))) {
+      return;
+    }
+
     if (forumDb) {
-      if (payload.target_type === 'course_plan') {
-        const planId = Number(payload.target_id);
-        if (!Number.isInteger(planId) || planId <= 0) {
-          return res.status(404).json({ error: 'Course plan not found.' });
-        }
-        const plan = await getPostedCoursePlanById(forumDb, planId);
-        if (!plan || (!plan.is_public && plan.user_id !== userId)) {
-          return res.status(404).json({ error: 'Course plan not found.' });
-        }
-      }
       try {
         const review = await createReview(forumDb, payload);
         const [enriched] = await withReviewerNames([review], userId);

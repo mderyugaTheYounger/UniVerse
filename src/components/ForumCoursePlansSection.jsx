@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiJson } from '../api/http';
 import { mockCourses } from '../data/mockCourseData';
-import { StarDisplay } from './shared/ReviewWidgets.jsx';
-import { formatDate } from './shared/reviewUtils.js';
+import { StarDisplay } from './shared/ReviewWidgets';
+import { formatDate } from './shared/reviewUtils';
 import { countPlanCourses } from '../utils/coursePlanPost';
 import CoursePlanDetailModal from './CoursePlanDetailModal';
 import './ForumCoursePlansSection.css';
@@ -19,6 +19,7 @@ export default function ForumCoursePlansSection({
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [selectedMajorId, setSelectedMajorId] = useState('');
+  const [viewScope, setViewScope] = useState('all');
   const [majors, setMajors] = useState([]);
   const [courses, setCourses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,12 +44,15 @@ export default function ForumCoursePlansSection({
     };
   }, []);
 
-  const loadPlans = useCallback(async (nextOffset, majorId) => {
+  const effectiveScope = currentUser ? viewScope : 'all';
+
+  const loadPlans = useCallback(async (nextOffset, majorId, scope) => {
     const params = new URLSearchParams({
       limit: String(PAGE_SIZE),
       offset: String(nextOffset),
     });
     if (majorId) params.set('major_id', majorId);
+    if (scope === 'mine') params.set('mine', 'true');
     const data = await apiJson(`/api/course-plans/posts?${params}`);
     return {
       plans: Array.isArray(data?.plans) ? data.plans : [],
@@ -58,7 +62,7 @@ export default function ForumCoursePlansSection({
 
   useEffect(() => {
     let cancelled = false;
-    loadPlans(offset, selectedMajorId)
+    loadPlans(offset, selectedMajorId, effectiveScope)
       .then((res) => {
         if (cancelled) return;
         setPlans(res.plans);
@@ -78,7 +82,7 @@ export default function ForumCoursePlansSection({
     return () => {
       cancelled = true;
     };
-  }, [offset, selectedMajorId, loadPlans, onTotalChange]);
+  }, [offset, selectedMajorId, effectiveScope, loadPlans, onTotalChange]);
 
   const majorMap = useMemo(() => {
     const map = {};
@@ -157,6 +161,24 @@ export default function ForumCoursePlansSection({
               </option>
             ))}
           </select>
+
+          {currentUser && (
+            <>
+              <label htmlFor="forum-plans-scope-select">Show:</label>
+              <select
+                id="forum-plans-scope-select"
+                value={effectiveScope}
+                onChange={(e) => {
+                  setIsLoading(true);
+                  setViewScope(e.target.value);
+                  setOffset(0);
+                }}
+              >
+                <option value="all">Community &amp; My Plans</option>
+                <option value="mine">My Shared Plans</option>
+              </select>
+            </>
+          )}
         </div>
 
         {onNavigateToCatalog && (
@@ -186,8 +208,9 @@ export default function ForumCoursePlansSection({
 
       {!errorNotice && !isLoading && plans.length === 0 && (
         <p className="forum-status" role="status">
-          No community course plans have been shared yet. Build a plan in the Course Catalog and
-          click Share Plan to post yours.
+          {effectiveScope === 'mine'
+            ? 'You have not shared any course plans yet. Build a plan in the Course Catalog and click Share Plan to post yours.'
+            : 'No community course plans have been shared yet. Build a plan in the Course Catalog and click Share Plan to post yours.'}
         </p>
       )}
 
@@ -206,6 +229,9 @@ export default function ForumCoursePlansSection({
                 <div className="forum-plan-card-header">
                   <div className="forum-review-target">
                     <span className="forum-target-badge">{majorLabel}</span>
+                    {!plan.is_public && (
+                      <span className="forum-target-badge forum-target-badge--private">Private</span>
+                    )}
                     <h2>{plan.title}</h2>
                   </div>
                   <div className="forum-plan-card-stats">

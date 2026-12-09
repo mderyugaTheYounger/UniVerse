@@ -126,7 +126,7 @@ test('PUT /api/reviews/:id returns the updated review with reviewerName', async 
       await fetch(`${baseUrl}/api/reviews`, {
         method: 'POST',
         headers: auth(1),
-        body: JSON.stringify({ target_type: 'course_plan', target_id: '7', rating: 2, comment: 'meh' }),
+        body: JSON.stringify({ target_type: 'course', target_id: 'c-129', rating: 2, comment: 'meh' }),
       })
     ).json();
     const id = created.review.review_id;
@@ -388,6 +388,23 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
     });
     assert.equal(privGet.status, 404);
 
+    const privSummary = await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=11`, {
+      headers: auth(2),
+    });
+    assert.equal(privSummary.status, 404);
+
+    const ownerPrivSummary = await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=11`, {
+      headers: auth(1),
+    });
+    assert.equal(ownerPrivSummary.status, 200);
+
+    const selfPost = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '10', rating: 5, comment: 'Self rate' }),
+    });
+    assert.equal(selfPost.status, 403);
+
     const pubPost = await fetch(`${baseUrl}/api/reviews`, {
       method: 'POST',
       headers: auth(2),
@@ -396,5 +413,65 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
     assert.equal(pubPost.status, 201);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('in-memory course_plan reviews enforce private visibility across GET, GET /summary, and POST and block self-reviews', async () => {
+  const { inMemoryCoursePlans } = await import('./routes/reviewStore.js');
+  inMemoryCoursePlans.push(
+    { plan_id: 910, user_id: 1, is_public: true, title: 'Mem Public' },
+    { plan_id: 911, user_id: 1, is_public: false, title: 'Mem Private' }
+  );
+  const { baseUrl, close } = await startTestServer();
+  try {
+    // Non-owner cannot list, summarize, or post to private plan 911
+    assert.equal(
+      (await fetch(`${baseUrl}/api/reviews?target_type=course_plan&target_id=911`, { headers: auth(2) })).status,
+      404
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=911`, { headers: auth(2) })).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/reviews`, {
+          method: 'POST',
+          headers: auth(2),
+          body: JSON.stringify({ target_type: 'course_plan', target_id: '911', rating: 5, comment: 'Secret' }),
+        })
+      ).status,
+      404
+    );
+    // Owner can view summary & list of own private plan
+    assert.equal(
+      (await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=911`, { headers: auth(1) })).status,
+      200
+    );
+    // Owner cannot review own public or private plan (403)
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/reviews`, {
+          method: 'POST',
+          headers: auth(1),
+          body: JSON.stringify({ target_type: 'course_plan', target_id: '910', rating: 5, comment: 'Self' }),
+        })
+      ).status,
+      403
+    );
+    // Another user can review public plan 910
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/reviews`, {
+          method: 'POST',
+          headers: auth(2),
+          body: JSON.stringify({ target_type: 'course_plan', target_id: '910', rating: 5, comment: 'Helpful!' }),
+        })
+      ).status,
+      201
+    );
+  } finally {
+    inMemoryCoursePlans.length = 0;
+    await close();
   }
 });

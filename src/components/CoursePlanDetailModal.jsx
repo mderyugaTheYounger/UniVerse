@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api/http';
 import useAccessibleDialog from '../hooks/useAccessibleDialog';
-import { StarDisplay, ReviewForm } from './shared/ReviewWidgets.jsx';
-import { formatDate, extractErrorMessage } from './shared/reviewUtils.js';
+import { StarDisplay, ReviewForm } from './shared/ReviewWidgets';
+import { formatDate, extractErrorMessage } from './shared/reviewUtils';
 import { sortPlanTerms, formatPlanTermLabel, countPlanCourses } from '../utils/coursePlanPost';
 import './CourseReviewsPanel.css';
 
@@ -42,6 +42,7 @@ export default function CoursePlanDetailModal({
   const activePlanRef = useRef(targetId);
   const currentUserId = currentUser?.user_id ?? currentUser?.id ?? null;
   const isSignedIn = Boolean(currentUser);
+  const isPlanAuthor = currentUserId !== null && plan?.user_id === currentUserId;
 
   const fetchPlanReviews = useCallback(
     async (tid, offset = 0, append = false) => {
@@ -146,6 +147,11 @@ export default function CoursePlanDetailModal({
         <div className="plan-detail-header">
           <div>
             {majorLabel && <span className="forum-target-badge">{majorLabel}</span>}
+            {!plan.is_public && (
+              <span className="forum-target-badge forum-target-badge--private" style={{ marginLeft: '6px' }}>
+                Private
+              </span>
+            )}
             <h2 id="plan-detail-modal-title">{plan.title}</h2>
             <p className="forum-review-author" style={{ margin: 0 }}>
               Shared by {plan.authorName || 'Student'}
@@ -210,7 +216,7 @@ export default function CoursePlanDetailModal({
               ) : null}
             </div>
 
-            {isSignedIn && !showForm && !editingReview && !userOwnReview && (
+            {isSignedIn && !isPlanAuthor && !showForm && !editingReview && !userOwnReview && (
               <button
                 type="button"
                 className="forum-plan-cta-btn"
@@ -223,6 +229,12 @@ export default function CoursePlanDetailModal({
               </button>
             )}
           </div>
+
+          {isSignedIn && isPlanAuthor && (
+            <p className="crp-empty-summary" style={{ margin: '0 0 12px', display: 'block' }}>
+              You cannot rate or review your own shared course plan.
+            </p>
+          )}
 
           {actionSuccess && (
             <p className="crp-alert crp-alert--success" role="status">

@@ -58,6 +58,12 @@
   color: var(--white);
 }
 
+.forum-target-badge--private {
+  background-color: #F3EFE2;
+  color: #5C4B16;
+  border: 1px solid #D6C79C;
+}
+
 .forum-plan-card-header {
   display: flex;
   align-items: flex-start;
