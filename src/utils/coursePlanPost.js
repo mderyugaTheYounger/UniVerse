@@ -66,3 +66,18 @@ export function countPlanCourses(planData) {
     0
   );
 }
+
+/** Returns true when a plan API error indicates the plan database is not configured/available (503). */
+export function isPlanUnavailableError(err) {
+  return err?.status === 503;
+}
+
+/**
+ * Resolves which error message should be shown in the CourseCatalogPage alert banner:
+ * passive 503 unavailability is suppressed while browsing courses/majors/minors and
+ * surfaced only on the Saved Plans tab or after an explicit plan action fails.
+ */
+export function getVisiblePlanError({ activeTab, planError, planUnavailableError }) {
+  if (planError) return planError;
+  return activeTab === 'plans' ? planUnavailableError : null;
+}
