@@ -2,15 +2,12 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
 import CourseReviewsPanel from './CourseReviewsPanel';
-import { apiFetch } from '../api/http';
+import { apiJson } from '../api/http';
 import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import {
-  mockDepartments,
   mockCourses,
   mockMajors,
   mockMinors,
-  getCoursesForMajor,
-  getCoursesForMinor,
 } from '../data/mockCourseData';
 
 // ============================================================================
@@ -40,14 +37,7 @@ import {
  * @returns {Promise<Department[]>}
  */
 async function apiFetchDepartments() {
-  try {
-    const res = await fetch('/api/departments');
-    if (!res.ok) throw new Error('Failed to fetch departments');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiFetchDepartments failed, using fallback:', err);
-    return mockDepartments;
-  }
+  return await apiJson('/api/departments');
 }
 
 /**
@@ -58,41 +48,14 @@ async function apiFetchDepartments() {
  * @returns {Promise<Course[]>}
  */
 async function apiFetchCourses(params = {}) {
-  try {
-    const url = new URL('/api/courses', window.location.origin);
-    Object.entries(params).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '' && v !== 'ALL') {
-        url.searchParams.set(k, String(v));
-      }
-    });
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('Failed to fetch courses');
-    return await res.json();
-  } catch (err) {
-    console.warn('apiFetchCourses failed, using fallback:', err);
-    let results = [...mockCourses];
-    if (params.department && params.department !== 'ALL') {
-      results = results.filter((c) => c.alpha_code === params.department);
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '' && v !== 'ALL') {
+      query.set(k, String(v));
     }
-    if (params.level && params.level !== 'ALL') {
-      results = results.filter((c) => c.numeric_code.charAt(0) === params.level.charAt(0));
-    }
-    if (params.credits && params.credits !== 'ALL') {
-      results = results.filter((c) => c.credit_hours === parseInt(params.credits, 10));
-    }
-    if (params.q && params.q.trim() !== '') {
-      const q = params.q.toLowerCase();
-      results = results.filter((c) => {
-        const code = `${c.alpha_code} ${c.numeric_code}`.toLowerCase();
-        return (
-          code.includes(q) ||
-          c.title.toLowerCase().includes(q) ||
-          (c.description || '').toLowerCase().includes(q)
-        );
-      });
-    }
-    return results;
-  }
+  });
+  const qs = query.toString();
+  return await apiJson(qs ? `/api/courses?${qs}` : '/api/courses');
 }
 
 /**
@@ -104,9 +67,7 @@ async function apiFetchCourses(params = {}) {
  */
 async function apiFetchPrerequisites(courseId) {
   try {
-    const res = await fetch(`/api/courses/${encodeURIComponent(courseId)}/prerequisites`);
-    if (!res.ok) throw new Error('Failed to fetch prerequisites');
-    return await res.json();
+    return await apiJson(`/api/courses/${encodeURIComponent(courseId)}/prerequisites`);
   } catch (err) {
     console.warn('apiFetchPrerequisites failed:', err);
     return [];
@@ -119,9 +80,7 @@ async function apiFetchPrerequisites(courseId) {
  */
 async function apiFetchAllPrerequisites() {
   try {
-    const res = await fetch('/api/courses/prerequisites');
-    if (!res.ok) throw new Error('Failed to fetch prerequisite graph');
-    const data = await res.json();
+    const data = await apiJson('/api/courses/prerequisites');
     return Array.isArray(data) ? data : [];
   } catch (err) {
     console.warn('apiFetchAllPrerequisites failed:', err);
@@ -135,15 +94,8 @@ async function apiFetchAllPrerequisites() {
  * @returns {Promise<Array<{ major: object, courses: Course[] }>>}
  */
 async function apiFetchMajorsWithCourses() {
-  try {
-    const res = await fetch('/api/majors?include=courses');
-    if (!res.ok) throw new Error('Failed to fetch majors');
-    const majors = await res.json();
-    return majors.map(({ courses, ...major }) => ({ major, courses }));
-  } catch (err) {
-    console.warn('apiFetchMajorsWithCourses failed, using fallback:', err);
-    return mockMajors.map((m) => ({ major: m, courses: getCoursesForMajor(m.major_id) }));
-  }
+  const majors = await apiJson('/api/majors?include=courses');
+  return majors.map(({ courses, ...major }) => ({ major, courses }));
 }
 
 /**
@@ -151,15 +103,8 @@ async function apiFetchMajorsWithCourses() {
  * @returns {Promise<Array<{ minor: object, courses: Course[] }>>}
  */
 async function apiFetchMinorsWithCourses() {
-  try {
-    const res = await fetch('/api/minors?include=courses');
-    if (!res.ok) throw new Error('Failed to fetch minors');
-    const minors = await res.json();
-    return minors.map(({ courses, ...minor }) => ({ minor, courses }));
-  } catch (err) {
-    console.warn('apiFetchMinorsWithCourses failed, using fallback:', err);
-    return mockMinors.map((m) => ({ minor: m, courses: getCoursesForMinor(m.minor_id) }));
-  }
+  const minors = await apiJson('/api/minors?include=courses');
+  return minors.map(({ courses, ...minor }) => ({ minor, courses }));
 }
 
 /**
@@ -169,9 +114,7 @@ async function apiFetchMinorsWithCourses() {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry[]>}
  */
 async function apiFetchPlan() {
-  const res = await apiFetch('/api/plan');
-  if (!res.ok) throw new Error('Failed to load plan');
-  return await res.json();
+  return await apiJson('/api/plan');
 }
 
 /**
@@ -182,13 +125,23 @@ async function apiFetchPlan() {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiSavePlanEntry(entry) {
-  const res = await apiFetch('/api/plan', {
+  return await apiJson('/api/plan', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entry),
   });
-  if (!res.ok) throw new Error('Failed to save plan entry');
-  return await res.json();
+}
+
+/**
+ * Saves multiple courses to the user's plan in a single request, skipping duplicates.
+ *
+ * @param {string[]} courseIds
+ * @returns {Promise<{ entries: import('../database/coursePlanDB').CoursePlanEntry[], addedCount: number, skippedCount: number }>}
+ */
+async function apiSavePlanEntriesBulk(courseIds) {
+  return await apiJson('/api/plan/bulk', {
+    method: 'POST',
+    body: JSON.stringify({ course_ids: courseIds }),
+  });
 }
 
 /**
@@ -200,13 +153,10 @@ async function apiSavePlanEntry(entry) {
  * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
 async function apiMovePlanEntry(entryId, update) {
-  const res = await apiFetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+  return await apiJson(`/api/plan/${encodeURIComponent(entryId)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(update),
   });
-  if (!res.ok) throw new Error('Failed to move plan entry');
-  return await res.json();
 }
 
 /**
@@ -217,10 +167,9 @@ async function apiMovePlanEntry(entryId, update) {
  * @returns {Promise<void>}
  */
 async function apiDeletePlanEntry(entryId) {
-  const res = await apiFetch(`/api/plan/${encodeURIComponent(entryId)}`, {
+  await apiJson(`/api/plan/${encodeURIComponent(entryId)}`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error('Failed to delete plan entry');
 }
 
 // ============================================================================
@@ -413,7 +362,11 @@ export default function CourseCatalogPage({
   const [loadingMajors, setLoadingMajors] = useState(false);
   const [loadingMinors, setLoadingMinors] = useState(false);
   const [courseError, setCourseError] = useState(null);
+  const [majorsError, setMajorsError] = useState(null);
+  const [minorsError, setMinorsError] = useState(null);
   const [courseRefreshKey, setCourseRefreshKey] = useState(0);
+  const [majorsRefreshKey, setMajorsRefreshKey] = useState(0);
+  const [minorsRefreshKey, setMinorsRefreshKey] = useState(0);
 
   // ---- Saved Plan state ----
   // planEntries shape: { entry_id, course_id, plan_year, plan_semester, notes }
@@ -421,7 +374,10 @@ export default function CourseCatalogPage({
   const [planEntries, setPlanEntries] = useState([]);
   const [planYears, setPlanYears] = useState(4);       // user can extend beyond 4
   const [planLoading, setPlanLoading] = useState(false);
-  const [loginPromptCourse, setLoginPromptCourse] = useState(null); // course awaiting auth
+  const [planError, setPlanError] = useState(null);
+  const [planNotice, setPlanNotice] = useState(null);
+  const [bulkAddingKey, setBulkAddingKey] = useState(null);
+  const [loginPromptTarget, setLoginPromptTarget] = useState(null); // item awaiting auth
 
   // Courses lookup map for plan display (merge API list + mock fallback).
   // Keep this separate from planEntries so loading the plan cannot retrigger
@@ -449,6 +405,8 @@ export default function CourseCatalogPage({
         setDepartments(nextDepartments);
         setAllCatalogCourses(allCourses);
         setPrerequisiteEdges(prerequisites);
+      } catch (err) {
+        if (!cancelled) console.warn('Initial catalog lookup failed:', err);
       } finally {
         if (!cancelled) setLoadingDepts(false);
       }
@@ -490,15 +448,18 @@ export default function CourseCatalogPage({
       await Promise.resolve();
       if (cancelled) return;
       setLoadingMajors(true);
+      setMajorsError(null);
       try {
         const data = await apiFetchMajorsWithCourses();
         if (!cancelled) setMajorsData(data);
+      } catch (err) {
+        if (!cancelled) setMajorsError(err.message || 'Could not load majors.');
       } finally {
         if (!cancelled) setLoadingMajors(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, majorsData.length]);
+  }, [activeTab, majorsData.length, majorsRefreshKey]);
 
   // Load minors when that tab becomes active
   useEffect(() => {
@@ -508,24 +469,33 @@ export default function CourseCatalogPage({
       await Promise.resolve();
       if (cancelled) return;
       setLoadingMinors(true);
+      setMinorsError(null);
       try {
         const data = await apiFetchMinorsWithCourses();
         if (!cancelled) setMinorsData(data);
+      } catch (err) {
+        if (!cancelled) setMinorsError(err.message || 'Could not load minors.');
       } finally {
         if (!cancelled) setLoadingMinors(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, minorsData.length]);
+  }, [activeTab, minorsData.length, minorsRefreshKey]);
 
-  // Load saved plan when authenticated and that tab becomes active
+  // Load saved plan whenever authenticated so all tabs reflect saved state accurately
   useEffect(() => {
-    if (!currentUser || activeTab !== 'plans') return;
     let cancelled = false;
 
     void (async () => {
       await Promise.resolve();
       if (cancelled) return;
+
+      if (!currentUser) {
+        setPlanEntries([]);
+        setPlanLoading(false);
+        return;
+      }
+
       setPlanLoading(true);
       try {
         const serverEntries = await apiFetchPlan();
@@ -548,17 +518,21 @@ export default function CourseCatalogPage({
           });
           return [...merged, ...pendingLocal];
         });
+        setPlanError(null);
       } catch (err) {
-        if (!cancelled) console.warn('Failed to load plan entries:', err);
+        if (!cancelled) {
+          console.warn('Failed to load plan entries:', err);
+          setPlanError(err.message || 'Could not load your saved course plan.');
+        }
       } finally {
         if (!cancelled) setPlanLoading(false);
       }
-
     })();
+
     return () => {
       cancelled = true;
     };
-  }, [activeTab, currentUser, catalogCourseMap]);
+  }, [currentUser, activeTab, catalogCourseMap]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -570,12 +544,14 @@ export default function CourseCatalogPage({
   /**
    * Called from the course list "Add to Plan" button.
    * Prompts guests to sign in; for authenticated users, saves to the unassigned bucket
-   * and switches to the plans tab.
+   * while keeping the user on their current tab.
    */
   const handleAddToPlan = useCallback(
     (course) => {
       if (!currentUser) {
-        setLoginPromptCourse(course);
+        setLoginPromptTarget({
+          label: `${course.alpha_code} ${course.numeric_code}: ${course.title}`,
+        });
         return;
       }
 
@@ -585,8 +561,11 @@ export default function CourseCatalogPage({
       if (planEntries.some((e) => e.course_id === course.course_id && e.user_id === userId)) {
         return;
       }
+      setPlanError(null);
+      setPlanNotice(null);
+
       const optimistic = {
-        entry_id: `tmp-${Date.now()}`,
+        entry_id: `tmp-${Date.now()}-${course.course_id}`,
         user_id: userId,
         course_id: course.course_id,
         plan_year: 0,
@@ -616,16 +595,101 @@ export default function CourseCatalogPage({
             }
             return prev;
           });
+          setPlanNotice(`Added ${course.alpha_code} ${course.numeric_code} to your plan.`);
         })
         .catch((err) => {
           console.error('Failed to save plan entry to API:', err);
           setPlanEntries((prev) => prev.filter((e) => e.entry_id !== optimistic.entry_id));
+          setPlanError(err.message || `Could not add ${course.alpha_code} ${course.numeric_code} to your plan.`);
         });
-
-      // Switch to plans tab so user can see the result
-      setActiveTab('plans');
     },
     [currentUser, planEntries]
+  );
+
+  /**
+   * Adds every missing course from a major or minor to the user's plan in one click
+   * without leaving the current tab.
+   */
+  const handleAddAllToPlan = useCallback(
+    async (coursesList, groupLabel, groupKey) => {
+      if (!Array.isArray(coursesList) || coursesList.length === 0) return;
+
+      if (!currentUser) {
+        setLoginPromptTarget({
+          label: `all courses in ${groupLabel}`,
+        });
+        return;
+      }
+
+      const userId = currentUser.user_id ?? currentUser.id;
+      const existingIds = new Set(
+        planEntries.filter((e) => e.user_id === userId).map((e) => e.course_id)
+      );
+      const uniqueMissing = [];
+      const seenIds = new Set();
+      for (const course of coursesList) {
+        if (!course?.course_id || existingIds.has(course.course_id) || seenIds.has(course.course_id)) {
+          continue;
+        }
+        seenIds.add(course.course_id);
+        uniqueMissing.push(course);
+      }
+
+      if (uniqueMissing.length === 0) {
+        setPlanError(null);
+        setPlanNotice(`All courses in ${groupLabel} are already in your plan.`);
+        return;
+      }
+
+      setBulkAddingKey(groupKey);
+      setPlanError(null);
+      setPlanNotice(null);
+
+      try {
+        const missingById = new Map(uniqueMissing.map((c) => [c.course_id, c]));
+        const result = await apiSavePlanEntriesBulk(uniqueMissing.map((c) => c.course_id));
+        const returnedEntries = Array.isArray(result?.entries) ? result.entries : [];
+
+        setPlanEntries((prev) => {
+          const next = [...prev];
+          const indexByCourseId = new Map(next.map((e, idx) => [e.course_id, idx]));
+          for (const entry of returnedEntries) {
+            const enriched = {
+              ...entry,
+              _course: missingById.get(entry.course_id) ?? catalogCourseMap[entry.course_id],
+            };
+            const existingIdx = indexByCourseId.get(entry.course_id);
+            if (existingIdx !== undefined) {
+              next[existingIdx] = { ...next[existingIdx], ...enriched };
+            } else {
+              indexByCourseId.set(entry.course_id, next.length);
+              next.push(enriched);
+            }
+          }
+          return next;
+        });
+
+        const addedCount = Number(result?.addedCount ?? 0);
+        const skippedCount = Number(result?.skippedCount ?? 0);
+        if (addedCount > 0 && skippedCount > 0) {
+          setPlanNotice(
+            `Added ${addedCount} course${addedCount !== 1 ? 's' : ''} from ${groupLabel} to your plan (${skippedCount} already in plan).`
+          );
+        } else if (addedCount > 0) {
+          setPlanNotice(
+            `Added ${addedCount} course${addedCount !== 1 ? 's' : ''} from ${groupLabel} to your plan.`
+          );
+        } else {
+          setPlanNotice(`All courses in ${groupLabel} are already in your plan.`);
+        }
+      } catch (err) {
+        console.error('Failed to bulk-add plan entries:', err);
+        setPlanError(err.message || `Could not add courses from ${groupLabel} to your plan.`);
+      } finally {
+        setBulkAddingKey(null);
+      }
+    },
+    [currentUser, planEntries, catalogCourseMap]
   );
 
   /**
@@ -633,13 +697,27 @@ export default function CourseCatalogPage({
    */
   const handleMovePlanEntry = useCallback(
     (entryId, plan_year, plan_semester) => {
-      if (!currentUser) return;
+      if (!currentUser || String(entryId).startsWith('tmp-')) return;
+      setPlanError(null);
+      let previousEntry = null;
       setPlanEntries((prev) =>
-        prev.map((e) => (e.entry_id === entryId ? { ...e, plan_year, plan_semester } : e))
+        prev.map((e) => {
+          if (e.entry_id === entryId) {
+            previousEntry = e;
+            return { ...e, plan_year, plan_semester };
+          }
+          return e;
+        })
       );
-      apiMovePlanEntry(entryId, { plan_year, plan_semester }).catch((err) =>
-        console.error('Failed to move plan entry:', err)
-      );
+      apiMovePlanEntry(entryId, { plan_year, plan_semester }).catch((err) => {
+        console.error('Failed to move plan entry:', err);
+        if (previousEntry) {
+          setPlanEntries((prev) =>
+            prev.map((e) => (e.entry_id === entryId ? previousEntry : e))
+          );
+        }
+        setPlanError(err.message || 'Could not update course semester.');
+      });
     },
     [currentUser]
   );
@@ -649,11 +727,27 @@ export default function CourseCatalogPage({
    */
   const handleRemovePlanEntry = useCallback(
     (entryId) => {
-      if (!currentUser) return;
-      setPlanEntries((prev) => prev.filter((e) => e.entry_id !== entryId));
-      apiDeletePlanEntry(entryId).catch((err) =>
-        console.error('Failed to delete plan entry:', err)
-      );
+      if (!currentUser || String(entryId).startsWith('tmp-')) return;
+      setPlanError(null);
+      let removedEntry = null;
+      let removedIndex = -1;
+      setPlanEntries((prev) => {
+        removedIndex = prev.findIndex((e) => e.entry_id === entryId);
+        if (removedIndex !== -1) removedEntry = prev[removedIndex];
+        return prev.filter((e) => e.entry_id !== entryId);
+      });
+      apiDeletePlanEntry(entryId).catch((err) => {
+        console.error('Failed to delete plan entry:', err);
+        if (removedEntry) {
+          setPlanEntries((prev) => {
+            if (prev.some((e) => e.entry_id === entryId)) return prev;
+            const copy = [...prev];
+            copy.splice(Math.min(removedIndex, copy.length), 0, removedEntry);
+            return copy;
+          });
+        }
+        setPlanError(err.message || 'Could not remove course from your plan.');
+      });
     },
     [currentUser]
   );
@@ -663,12 +757,17 @@ export default function CourseCatalogPage({
     () => (activeUserId === null ? [] : planEntries.filter((e) => e.user_id === activeUserId)),
     [activeUserId, planEntries]
   );
+  const planCourseIds = useMemo(
+    () => new Set(visiblePlanEntries.map((e) => e.course_id)),
+    [visiblePlanEntries]
+  );
 
-  // Credit hour options derived from loaded courses
+  // Credit hour options derived from loaded courses (falling back to mock list before load)
   const creditOptions = useMemo(() => {
-    const unique = [...new Set(mockCourses.map((c) => c.credit_hours))].sort((a, b) => a - b);
+    const source = allCatalogCourses.length > 0 ? allCatalogCourses : mockCourses;
+    const unique = [...new Set(source.map((c) => c.credit_hours))].sort((a, b) => a - b);
     return unique;
-  }, []);
+  }, [allCatalogCourses]);
 
   const activeFiltersCount = [
     selectedDept !== 'ALL',
@@ -795,7 +894,7 @@ export default function CourseCatalogPage({
             onClick={() => setActiveTab('majors')}
           >
             Majors &amp; Requirements
-            <span className="tab-count">{mockMajors.length}</span>
+            <span className="tab-count">{majorsData.length || mockMajors.length}</span>
           </button>
           <button
             type="button"
@@ -804,7 +903,7 @@ export default function CourseCatalogPage({
             onClick={() => setActiveTab('minors')}
           >
             Minors
-            <span className="tab-count">{mockMinors.length}</span>
+            <span className="tab-count">{minorsData.length || mockMinors.length}</span>
           </button>
           <button
             type="button"
@@ -822,14 +921,43 @@ export default function CourseCatalogPage({
 
       {/* ---- Main Content ---- */}
       <main className="catalog-content">
-        {/* API integration note */}
-        <aside className="catalog-integration-banner" aria-label="Developer Architecture Note">
-          <strong>Live API Layer:</strong> Integrated with REST API endpoints mirroring{' '}
-          <code>courseDB.ts</code> and <code>coursePlanDB.ts</code> entities:{' '}
-          <code>departments</code>, <code>courses</code>, <code>majors</code>,{' '}
-          <code>minors</code>, <code>prerequisites</code>, <code>major_requirements</code>, and{' '}
-          <code>course_plan_entries</code>.
-        </aside>
+        {planError && (
+          <div className="catalog-feedback catalog-feedback--error" role="alert">
+            <span>{planError}</span>
+            <button
+              type="button"
+              className="catalog-feedback-dismiss"
+              onClick={() => setPlanError(null)}
+              aria-label="Dismiss error"
+            >
+              &times;
+            </button>
+          </div>
+        )}
+        {planNotice && (
+          <div className="catalog-feedback catalog-feedback--success" role="status">
+            <span>{planNotice}</span>
+            <div className="catalog-feedback-actions">
+              {activeTab !== 'plans' && (
+                <button
+                  type="button"
+                  className="catalog-feedback-link"
+                  onClick={() => setActiveTab('plans')}
+                >
+                  View Saved Plans
+                </button>
+              )}
+              <button
+                type="button"
+                className="catalog-feedback-dismiss"
+                onClick={() => setPlanNotice(null)}
+                aria-label="Dismiss notification"
+              >
+                &times;
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ================================================================
             VIEW 1: ALL COURSES — filterable, expandable list
@@ -943,7 +1071,7 @@ export default function CourseCatalogPage({
                   </span>
                 )}
                 <span>
-                  In plan: <strong>{planEntries.length}</strong>
+                  In plan: <strong>{visiblePlanEntries.length}</strong>
                 </span>
               </div>
             </div>
@@ -980,7 +1108,7 @@ export default function CourseCatalogPage({
                     <CourseListRow
                       key={course.course_id}
                       course={course}
-                      isInPlan={planEntries.some((e) => e.course_id === course.course_id)}
+                      isInPlan={planCourseIds.has(course.course_id)}
                       onAddToPlan={handleAddToPlan}
                       currentUser={currentUser}
                       onNavigateToSignIn={onNavigateToSignIn}
@@ -1006,9 +1134,24 @@ export default function CourseCatalogPage({
               <div className="course-list">
                 <SkeletonRows count={4} />
               </div>
+            ) : majorsError ? (
+              <div className="course-list-empty">
+                <p>Could not load majors: {majorsError}</p>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setMajorsRefreshKey((k) => k + 1)}
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
               majorsData.map(({ major, courses: reqCourses }) => {
                 const totalCredits = reqCourses.reduce((sum, c) => sum + c.credit_hours, 0);
+                const missingCount = reqCourses.filter((c) => !planCourseIds.has(c.course_id)).length;
+                const allAdded = reqCourses.length > 0 && missingCount === 0;
+                const groupKey = `major:${major.major_id}`;
+                const isBulkAdding = bulkAddingKey === groupKey;
                 return (
                   <article key={major.major_id} className="major-card">
                     <div className="major-card-header">
@@ -1018,7 +1161,23 @@ export default function CourseCatalogPage({
                           Department: {major.alpha_code} &bull; Degree: {major.type}
                         </div>
                       </div>
-                      <span className="degree-type-badge">{major.type} Degree</span>
+                      <div className="major-card-header-actions">
+                        <span className="degree-type-badge">{major.type} Degree</span>
+                        {reqCourses.length > 0 && (
+                          <button
+                            type="button"
+                            className={allAdded ? 'btn-secondary btn--active' : 'btn-primary'}
+                            disabled={allAdded || isBulkAdding}
+                            onClick={() => handleAddAllToPlan(reqCourses, major.title, groupKey)}
+                          >
+                            {isBulkAdding
+                              ? 'Adding...'
+                              : allAdded
+                                ? 'All Courses in Plan'
+                                : 'Add All to Plan'}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <p className="major-desc">{major.description}</p>
@@ -1095,16 +1254,33 @@ export default function CourseCatalogPage({
               <div className="course-list">
                 <SkeletonRows count={3} />
               </div>
+            ) : minorsError ? (
+              <div className="course-list-empty">
+                <p>Could not load minors: {minorsError}</p>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setMinorsRefreshKey((k) => k + 1)}
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
               <div className="course-list">
                 {minorsData.map(({ minor, courses: reqCourses }) => {
                   const totalCredits = reqCourses.reduce((sum, c) => sum + c.credit_hours, 0);
+                  const groupKey = `minor:${minor.minor_id}`;
                   return (
                     <MinorRow
                       key={minor.minor_id}
                       minor={minor}
                       reqCourses={reqCourses}
                       totalCredits={totalCredits}
+                      planCourseIds={planCourseIds}
+                      isBulkAdding={bulkAddingKey === groupKey}
+                      onAddAllToPlan={() =>
+                        handleAddAllToPlan(reqCourses, `${minor.title} Minor`, groupKey)
+                      }
                     />
                   );
                 })}
@@ -1132,12 +1308,12 @@ export default function CourseCatalogPage({
         )}
       </main>
 
-      {/* ---- Login Prompt Modal (triggered from course list when not signed in) ---- */}
-      {loginPromptCourse && !currentUser && (
+      {/* ---- Login Prompt Modal (triggered when a guest tries to save courses) ---- */}
+      {loginPromptTarget && !currentUser && (
         <LoginPromptModal
-          course={loginPromptCourse}
-          onSignIn={() => { setLoginPromptCourse(null); onNavigateToSignIn?.(); }}
-          onDismiss={() => setLoginPromptCourse(null)}
+          targetLabel={loginPromptTarget.label}
+          onSignIn={() => { setLoginPromptTarget(null); onNavigateToSignIn?.(); }}
+          onDismiss={() => setLoginPromptTarget(null)}
         />
       )}
 
@@ -1152,8 +1328,10 @@ export default function CourseCatalogPage({
 // ============================================================================
 // Sub-component: MinorRow — expandable minor entry
 // ============================================================================
-function MinorRow({ minor, reqCourses, totalCredits }) {
+function MinorRow({ minor, reqCourses, totalCredits, planCourseIds, isBulkAdding, onAddAllToPlan }) {
   const [expanded, setExpanded] = useState(false);
+  const missingCount = reqCourses.filter((c) => !planCourseIds.has(c.course_id)).length;
+  const allAdded = reqCourses.length > 0 && missingCount === 0;
   return (
     <article className={`course-list-row ${expanded ? 'course-list-row--expanded' : ''}`}>
       <button
@@ -1191,6 +1369,22 @@ function MinorRow({ minor, reqCourses, totalCredits }) {
               </li>
             ))}
           </ul>
+          {reqCourses.length > 0 && (
+            <div className="course-detail-actions">
+              <button
+                type="button"
+                className={allAdded ? 'btn-secondary btn--active' : 'btn-primary'}
+                disabled={allAdded || isBulkAdding}
+                onClick={onAddAllToPlan}
+              >
+                {isBulkAdding
+                  ? 'Adding...'
+                  : allAdded
+                    ? 'All Courses in Plan'
+                    : 'Add All to Plan'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </article>
@@ -1202,7 +1396,7 @@ function MinorRow({ minor, reqCourses, totalCredits }) {
 // Sub-component: LoginPromptModal
 // Shown when a guest tries to add a course to their plan.
 // ============================================================================
-function LoginPromptModal({ course, onSignIn, onDismiss }) {
+function LoginPromptModal({ targetLabel, onSignIn, onDismiss }) {
   const dialogRef = useAccessibleDialog(true, onDismiss);
   return (
     <div
@@ -1232,11 +1426,8 @@ function LoginPromptModal({ course, onSignIn, onDismiss }) {
         </div>
 
         <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', margin: '0 0 16px' }}>
-          You need an account to save{' '}
-          <strong>
-            {course.alpha_code} {course.numeric_code}: {course.title}
-          </strong>{' '}
-          to your course plan. Sign in or create a free account to get started.
+          You need an account to save <strong>{targetLabel}</strong> to your course plan. Sign in
+          or create a free account to get started.
         </p>
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
@@ -1364,40 +1555,53 @@ const SEMESTERS = ['fall', 'spring', 'summer'];
 
 function PlanCourseChip({ entry, course, onMove, onRemove, onSelectCourse, planYears }) {
   const [showMover, setShowMover] = useState(false);
-
-  if (!course) return null;
+  const isPendingSave = String(entry.entry_id).startsWith('tmp-');
+  const displayCode = course ? `${course.alpha_code} ${course.numeric_code}` : 'Course';
+  const displayTitle = course ? course.title : `Saved course (${String(entry.course_id).slice(0, 8)})`;
+  const displayCredits = course ? `${course.credit_hours} cr` : '—';
 
   return (
     <div className="plan-chip">
       <button
         type="button"
         className="plan-chip-trigger"
-        onClick={() => onSelectCourse?.(course)}
-        title={`View details and reviews for ${course.alpha_code} ${course.numeric_code}`}
-        aria-label={`View details and reviews for ${course.alpha_code} ${course.numeric_code}: ${course.title}`}
+        disabled={!course}
+        onClick={() => course && onSelectCourse?.(course)}
+        title={
+          course
+            ? `View details and reviews for ${displayCode}`
+            : 'Course details are currently unavailable'
+        }
+        aria-label={
+          course
+            ? `View details and reviews for ${displayCode}: ${displayTitle}`
+            : displayTitle
+        }
       >
         <span className="course-code-badge plan-chip-badge">
-          {course.alpha_code} {course.numeric_code}
+          {displayCode}
         </span>
-        <span className="plan-chip-title">{course.title}</span>
-        <span className="plan-chip-cr">{course.credit_hours} cr</span>
+        <span className="plan-chip-title">{displayTitle}</span>
+        <span className="plan-chip-cr">{displayCredits}</span>
       </button>
       <div className="plan-chip-actions">
         <button
           type="button"
           className="plan-chip-btn"
-          title="Move to semester"
+          title={isPendingSave ? 'Saving to your plan…' : 'Move to semester'}
+          disabled={isPendingSave}
           onClick={() => setShowMover((p) => !p)}
           aria-expanded={showMover}
         >
-          Move
+          {isPendingSave ? 'Saving…' : 'Move'}
         </button>
         <button
           type="button"
           className="plan-chip-btn plan-chip-btn--remove"
-          title="Remove from plan"
+          title={isPendingSave ? 'Saving to your plan…' : 'Remove from plan'}
+          disabled={isPendingSave}
           onClick={() => onRemove(entry.entry_id)}
-          aria-label={`Remove ${course.alpha_code} ${course.numeric_code} from plan`}
+          aria-label={`Remove ${displayCode} from plan`}
         >
           &times;
         </button>

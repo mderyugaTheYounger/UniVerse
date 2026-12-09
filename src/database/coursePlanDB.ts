@@ -241,6 +241,62 @@ export async function createPlanEntry(
 }
 
 /**
+ * Inserts multiple course plan entries for a user while skipping courses
+ * already present in their plan (in any semester slot).
+ *
+ * @returns Both newly inserted rows and existing matching rows for the requested course_ids.
+ */
+export async function createPlanEntriesBulk(
+  db: Kysely<CoursePlanDatabase>,
+  userId: number,
+  courseIds: string[],
+  slot: { plan_year: number; plan_semester: string; notes: string | null } = {
+    plan_year: 0,
+    plan_semester: 'unassigned',
+    notes: null,
+  }
+): Promise<{ created: CoursePlanEntry[]; existing: CoursePlanEntry[] }> {
+  if (courseIds.length === 0) {
+    return { created: [], existing: [] };
+  }
+
+  return await db.transaction().execute(async (trx) => {
+    const existing = await trx
+      .selectFrom('course_plan_entries')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .where('course_id', 'in', courseIds)
+      .execute();
+
+    const existingIds = new Set(existing.map((e) => e.course_id));
+    const toInsert = courseIds
+      .filter((cid) => !existingIds.has(cid))
+      .map((course_id) => ({
+        user_id: userId,
+        course_id,
+        plan_year: slot.plan_year,
+        plan_semester: slot.plan_semester,
+        notes: slot.notes,
+      }));
+
+    if (toInsert.length === 0) {
+      return { created: [], existing };
+    }
+
+    const created = await trx
+      .insertInto('course_plan_entries')
+      .values(toInsert)
+      .onConflict((oc) =>
+        oc.columns(['user_id', 'course_id', 'plan_year', 'plan_semester']).doNothing()
+      )
+      .returningAll()
+      .execute();
+
+    return { created, existing };
+  });
+}
+
+/**
  * Updates an existing course plan entry by entry ID (e.g. moving year/semester or editing notes).
  *
  * @param db - Kysely CoursePlanDatabase instance
