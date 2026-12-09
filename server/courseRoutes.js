@@ -14,6 +14,7 @@ import {
 import {
   getPlanEntriesByUserId,
   createPlanEntry,
+  createPlanEntriesBulk,
   updatePlanEntry,
   deletePlanEntry,
 } from '../src/database/coursePlanDB.ts';
@@ -30,6 +31,7 @@ import {
 
 const VALID_PLAN_SEMESTERS = new Set(['unassigned', 'fall', 'spring', 'summer']);
 const MAX_NOTES_LENGTH = 1000;
+const MAX_BULK_COURSES = 100;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -145,6 +147,13 @@ async function fetchOwnedDbEntry(coursePlanDb, rawEntryId, userId, res) {
  * Uses courseDB and coursePlanDB when configured, returning 500 on DB errors
  * without silently falling back to memory. In-memory mock stores are only used
  * when the corresponding DB handle is null and allowMemoryFallback is enabled.
+ *
+ * @param {{
+ *   courseDb?: import('kysely').Kysely<import('../src/database/courseDB.ts').CourseDatabase> | null,
+ *   coursePlanDb?: import('kysely').Kysely<import('../src/database/coursePlanDB.ts').CoursePlanDatabase> | null,
+ *   authenticateToken: import('express').RequestHandler,
+ *   allowMemoryFallback?: boolean,
+ * }} [deps]
  */
 export function createCourseRouter({
   courseDb = null,
@@ -402,6 +411,91 @@ export function createCourseRouter({
     };
     planEntries.push(newEntry);
     return res.status(201).json(newEntry);
+  });
+
+  router.post('/api/plan/bulk', authenticateToken, async (req, res) => {
+    const userId = requireUserId(req, res);
+    if (userId === null) return;
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (!Array.isArray(body.course_ids) || body.course_ids.length === 0) {
+      return res.status(400).json({ error: 'course_ids must be a non-empty array of course IDs.' });
+    }
+    if (body.course_ids.length > MAX_BULK_COURSES) {
+      return res.status(400).json({ error: `Cannot add more than ${MAX_BULK_COURSES} courses at once.` });
+    }
+
+    const dedupedIds = [];
+    const seen = new Set();
+    for (const rawId of body.course_ids) {
+      if (typeof rawId !== 'string' || rawId.trim().length === 0) {
+        return res.status(400).json({ error: 'Every course_id in course_ids must be a non-empty string.' });
+      }
+      const trimmed = rawId.trim();
+      if (!seen.has(trimmed)) {
+        seen.add(trimmed);
+        dedupedIds.push(trimmed);
+      }
+    }
+
+    const { fields, error } = validatePlanFields(body, { requireCourseId: false });
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    const slot = {
+      plan_year: fields.plan_year ?? 0,
+      plan_semester: fields.plan_semester ?? 'unassigned',
+      notes: fields.notes ?? null,
+    };
+
+    if (coursePlanDb) {
+      if (dedupedIds.some((id) => !UUID_RE.test(id))) {
+        return res.status(400).json({ error: 'Every course_id must be a valid UUID.' });
+      }
+
+      try {
+        const { created, existing } = await createPlanEntriesBulk(coursePlanDb, userId, dedupedIds, slot);
+        return res.status(created.length > 0 ? 201 : 200).json({
+          entries: [...existing, ...created],
+          addedCount: created.length,
+          skippedCount: existing.length,
+        });
+      } catch (err) {
+        console.error('[UniVerse CoursePlan] Failed to bulk-create plan entries:', err);
+        return res.status(500).json({ error: 'Failed to add courses to plan.' });
+      }
+    }
+
+    if (!allowMemoryFallback) {
+      return res.status(503).json({ error: 'Course plan database is not configured.' });
+    }
+
+    const existing = planEntries.filter(
+      (e) => e.user_id === userId && seen.has(e.course_id)
+    );
+    const existingIds = new Set(existing.map((e) => e.course_id));
+    const created = [];
+    for (const course_id of dedupedIds) {
+      if (existingIds.has(course_id)) continue;
+      const newEntry = {
+        entry_id: nextEntryId++,
+        user_id: userId,
+        course_id,
+        plan_year: slot.plan_year,
+        plan_semester: slot.plan_semester,
+        notes: slot.notes,
+        created_at: new Date().toISOString(),
+      };
+      planEntries.push(newEntry);
+      created.push(newEntry);
+    }
+
+    return res.status(created.length > 0 ? 201 : 200).json({
+      entries: [...existing, ...created],
+      addedCount: created.length,
+      skippedCount: existing.length,
+    });
   });
 
   router.put('/api/plan/:entryId', authenticateToken, async (req, res) => {

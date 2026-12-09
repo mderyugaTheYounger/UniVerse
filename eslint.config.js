@@ -39,6 +39,11 @@ export default defineConfig([
     },
   },
   {
+    // React rules apply to components whether they are .jsx or .tsx.
+    files: ['**/*.tsx'],
+    extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
+  },
+  {
     files: ['src/database/*.ts', 'src/types/profile.ts'],
     rules: {
       // These boundaries model Kysely's schema-agnostic DDL and legacy stored JSON.
