@@ -117,9 +117,9 @@ function placeBlurb(place: MapPlace): string | undefined {
 function DetailRow({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return (
-    <div style={{ marginBottom: '6px', fontSize: '0.85rem', lineHeight: 1.4 }}>
-      <span style={{ fontWeight: 600, color: '#1f2937' }}>{label}: </span>
-      <span style={{ color: '#374151' }}>{value}</span>
+    <div className="map-detail-row">
+      <span className="map-detail-label">{label}: </span>
+      <span className="map-detail-value">{value}</span>
     </div>
   );
 }
@@ -216,144 +216,132 @@ export default function HousingMap({
   const milesLabel = (n: number) => `${n} ${n === 1 ? 'mile' : 'miles'}`;
 
   return (
-    <main className="map-page">
-      <header style={{ marginBottom: '16px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+    <div className="map-page">
+      <header className="map-header">
+        <div className="map-header-left">
           <button
             type="button"
+            className="map-header-brand"
             onClick={onNavigateBack}
-            style={{ cursor: 'pointer' }}
+            title="Go to UniVerse Home"
           >
+            UniVerse
+          </button>
+          <button type="button" className="map-back-btn" onClick={onNavigateBack}>
             &larr; Back to Home
           </button>
-          <nav aria-label="Map Navigation" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-            {onNavigateToCatalog && (
-              <button type="button" onClick={onNavigateToCatalog}>
-                Course Catalog
-              </button>
-            )}
-            <button type="button" aria-current="page" style={{ background: '#005035', color: '#fff', borderColor: '#005035' }}>
-              Housing Map
-            </button>
-            {isSeekingRoommate !== false && onNavigateToRoommates && (
-              <button type="button" onClick={onNavigateToRoommates}>
-                Roommate Finder
-              </button>
-            )}
-            {onNavigateToForum && (
-              <button type="button" onClick={onNavigateToForum}>
-                Forum
-              </button>
-            )}
-            {currentUser ? (
-              <>
-                {onNavigateToProfile && (
-                  <button type="button" onClick={onNavigateToProfile}>
-                    {currentUser.fullName || currentUser.email || 'Profile'}
-                  </button>
-                )}
-                {onLogout && (
-                  <button type="button" onClick={onLogout}>
-                    Sign Out
-                  </button>
-                )}
-              </>
-            ) : (
-              onNavigateToSignIn && (
-                <button type="button" onClick={onNavigateToSignIn}>
-                  Sign In
-                </button>
-              )
-            )}
-          </nav>
         </div>
-        <h1 data-page-title tabIndex={-1}>UniVerse Campus, Housing &amp; Food Explorer</h1>
-        <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
+
+        <nav className="map-header-nav" aria-label="Map Navigation">
+          {onNavigateToCatalog && (
+            <button type="button" className="map-nav-link" onClick={onNavigateToCatalog}>
+              Course Catalog
+            </button>
+          )}
+          <button type="button" className="map-nav-link active" aria-current="page">
+            Housing Map
+          </button>
+          {isSeekingRoommate !== false && onNavigateToRoommates && (
+            <button type="button" className="map-nav-link" onClick={onNavigateToRoommates}>
+              Roommate Finder
+            </button>
+          )}
+          {onNavigateToForum && (
+            <button type="button" className="map-nav-link" onClick={onNavigateToForum}>
+              Forum
+            </button>
+          )}
+          {currentUser ? (
+            <div className="map-header-account">
+              {onNavigateToProfile && (
+                <button
+                  type="button"
+                  className="map-header-profile-btn"
+                  onClick={onNavigateToProfile}
+                >
+                  {currentUser.fullName || currentUser.email || 'Profile'}
+                </button>
+              )}
+              {onLogout && (
+                <button type="button" className="map-back-btn" onClick={onLogout}>
+                  Sign Out
+                </button>
+              )}
+            </div>
+          ) : (
+            onNavigateToSignIn && (
+              <button type="button" className="map-header-profile-btn" onClick={onNavigateToSignIn}>
+                Sign In
+              </button>
+            )
+          )}
+        </nav>
       </header>
 
-      {/* Control Bar */}
-      <section
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '12px',
-          alignItems: 'center',
-          background: '#0b3d2e',
-          color: '#fff',
-          padding: '12px 18px',
-          borderRadius: '8px',
-          marginBottom: '16px',
-        }}
-      >
-        <label htmlFor="radius">
-          Radius: <strong>{milesLabel(radiusMiles)}</strong>
-        </label>
-        <input
-          id="radius"
-          type="range"
-          min={MIN_MILES}
-          max={MAX_MILES}
-          value={radiusMiles}
-          onChange={(e) => {
-            setRadiusMiles(Number(e.target.value));
-            setSelectedSpotId(null);
-          }}
-          style={{ cursor: 'pointer' }}
-        />
-
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {[
-            { id: 'all' as PlaceFilter, label: `All (${counts.all})` },
-            { id: 'gold' as PlaceFilter, label: `Gold Standard (${counts.gold})` },
-            { id: 'green' as PlaceFilter, label: `Green Standard (${counts.green})` },
-            { id: 'housing' as PlaceFilter, label: `All Housing (${counts.housing})` },
-            { id: 'food' as PlaceFilter, label: `Dining & Hubs (${counts.food})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={filterType === tab.id}
-              onClick={() => {
-                setFilterType(tab.id);
-                setSelectedSpotId(null);
-              }}
-              style={{
-                padding: '5px 12px',
-                borderRadius: '4px',
-                border: 'none',
-                background: filterType === tab.id ? '#d4af37' : '#fff',
-                color: '#000',
-                fontWeight: filterType === tab.id ? 'bold' : 'normal',
-                cursor: 'pointer',
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+      <section className="map-banner">
+        <div className="map-banner-inner">
+          <span className="map-badge-institution">UNC Charlotte Housing &amp; Dining</span>
+          <h1 data-page-title tabIndex={-1}>UniVerse Campus, Housing &amp; Food Explorer</h1>
+          <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
         </div>
-
-        <span role="status" aria-live="polite" aria-atomic="true" style={{ marginLeft: 'auto', fontSize: '0.9rem' }}>
-          {places.length} locations visible
-        </span>
       </section>
 
-      {mapLoadError && (
-        <p role="alert" style={{ color: '#b91c1c', margin: '0 0 12px', fontSize: '0.9rem' }}>
-          {mapLoadError}
-        </p>
-      )}
+      <main className="map-content">
+        {/* Control Bar */}
+        <section className="map-controls" aria-label="Map Filters">
+          <label htmlFor="radius" className="map-radius-label">
+            Radius: <strong>{milesLabel(radiusMiles)}</strong>
+          </label>
+          <input
+            id="radius"
+            type="range"
+            className="map-radius-slider"
+            min={MIN_MILES}
+            max={MAX_MILES}
+            value={radiusMiles}
+            onChange={(e) => {
+              setRadiusMiles(Number(e.target.value));
+              setSelectedSpotId(null);
+            }}
+          />
 
-      {/* Map & Inspector Layout */}
-      <div className="map-layout">
-        <div
-          className="map-canvas"
-          style={{
-            position: 'relative',
-            borderRadius: '8px',
-            overflow: 'hidden',
-            border: '1px solid #ccc',
-          }}
-        >
+          <div className="map-filter-group">
+            {[
+              { id: 'all' as PlaceFilter, label: `All (${counts.all})` },
+              { id: 'gold' as PlaceFilter, label: `Gold Standard (${counts.gold})` },
+              { id: 'green' as PlaceFilter, label: `Green Standard (${counts.green})` },
+              { id: 'housing' as PlaceFilter, label: `All Housing (${counts.housing})` },
+              { id: 'food' as PlaceFilter, label: `Dining & Hubs (${counts.food})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`map-filter-btn ${filterType === tab.id ? 'active' : ''}`}
+                aria-pressed={filterType === tab.id}
+                onClick={() => {
+                  setFilterType(tab.id);
+                  setSelectedSpotId(null);
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <span role="status" aria-live="polite" aria-atomic="true" className="map-location-count">
+            {places.length} locations visible
+          </span>
+        </section>
+
+        {mapLoadError && (
+          <p role="alert" className="map-notice map-notice-error">
+            {mapLoadError}
+          </p>
+        )}
+
+        {/* Map & Inspector Layout */}
+        <div className="map-layout">
+          <div className="map-canvas">
           <MapContainer
             center={[campusCenter.lat, campusCenter.lng]}
             zoom={13}
@@ -370,7 +358,7 @@ export default function HousingMap({
             <Circle
               center={[campusCenter.lat, campusCenter.lng]}
               radius={radiusMiles * METERS_PER_MILE}
-              pathOptions={{ color: '#0b3d2e', fillColor: '#0b3d2e', fillOpacity: 0.05 }}
+              pathOptions={{ color: '#005035', fillColor: '#005035', fillOpacity: 0.05 }}
             />
 
             <Marker position={[campusCenter.lat, campusCenter.lng]} icon={CAMPUS_CENTER_ICON}>
@@ -400,288 +388,154 @@ export default function HousingMap({
           </MapContainer>
         </div>
 
-        {/* Spot Details Panel */}
-        <aside
-          className="map-inspector"
-          style={{
-            border: '1px solid #ddd',
-            borderRadius: '8px',
-            padding: '16px',
-            background: '#fafafa',
-            overflowY: 'auto',
-          }}
-        >
-          <h2 style={{ marginTop: 0, fontSize: '1.25rem' }}>Spot Inspector</h2>
+          {/* Spot Details Panel */}
+          <aside className="map-inspector">
+            <h2 className="map-inspector-title">Spot Inspector</h2>
 
-          {selectedSpot ? (
-            <div style={{ marginBottom: '16px' }}>
-              <h3 style={{ margin: '4px 0 8px', fontSize: '1.15rem', color: '#0b3d2e' }}>
-                {selectedSpot.name}
-              </h3>
+            {selectedSpot ? (
+              <div className="map-spot-detail">
+                <h3 className="map-spot-name">{selectedSpot.name}</h3>
 
-              {selectedSpot.category === 'housing' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 10px' }}>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      padding: '3px 8px',
-                      borderRadius: '4px',
-                      fontSize: '0.75rem',
-                      fontWeight: 'bold',
-                      color: selectedSpot.tier === 'Gold Standard' ? '#1a1a1a' : '#fff',
-                      background:
-                        selectedSpot.tier === 'Gold Standard'
-                          ? '#ca8a04'
-                          : selectedSpot.tier === 'Green Standard'
-                          ? '#15803d'
-                          : '#2563eb',
-                    }}
-                  >
-                    UNCC {selectedSpot.tier}
-                  </span>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      padding: '3px 8px',
-                      borderRadius: '4px',
-                      fontSize: '0.75rem',
-                      fontWeight: 'bold',
-                      color: selectedSpot.walkable ? '#0b3d2e' : '#4b5563',
-                      background: selectedSpot.walkable ? '#e0ece4' : '#e5e7eb',
-                    }}
-                  >
-                    {selectedSpot.walkable ? 'Walkable to Class' : 'Transit / Drive'}
-                  </span>
-                  {selectedSpot.propertyType && (
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        color: '#1e3a8a',
-                        background: '#dbeafe',
-                      }}
-                    >
-                      {selectedSpot.propertyType}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {selectedSpot.category === 'hub' && (
-                <div style={{ margin: '0 0 10px' }}>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      padding: '3px 8px',
-                      borderRadius: '4px',
-                      fontSize: '0.75rem',
-                      fontWeight: 'bold',
-                      color: '#fff',
-                      background: '#7c3aed',
-                    }}
-                  >
-                    Commercial Food Hub ({selectedSpot.tenants.length} Spots)
-                  </span>
-                </div>
-              )}
-
-              {selectedSpot.category === 'food' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 10px' }}>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      padding: '3px 8px',
-                      borderRadius: '4px',
-                      fontSize: '0.75rem',
-                      fontWeight: 'bold',
-                      color: '#1a1a1a',
-                      background: '#d97706',
-                    }}
-                  >
-                    Dining &amp; Takeout
-                  </span>
-                  {selectedSpot.price && (
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        color: '#374151',
-                        background: '#e5e7eb',
-                      }}
-                    >
-                      Price: {selectedSpot.price}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {placeBlurb(selectedSpot) && (
-                <p
-                  style={{
-                    margin: '0 0 12px',
-                    padding: '10px',
-                    background: '#fff',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '6px',
-                    fontSize: '0.86rem',
-                    lineHeight: 1.5,
-                    color: '#374151',
-                  }}
-                >
-                  {placeBlurb(selectedSpot)}
-                </p>
-              )}
-
-              <div
-                style={{
-                  background: '#fff',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '6px',
-                  padding: '10px 12px',
-                  marginBottom: '12px',
-                }}
-              >
-                <DetailRow
-                  label="Distance"
-                  value={`${selectedSpot.distanceMiles.toFixed(2)} miles from UNC Charlotte`}
-                />
                 {selectedSpot.category === 'housing' && (
-                  <>
-                    <DetailRow label="Commute" value={selectedSpot.commuteInfo} />
-                    <DetailRow label="Floor Plans" value={selectedSpot.floorPlans} />
-                    <DetailRow label="Est. Rent" value={selectedSpot.estimatedRent} />
-                    <DetailRow label="Lease Type" value={selectedSpot.leaseType} />
-                  </>
-                )}
-                {selectedSpot.category === 'food' && (
-                  <DetailRow label="Cuisine" value={selectedSpot.cuisine} />
-                )}
-                <DetailRow label="Address" value={selectedSpot.address} />
-              </div>
-
-              {selectedSpot.category === 'housing' && selectedSpot.amenities?.length > 0 && (
-                <div style={{ marginBottom: '12px' }}>
-                  <h4 style={{ margin: '0 0 6px', fontSize: '0.88rem', color: '#111827' }}>
-                    Key Amenities &amp; Highlights
-                  </h4>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {selectedSpot.amenities.map((amenity) => (
-                      <span
-                        key={amenity}
-                        style={{
-                          fontSize: '0.76rem',
-                          padding: '3px 8px',
-                          borderRadius: '999px',
-                          background: '#f3f4f6',
-                          border: '1px solid #d1d5db',
-                          color: '#374151',
-                        }}
-                      >
-                        {amenity}
+                  <div className="map-badge-row">
+                    <span
+                      className={`map-pill ${
+                        selectedSpot.tier === 'Gold Standard'
+                          ? 'map-pill--gold'
+                          : selectedSpot.tier === 'Green Standard'
+                          ? 'map-pill--green'
+                          : 'map-pill--standard'
+                      }`}
+                    >
+                      UNCC {selectedSpot.tier}
+                    </span>
+                    <span
+                      className={`map-pill ${
+                        selectedSpot.walkable ? 'map-pill--walkable' : 'map-pill--transit'
+                      }`}
+                    >
+                      {selectedSpot.walkable ? 'Walkable to Class' : 'Transit / Drive'}
+                    </span>
+                    {selectedSpot.propertyType && (
+                      <span className="map-pill map-pill--type">
+                        {selectedSpot.propertyType}
                       </span>
-                    ))}
+                    )}
                   </div>
+                )}
+
+                {selectedSpot.category === 'hub' && (
+                  <div className="map-badge-row">
+                    <span className="map-pill map-pill--hub">
+                      Commercial Food Hub ({selectedSpot.tenants.length} Spots)
+                    </span>
+                  </div>
+                )}
+
+                {selectedSpot.category === 'food' && (
+                  <div className="map-badge-row">
+                    <span className="map-pill map-pill--food">Dining &amp; Takeout</span>
+                    {selectedSpot.price && (
+                      <span className="map-pill map-pill--transit">
+                        Price: {selectedSpot.price}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {placeBlurb(selectedSpot) && (
+                  <p className="map-blurb">{placeBlurb(selectedSpot)}</p>
+                )}
+
+                <div className="map-detail-box">
+                  <DetailRow
+                    label="Distance"
+                    value={`${selectedSpot.distanceMiles.toFixed(2)} miles from UNC Charlotte`}
+                  />
+                  {selectedSpot.category === 'housing' && (
+                    <>
+                      <DetailRow label="Commute" value={selectedSpot.commuteInfo} />
+                      <DetailRow label="Floor Plans" value={selectedSpot.floorPlans} />
+                      <DetailRow label="Est. Rent" value={selectedSpot.estimatedRent} />
+                      <DetailRow label="Lease Type" value={selectedSpot.leaseType} />
+                    </>
+                  )}
+                  {selectedSpot.category === 'food' && (
+                    <DetailRow label="Cuisine" value={selectedSpot.cuisine} />
+                  )}
+                  <DetailRow label="Address" value={selectedSpot.address} />
                 </div>
-              )}
 
-              {selectedSpot.category === 'housing' && TIER_DESCRIPTIONS[selectedSpot.tier] && (
-                <p
-                  style={{
-                    margin: '0 0 12px',
-                    padding: '8px 10px',
-                    borderRadius: '6px',
-                    background: '#f0fdf4',
-                    border: '1px solid #bbf7d0',
-                    fontSize: '0.78rem',
-                    lineHeight: 1.4,
-                    color: '#166534',
-                  }}
-                >
-                  {TIER_DESCRIPTIONS[selectedSpot.tier]}
-                </p>
-              )}
+                {selectedSpot.category === 'housing' && selectedSpot.amenities?.length > 0 && (
+                  <div className="map-amenities-section">
+                    <h4 className="map-subheading">Key Amenities &amp; Highlights</h4>
+                    <div className="map-amenities-list">
+                      {selectedSpot.amenities.map((amenity) => (
+                        <span key={amenity} className="map-amenity-tag">
+                          {amenity}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              {/* Renders multi-tenant list for food plazas */}
-              {selectedSpot.category === 'hub' && selectedSpot.tenants && (
-                <div style={{ marginTop: '12px' }}>
-                  <h4 style={{ margin: '0 0 6px 0', fontSize: '0.95rem' }}>Eateries &amp; Shops Inside:</h4>
-                  <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                    {selectedSpot.tenants.map((tenant, idx) => (
-                      <li
-                        key={idx}
-                        style={{
-                          padding: '6px 8px',
-                          marginBottom: '4px',
-                          background: '#fff',
-                          border: '1px solid #e5e5e5',
-                          borderRadius: '4px',
-                          fontSize: '0.85rem',
-                        }}
-                      >
-                        <strong>{tenant.name}</strong>
-                        {tenant.price && (
-                          <span style={{ float: 'right', color: '#6b7280', fontSize: '0.8rem' }}>
-                            {tenant.price}
-                          </span>
-                        )}
-                        <br />
-                        <span style={{ color: '#666' }}>{tenant.cuisine}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                {selectedSpot.category === 'housing' && TIER_DESCRIPTIONS[selectedSpot.tier] && (
+                  <p className="map-tier-note">{TIER_DESCRIPTIONS[selectedSpot.tier]}</p>
+                )}
 
-              <ReviewsPanel
-                key={selectedSpot.id}
-                placeId={selectedSpot.id}
-                placeName={selectedSpot.name}
-                currentUser={currentUser}
-                onNavigateToSignIn={onNavigateToSignIn}
-              />
-            </div>
-          ) : (
-            <p style={{ color: '#666', fontSize: '0.9rem' }}>
-              Click any tack pin on the map or pick from the list below.
-            </p>
-          )}
+                {/* Renders multi-tenant list for food plazas */}
+                {selectedSpot.category === 'hub' && selectedSpot.tenants && (
+                  <div className="map-tenants-section">
+                    <h4 className="map-subheading">Eateries &amp; Shops Inside:</h4>
+                    <ul className="map-tenants-list">
+                      {selectedSpot.tenants.map((tenant, idx) => (
+                        <li key={idx} className="map-tenant-item">
+                          <strong>{tenant.name}</strong>
+                          {tenant.price && (
+                            <span className="map-tenant-price">{tenant.price}</span>
+                          )}
+                          <br />
+                          <span className="map-tenant-cuisine">{tenant.cuisine}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-          <h4 style={{ borderTop: '1px solid #ddd', paddingTop: '12px', marginTop: '12px' }}>
-            Locations in View ({places.length})
-          </h4>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {places.map((place) => (
-              <li key={place.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSpotId(place.id)}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 6px',
-                    border: 'none',
-                    borderBottom: '1px solid #eee',
-                    background: selectedSpot?.id === place.id ? '#e8f1ec' : 'transparent',
-                    cursor: 'pointer',
-                    fontSize: '0.85rem',
-                  }}
-                >
-                  <strong>{place.name}</strong>
-                  <span style={{ float: 'right', color: '#666' }}>
-                    {place.distanceMiles.toFixed(2)} mi
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </div>
-    </main>
+                <ReviewsPanel
+                  key={selectedSpot.id}
+                  placeId={selectedSpot.id}
+                  placeName={selectedSpot.name}
+                  currentUser={currentUser}
+                  onNavigateToSignIn={onNavigateToSignIn}
+                />
+              </div>
+            ) : (
+              <p className="map-empty-prompt">
+                Click any tack pin on the map or pick from the list below.
+              </p>
+            )}
+
+            <h4 className="map-list-heading">Locations in View ({places.length})</h4>
+            <ul className="map-places-list">
+              {places.map((place) => (
+                <li key={place.id}>
+                  <button
+                    type="button"
+                    className={`map-location-btn ${selectedSpot?.id === place.id ? 'active' : ''}`}
+                    onClick={() => setSelectedSpotId(place.id)}
+                  >
+                    <strong>{place.name}</strong>
+                    <span className="map-location-distance">
+                      {place.distanceMiles.toFixed(2)} mi
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+      </main>
+    </div>
   );
 }
