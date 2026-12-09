@@ -44,6 +44,26 @@ export const mockDepartments = [
   {
     "alpha_code": "PSYC",
     "department_name": "Psychological Science"
+  },
+  {
+    "alpha_code": "BINF",
+    "department_name": "Bioinformatics and Genomics"
+  },
+  {
+    "alpha_code": "BIOL",
+    "department_name": "Biological Sciences"
+  },
+  {
+    "alpha_code": "CHEM",
+    "department_name": "Chemistry"
+  },
+  {
+    "alpha_code": "HCAI",
+    "department_name": "Human-Centered Artificial Intelligence"
+  },
+  {
+    "alpha_code": "PHYS",
+    "department_name": "Physics and Optical Science"
   }
 ];
 
@@ -2743,6 +2763,310 @@ export const mockCourses = [
     "title": "Elements of Statistics II",
     "description": "Topics include: contingency analysis, design of experiments, more on simple linear regression, and multiple regression. Computers are used to solve some of the problems.",
     "credit_hours": 3
+  },
+  {
+    "course_id": "c-binf-1101",
+    "alpha_code": "BINF",
+    "numeric_code": "1101",
+    "title": "Introduction to Bioinformatics and Genomics",
+    "description": "Introduction to the genomics perspective in the life sciences, combining a general introduction to genomic technologies and the bioinformatics methods used to analyze genome-scale data with a presentation of real world scientific problems where these technologies are having an impact. The lab component provides hands-on experience with biological sequence and structure databases, using small-scale projects to introduce students to the world of bioinformatics research.",
+    "credit_hours": 4
+  },
+  {
+    "course_id": "c-binf-2111",
+    "alpha_code": "BINF",
+    "numeric_code": "2111",
+    "title": "Introduction to Bioinformatics Computing",
+    "description": "Introduction of fundamentals of programming for bioinformatics (sometimes called “scripting”) using current programming languages and paradigms. Introduces both the language and the use of the language within a Unix environment, demonstrating how interpreted languages serve both as a useful tool for writing and testing programs interactively and as a powerful data analysis and processing tool for bioinformatics. Hands-on computing labs in which students learn bioinformatics computing and programming are also included.",
+    "credit_hours": 4
+  },
+  {
+    "course_id": "c-binf-3101",
+    "alpha_code": "BINF",
+    "numeric_code": "3101",
+    "title": "Sequence Analysis",
+    "description": "The purpose, application, and biological significance of bioinformatics methods that identify sequence similarity, methods that rely on sequence similarity to produce models of biological processes and systems, as well as methods that use sequence characteristics to predict functional features in genomic sequence data.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-binf-3121",
+    "alpha_code": "BINF",
+    "numeric_code": "3121",
+    "title": "Statistics for Bioinformatics",
+    "description": "Concepts from probability, stochastic processes, information theory, and other statistical methods are introduced and illustrated by examples from molecular biology, genomics and population genetics while exploring the use of the R and Bioconductor software for biostatistical analysis.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-binf-3131",
+    "alpha_code": "BINF",
+    "numeric_code": "3131",
+    "title": "Bioinformatics Algorithms",
+    "description": "Introduction to common algorithms and data structures for bioinformatics problems. Focuses on teaching students how to formulate a biological problem as a computational problem, and then solving it using efficient algorithms. Intended for students who have programming skills and basic molecular biology knowledge.",
+    "credit_hours": 4
+  },
+  {
+    "course_id": "c-binf-3201",
+    "alpha_code": "BINF",
+    "numeric_code": "3201",
+    "title": "Genomic Methods",
+    "description": "Lecture topics introduce students to core concepts in genomics that allow bench scientists to acquire large datasets in a high-throughput manner as well as address the computational methods used to analyze these data resources. Labs are intended to give students hands-on experience in setting up and performing experiments with an emphasis on nucleic acid and protein profiling, understanding and troubleshooting published protocols, and interpreting the data using computational tools.",
+    "credit_hours": 4
+  },
+  {
+    "course_id": "c-binf-4171",
+    "alpha_code": "BINF",
+    "numeric_code": "4171",
+    "title": "Business of Biotechnology",
+    "description": "Introduces students to the field of biotechnology and how biotech businesses are created and managed. The students should be able to define biotechnology and understand the difference between a biotech company and a pharmaceutical company. Additional concepts covered will include platform technology, biotechnology’s history, biotechnology products and development processes, current technologies used by biotech companies today, biotechnology business fundamentals, research and development within biotech companies, exit strategies, and careers in the biotech field.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-binf-4191",
+    "alpha_code": "BINF",
+    "numeric_code": "4191",
+    "title": "Life Sciences and the Law",
+    "description": "Law and regulations permeate our daily lives, and nowhere is this truer than in areas of life sciences. This course explores what the law is, how our current laws developed, and factors currently affecting the evolution of the law. It provides a general overview of U.S. law, including constitutional law, criminal law, contract law, tort law, property law (especially intellectual property law), business law (especially legal aspects of forming a new company), and administrative law. It then focuses on specific aspects of the law affecting the life sciences, such as ownership of tissues and organisms, regulation of drugs and medical devices, regulation of research in the life sciences, the history and regulation of medicine, the economics and various types of health care delivery, and food production.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-binf-4211",
+    "alpha_code": "BINF",
+    "numeric_code": "4211",
+    "title": "Applied Data Mining for Bioinformatics",
+    "description": "Concepts and techniques of evaluating bioinformatics data. The objective of this course is to provide students with a working knowledge of data sources, current tools and methodologies used for bioinformatics research though a variety of hands-on data analysis activities.",
+    "credit_hours": 4
+  },
+  {
+    "course_id": "c-binf-4600",
+    "alpha_code": "BINF",
+    "numeric_code": "4600",
+    "title": "Bioinformatics and Genomics Seminar",
+    "description": "A senior level seminar course designed to introduce students to the research being conducted in both the Department of Bioinformatics and Genomics at UNC Charlotte, as well as through invited speakers from other universities.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-binf-4650",
+    "alpha_code": "BINF",
+    "numeric_code": "4650",
+    "title": "Senior Project",
+    "description": "An individual or group project in the teaching, theory, or application of bioinformatics, genomics, or computational biology under the direction of a faculty member. Projects must be approved by the department before they can be initiated.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-binf-4900",
+    "alpha_code": "BINF",
+    "numeric_code": "4900",
+    "title": "Principles of Team Science",
+    "description": "Introduction of appropriate project design, implementation, and management skills needed to function as a small team solving typical problems in bioinformatics and genomics. Students are given realistic problems and are required to develop specifications, deliverables, timelines, and costs. Under faculty supervision, the group assigns roles, responsibilities, and deadlines in order to complete the project and then execute the project. At the end of the course, the group produces a written document with deliverables and makes a formal presentation of the project.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-biol-2120",
+    "alpha_code": "BIOL",
+    "numeric_code": "2120",
+    "title": "General Biology I",
+    "description": "Origin and early evolution of life, basic principles of chemistry, cell biology, and genetics.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-biol-2120l",
+    "alpha_code": "BIOL",
+    "numeric_code": "2120L",
+    "title": "General Biology I Laboratory",
+    "description": "The accompanying laboratory to BIOL 2120 . Experimental scientific inquiry into the concepts addressed in General Biology I. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-biol-2130",
+    "alpha_code": "BIOL",
+    "numeric_code": "2130",
+    "title": "General Biology II",
+    "description": "Ecology, evolution, biodiversity, plant and animal structure and function.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-biol-2130l",
+    "alpha_code": "BIOL",
+    "numeric_code": "2130L",
+    "title": "General Biology II Laboratory",
+    "description": "The accompanying laboratory to BIOL 2130 . Experimental scientific inquiry into the concepts addressed in General Biology II. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-biol-3111",
+    "alpha_code": "BIOL",
+    "numeric_code": "3111",
+    "title": "Cell Biology",
+    "description": "Structure and function of cells. Biomolecular structures and their interactions including membranes, proteins and nucleic acids.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-biol-3166",
+    "alpha_code": "BIOL",
+    "numeric_code": "3166",
+    "title": "Genetics",
+    "description": "Basic concepts of heredity; principles of classical, molecular, and population genetics.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-chem-1251",
+    "alpha_code": "CHEM",
+    "numeric_code": "1251",
+    "title": "General Chemistry I",
+    "description": "A principles-oriented course for science and engineering majors. Fundamental principles and laws of chemistry; the relationship of atomic structure to physical and chemical properties of the elements. Topics include: measurements, chemical nomenclature, reactions and stoichiometry, thermochemistry, atomic structure, periodicity, bonding, and molecular structure. Three lecture hours and one Problem Session hour per week. Students may attempt CHEM 1251 a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade. Students who have received credit for CHEM 1251 may not enroll in CHEM 1111 or CHEM 1111L . Students who have received credit for CHEM 1251 with a grade of C or above may not enroll in CHEM 1200 .",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-chem-1251l",
+    "alpha_code": "CHEM",
+    "numeric_code": "1251L",
+    "title": "General Chemistry I Laboratory",
+    "description": "Experimental investigations involving the fundamental principles and laws of chemistry. Students may attempt CHEM 1251L a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade. Students who have received credit for CHEM 1251L may not enroll in CHEM 1111L . Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-chem-1252",
+    "alpha_code": "CHEM",
+    "numeric_code": "1252",
+    "title": "General Chemistry II",
+    "description": "Continuation of CHEM 1251 . Topics include: gas laws, liquids and solids, solutions, chemical kinetics, chemical equilibrium, thermodynamics, and electrochemistry. Three lecture hours and one Problem Session hour per week. Students may attempt CHEM 1252 a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-chem-1252l",
+    "alpha_code": "CHEM",
+    "numeric_code": "1252L",
+    "title": "General Chemistry II Laboratory",
+    "description": "Continuation of CHEM 1251L . Students may attempt CHEM 1252L a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-chem-2131",
+    "alpha_code": "CHEM",
+    "numeric_code": "2131",
+    "title": "Organic Chemistry I",
+    "description": "Descriptive principles and techniques of organic chemistry and their applications to reactions of aliphatic and aromatic compounds and natural products. Students may attempt CHEM 2131 a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-chem-2131l",
+    "alpha_code": "CHEM",
+    "numeric_code": "2131L",
+    "title": "Organic Chemistry I Laboratory",
+    "description": "Laboratory investigations into the physical and chemical properties of organic compounds. Students may attempt CHEM 2131L a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-chem-2132",
+    "alpha_code": "CHEM",
+    "numeric_code": "2132",
+    "title": "Organic Chemistry II",
+    "description": "Continuation of CHEM 2131 . Students may attempt CHEM 2132 a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade.< Three lecture hours and one Problem Session hour per week./p>",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-chem-2132l",
+    "alpha_code": "CHEM",
+    "numeric_code": "2132L",
+    "title": "Organic Chemistry II Laboratory",
+    "description": "Continuation of CHEM 2131L . Students may attempt CHEM 2132L a total of three times. Withdrawing from the course after the Add/Drop deadline constitutes an attempt as does receiving any letter grade. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-chem-4165",
+    "alpha_code": "CHEM",
+    "numeric_code": "4165",
+    "title": "Principles of Biochemistry I",
+    "description": "A study of the structures, properties, and functions of biological molecules, bioenergetics of biological reactions, and enzyme catalysis, with particular emphasis on the underlying chemical principles, including thermodynamics and kinetics.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-hcai-1100",
+    "alpha_code": "HCAI",
+    "numeric_code": "1100",
+    "title": "AI Fundamentals and Literacy for All",
+    "description": "Builds essential AI literacy by teaching students to critically evaluate, communicate, and collaborate effectively with AI technologies across personal, academic, and professional contexts. Students will explore fundamental concepts of artificial intelligence, focusing on how to interact with Generative AI tools through responsible use practices. The curriculum emphasizes the analysis of critical socio-technical issues, including privacy, algorithmic bias, data security, and the impact of automation on society. Ultimately, participants will be equipped to critically evaluate the advantages and limitations of applying AI systems within diverse interdisciplinary environments.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-itai-3155",
+    "alpha_code": "ITAI",
+    "numeric_code": "3155",
+    "title": "Artificial Intelligence Systems Projects",
+    "description": "Students will apply artificial intelligence (AI) concepts and techniques to real-world problems through projects. The course emphasizes the use of AI, in particular, generative models, across all phases of the software development lifecycle. Students will learn how to integrate AI tools to support requirements analysis, design, coding, testing, documentation, and maintenance, with particular emphasis on prompt engineering and the practical evaluation of AI-assisted development workflows. Working in teams, students will deploy modern AI techniques to build AI-driven software prototypes.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-math-2165",
+    "alpha_code": "MATH",
+    "numeric_code": "2165",
+    "title": "Introduction to Discrete Structures",
+    "description": "Propositions and truth tables, sets, permutations and combinations, relations and functions, lattices, and trees.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-phys-1101",
+    "alpha_code": "PHYS",
+    "numeric_code": "1101",
+    "title": "Introductory Physics I",
+    "description": "First semester of a two semester algebra-based introductory sequence in physics. Introduction to the fundamental principles of natural phenomena. Topics include: kinematics and dynamics of particles, momentum, work, energy, conservation laws, and mechanics of rigid bodies. Knowledge of basic algebra and trigonometry is needed.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-phys-1101l",
+    "alpha_code": "PHYS",
+    "numeric_code": "1101L",
+    "title": "Introductory Physics I Laboratory",
+    "description": "Laboratory investigations illustrating experimental techniques and fundamental principles of natural phenomena. Three laboratory hours each week. If a student has completed PHYS 2101L with grade of C or above in a previous semester, the student is exempted from taking PHYS 1101L. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-phys-1102",
+    "alpha_code": "PHYS",
+    "numeric_code": "1102",
+    "title": "Introductory Physics II",
+    "description": "Second semester of the algebra-based introductory sequence in physics. An introduction to topics in electromagnetism, optics, and nuclear physics. A knowledge of basic algebra and trigonometry is needed for this course.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-phys-1102l",
+    "alpha_code": "PHYS",
+    "numeric_code": "1102L",
+    "title": "Introductory Physics II Laboratory",
+    "description": "A continuation of PHYS 1101L . If a student has completed PHYS 2102L with grade of C or above in a previous semester, the student is exempted from taking PHYS 1102L. Three laboratory hours each week. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-phys-2101",
+    "alpha_code": "PHYS",
+    "numeric_code": "2101",
+    "title": "Physics for Science and Engineering I",
+    "description": "First semester of a two-semester calculus-based introductory sequence in general physics. Topics include: kinematics and dynamics of particles, momentum, work, energy, conservation laws, simple harmonic motion, and mechanics of rigid bodies.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-phys-2101l",
+    "alpha_code": "PHYS",
+    "numeric_code": "2101L",
+    "title": "Physics for Science and Engineering I Laboratory",
+    "description": "Experiments selected from motion on an inclined plane, circular motion, momentum and energy in collisions, torques, and conservation laws. Use of the computer for organizing, graphing and analyzing data. If a student has completed PHYS 1101L with grade of C or above in a previous semester, the student is exempted from taking PHYS 2101L. Two laboratory hours each week. Three contact hours.",
+    "credit_hours": 1
+  },
+  {
+    "course_id": "c-phys-2102",
+    "alpha_code": "PHYS",
+    "numeric_code": "2102",
+    "title": "Physics for Science and Engineering II",
+    "description": "Second semester of the calculus-based introductory sequence in general physics. Topics include: electric charge, electric fields, and magnetic fields.",
+    "credit_hours": 3
+  },
+  {
+    "course_id": "c-phys-2102l",
+    "alpha_code": "PHYS",
+    "numeric_code": "2102L",
+    "title": "Physics for Science and Engineering II Laboratory",
+    "description": "A continuation of PHYS 2101L . Experiments selected from series and parallel circuits, RC circuits, EMF and terminal potential difference, electromagnets, and magnetic induction. If a student has completed PHYS 1102L with grade of C or above in a previous semester, the student is exempted from taking PHYS 2102L. Two laboratory hours each week. Three contact hours.",
+    "credit_hours": 1
   }
 ];
 
@@ -3410,6 +3734,222 @@ export const mockPrerequisites = [
   {
     "course_id": "c-itsc-4991",
     "required_course_id": "c-itsc-4155"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-binf-2111"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-math-1103"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-math-1120"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-110"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-stat-1220"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-stat-1221"
+  },
+  {
+    "course_id": "c-binf-3121",
+    "required_course_id": "c-112"
+  },
+  {
+    "course_id": "c-binf-3201",
+    "required_course_id": "c-biol-2120"
+  },
+  {
+    "course_id": "c-binf-4600",
+    "required_course_id": "c-binf-3101"
+  },
+  {
+    "course_id": "c-biol-2130",
+    "required_course_id": "c-biol-2120"
+  },
+  {
+    "course_id": "c-biol-2130",
+    "required_course_id": "c-biol-2120l"
+  },
+  {
+    "course_id": "c-biol-2130l",
+    "required_course_id": "c-biol-2120"
+  },
+  {
+    "course_id": "c-biol-2130l",
+    "required_course_id": "c-biol-2120l"
+  },
+  {
+    "course_id": "c-biol-3111",
+    "required_course_id": "c-biol-2120"
+  },
+  {
+    "course_id": "c-biol-3111",
+    "required_course_id": "c-biol-2130"
+  },
+  {
+    "course_id": "c-biol-3111",
+    "required_course_id": "c-chem-1252"
+  },
+  {
+    "course_id": "c-biol-3111",
+    "required_course_id": "c-chem-1252l"
+  },
+  {
+    "course_id": "c-biol-3166",
+    "required_course_id": "c-biol-2120"
+  },
+  {
+    "course_id": "c-biol-3166",
+    "required_course_id": "c-biol-2130"
+  },
+  {
+    "course_id": "c-biol-3166",
+    "required_course_id": "c-chem-1252"
+  },
+  {
+    "course_id": "c-biol-3166",
+    "required_course_id": "c-chem-1252l"
+  },
+  {
+    "course_id": "c-chem-1251",
+    "required_course_id": "c-math-1100"
+  },
+  {
+    "course_id": "c-chem-1251",
+    "required_course_id": "c-math-1101"
+  },
+  {
+    "course_id": "c-chem-1251l",
+    "required_course_id": "c-chem-1251"
+  },
+  {
+    "course_id": "c-chem-1252",
+    "required_course_id": "c-chem-1251"
+  },
+  {
+    "course_id": "c-chem-1252l",
+    "required_course_id": "c-chem-1251"
+  },
+  {
+    "course_id": "c-chem-1252l",
+    "required_course_id": "c-chem-1251l"
+  },
+  {
+    "course_id": "c-chem-2131",
+    "required_course_id": "c-chem-1251"
+  },
+  {
+    "course_id": "c-chem-2131",
+    "required_course_id": "c-chem-1252"
+  },
+  {
+    "course_id": "c-chem-2131l",
+    "required_course_id": "c-chem-1251"
+  },
+  {
+    "course_id": "c-chem-2131l",
+    "required_course_id": "c-chem-1251l"
+  },
+  {
+    "course_id": "c-chem-2131l",
+    "required_course_id": "c-chem-1252"
+  },
+  {
+    "course_id": "c-chem-2131l",
+    "required_course_id": "c-chem-1252l"
+  },
+  {
+    "course_id": "c-chem-2132",
+    "required_course_id": "c-chem-2131"
+  },
+  {
+    "course_id": "c-chem-2132l",
+    "required_course_id": "c-chem-2131l"
+  },
+  {
+    "course_id": "c-chem-4165",
+    "required_course_id": "c-chem-2132"
+  },
+  {
+    "course_id": "c-itai-3155",
+    "required_course_id": "c-itai-2153"
+  },
+  {
+    "course_id": "c-math-2165",
+    "required_course_id": "c-engr-1302"
+  },
+  {
+    "course_id": "c-math-2165",
+    "required_course_id": "c-101"
+  },
+  {
+    "course_id": "c-math-2165",
+    "required_course_id": "c-110"
+  },
+  {
+    "course_id": "c-phys-1101",
+    "required_course_id": "c-math-1100"
+  },
+  {
+    "course_id": "c-phys-1101",
+    "required_course_id": "c-math-1101"
+  },
+  {
+    "course_id": "c-phys-1101",
+    "required_course_id": "c-math-1103"
+  },
+  {
+    "course_id": "c-phys-1101",
+    "required_course_id": "c-math-1120"
+  },
+  {
+    "course_id": "c-phys-1101",
+    "required_course_id": "c-110"
+  },
+  {
+    "course_id": "c-phys-1101l",
+    "required_course_id": "c-phys-1101"
+  },
+  {
+    "course_id": "c-phys-1102",
+    "required_course_id": "c-phys-1101"
+  },
+  {
+    "course_id": "c-phys-1102l",
+    "required_course_id": "c-phys-1101l"
+  },
+  {
+    "course_id": "c-phys-1102l",
+    "required_course_id": "c-phys-2101l"
+  },
+  {
+    "course_id": "c-phys-2101",
+    "required_course_id": "c-110"
+  },
+  {
+    "course_id": "c-phys-2101l",
+    "required_course_id": "c-phys-2101"
+  },
+  {
+    "course_id": "c-phys-2102",
+    "required_course_id": "c-phys-2101"
+  },
+  {
+    "course_id": "c-phys-2102l",
+    "required_course_id": "c-phys-2101l"
+  },
+  {
+    "course_id": "c-phys-2102l",
+    "required_course_id": "c-phys-1101l"
   }
 ];
 
@@ -3417,44 +3957,138 @@ export const mockMajors = [
   {
     "major_id": "m-cs-bs",
     "alpha_code": "ITSC",
-    "title": "Computer Science",
+    "title": "Computer Science (Major Core)",
     "type": "BS",
-    "description": "Prepares students for rigorous technical careers in software development, cloud systems, algorithm engineering, and graduate computing research."
+    "description": "Shared major core required across all B.S. in Computer Science concentrations: Core Computing (ITSC 1212, 1213, 1600/2600, 2175/MATH 2165, 2181, 2214, 3146, 3155, 3688), Calculus I & II (MATH 1241, 1242), Linear Algebra (MATH 2164), and Probability & Statistics (STAT 2122), plus 15 credit hours outside computing and a capstone."
   },
   {
     "major_id": "m-cs-ba",
     "alpha_code": "ITSC",
-    "title": "Computer Science",
+    "title": "Computer Science (Major Core)",
     "type": "BA",
-    "description": "Combines computational thinking and programming foundations with interdisciplinary flexibility for dual majors and applied computing roles."
+    "description": "Shared core courses across standard B.A. in Computer Science concentrations: Core Computing (ITSC 1212, 1213, 1600/2600, 2175/MATH 2165, 2214, 3688), paired with General Education Calculus (MATH 1120) and Statistics (STAT 1222). Note: Pre-medical Bioinformatics substitutes ITSC 3688 and allows MATH 2164 or STAT 2122 for ITSC 2175."
   },
   {
-    "major_id": "m-ds-bs",
+    "major_id": "m-cs-bs-ai",
     "alpha_code": "ITSC",
-    "title": "Data Science",
+    "title": "Computer Science: AI, Robotics, and Gaming",
     "type": "BS",
-    "description": "Focuses on statistical modeling, large-scale data engineering, machine learning pipelines, and computational intelligence."
+    "description": "Concentration-specific requirements for Computer Science (B.S.): select 1 required foundation course from ITCS 3153 (Intro to AI) or ITCS 3156 (Intro to ML), plus 4 concentration electives (12 cr) in AI, graphics, robotics, vision, or game development and 2 CCI technical electives (6 cr), in addition to the B.S. Major Core."
+  },
+  {
+    "major_id": "m-cs-bs-bio",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Bioinformatics",
+    "type": "BS",
+    "description": "Concentration-specific required courses for Bioinformatics (B.S.), in addition to the B.S. Major Core, plus 3 Bioinformatics concentration electives (one statistics/mining course, one law/business course, and one algorithms/genomics course)."
+  },
+  {
+    "major_id": "m-cs-bs-cyber",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Cybersecurity",
+    "type": "BS",
+    "description": "Concentration-specific required courses for Cybersecurity (B.S.), in addition to the B.S. Major Core, plus 1 required security option (ITIS 4250, 4214, or 4261) and 1 upper-division CCI technical elective (3 cr)."
+  },
+  {
+    "major_id": "m-cs-bs-ds",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Data Science",
+    "type": "BS",
+    "description": "Concentration-specific required courses for Data Science (B.S.), in addition to the B.S. Major Core, plus 3 concentration electives (9 cr) in ML, cloud analytics, visualization, or NLP and 2 CCI technical electives (6 cr)."
+  },
+  {
+    "major_id": "m-cs-bs-sys",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Systems and Networks",
+    "type": "BS",
+    "description": "Concentration-specific requirements for Systems and Networks (B.S.), in addition to the B.S. Major Core: select 5 courses (15 cr) from the concentration elective pool (OS, networks, cloud, compilers, parallel computing, security, database) and 2 CCI technical electives (6 cr)."
+  },
+  {
+    "major_id": "m-cs-bs-web",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Web/Mobile Development and Software Engineering",
+    "type": "BS",
+    "description": "Concentration-specific required courses for Web/Mobile Development and Software Engineering (B.S.), in addition to the B.S. Major Core, plus 3 concentration electives (9 cr) across OO systems, HCI/prototyping, testing, backend, or mobile and 2 CCI technical electives (6 cr)."
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: AI-Assisted Software Engineering",
+    "type": "BA",
+    "description": "Concentration-specific required courses and Advanced Statistics (STAT 2223) for AI-Assisted Software Engineering (B.A.), in addition to the B.A. Major Core, plus an optional 1-semester technical elective if not completing a 2-semester capstone."
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Bioinformatics",
+    "type": "BA",
+    "description": "Concentration-specific required courses, Advanced Statistics (BINF 3121), and related Biology/Chemistry sciences for Bioinformatics (B.A.), in addition to the B.A. Major Core, plus 3 Bioinformatics concentration electives."
+  },
+  {
+    "major_id": "m-cs-ba-hci",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Human-Computer Interaction",
+    "type": "BA",
+    "description": "Concentration-specific required courses and Advanced Statistics (STAT 2223) for Human-Computer Interaction (B.A.), in addition to the B.A. Major Core, plus 2 HCI electives (6 cr) and 3 CCI technical electives (9 cr)."
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Information Technology",
+    "type": "BA",
+    "description": "Concentration-specific required courses and Advanced Statistics (STAT 2223) for Information Technology (B.A.), in addition to the B.A. Major Core, plus 6 upper-division CCI technical electives (18 cr)."
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "alpha_code": "ITSC",
+    "title": "Computer Science: Pre-medical Bioinformatics",
+    "type": "BA",
+    "description": "Concentration-specific required courses, Bioinformatics Statistics (BINF 3121), and Medical Preparation sciences for Pre-medical Bioinformatics (B.A.), plus a full Physics sequence (PHYS 1101/L-1102/L or PHYS 2101/L-2102/L) and upper-division BINF electives. Uses ITSC 1212, 1213, 2214, and 1600/2600 from the Major Core."
   }
 ];
 
 export const mockMinors = [
   {
-    "minor_id": "min-se",
+    "minor_id": "min-ai-sys",
+    "alpha_code": "ITAI",
+    "title": "AI Systems Development",
+    "description": "Minor in AI Systems Development (17+ cr): required core programming (ITSC 1212, ITSC 1213) and project capstone (ITAI 3155), plus 6 credit hours from HCAI 1100, ITCS 3153, and ITAI 2153."
+  },
+  {
+    "minor_id": "min-binf",
+    "alpha_code": "BINF",
+    "title": "Bioinformatics and Genomics",
+    "description": "Minor in Bioinformatics and Genomics (15-16 cr): required foundational BINF sequence plus 1 quantitative elective (BINF 3121 or BINF 4211)."
+  },
+  {
+    "minor_id": "min-ds",
     "alpha_code": "ITSC",
-    "title": "Software Engineering",
-    "description": "Concentrated coursework in software lifecycle management, system architecture, team engineering, and full-stack implementation."
+    "title": "Data Science",
+    "description": "Minor in Data Science (17+ cr): required computing sequence (ITSC 1212, 1213, 2214) plus 2 concentration electives from ITCS 3162, ITCS 3190, or ITSC 3160."
   },
   {
-    "minor_id": "min-sec",
+    "minor_id": "min-hcd",
     "alpha_code": "ITIS",
-    "title": "Cyber Security",
-    "description": "Foundations of computer security, threat vulnerability analysis, network defense, and applied cryptography."
+    "title": "Human-Centered Design",
+    "description": "Minor in Human-Centered Design (15 cr): required design foundation (ITSC 1110, ITIS 3130, ITIS 4350) plus 2 upper-division HCI electives."
   },
   {
-    "minor_id": "min-math",
-    "alpha_code": "MATH",
-    "title": "Mathematics",
-    "description": "Core analytical training in calculus, linear structures, discrete mathematical systems, and quantitative modeling."
+    "minor_id": "min-ip",
+    "alpha_code": "ITSC",
+    "title": "Interactive Programming",
+    "description": "Minor in Interactive Programming (18 cr): required programming core (ITSC 1212, 1213, 2214) plus 1 HCI course (ITIS 3130 or 4350) and 1 web/mobile course (ITIS 3135 or 4180)."
+  },
+  {
+    "minor_id": "min-sd",
+    "alpha_code": "ITSC",
+    "title": "Software Development",
+    "description": "Minor in Software Development (18 cr): required software engineering sequence (ITSC 1212, 1213, 2214, ITSC 3155) plus 1 upper-division development elective."
+  },
+  {
+    "minor_id": "min-ss",
+    "alpha_code": "ITSC",
+    "title": "Software Systems",
+    "description": "Minor in Software Systems (17+ cr): required computing sequence (ITSC 1212, 1213, 2214) plus 2 systems electives from ITCS 3166, ITCS 4145, ITSC 3155, or ITSC 3160."
   }
 ];
 
@@ -3469,7 +4103,15 @@ export const mockMajorRequirements = [
   },
   {
     "major_id": "m-cs-bs",
+    "course_id": "c-itsc-1600"
+  },
+  {
+    "major_id": "m-cs-bs",
     "course_id": "c-103"
+  },
+  {
+    "major_id": "m-cs-bs",
+    "course_id": "c-itsc-2181"
   },
   {
     "major_id": "m-cs-bs",
@@ -3477,11 +4119,15 @@ export const mockMajorRequirements = [
   },
   {
     "major_id": "m-cs-bs",
+    "course_id": "c-itsc-3146"
+  },
+  {
+    "major_id": "m-cs-bs",
     "course_id": "c-105"
   },
   {
     "major_id": "m-cs-bs",
-    "course_id": "c-106"
+    "course_id": "c-itsc-3688"
   },
   {
     "major_id": "m-cs-bs",
@@ -3493,6 +4139,10 @@ export const mockMajorRequirements = [
   },
   {
     "major_id": "m-cs-bs",
+    "course_id": "c-math-2164"
+  },
+  {
+    "major_id": "m-cs-bs",
     "course_id": "c-112"
   },
   {
@@ -3502,6 +4152,10 @@ export const mockMajorRequirements = [
   {
     "major_id": "m-cs-ba",
     "course_id": "c-102"
+  },
+  {
+    "major_id": "m-cs-ba",
+    "course_id": "c-itsc-1600"
   },
   {
     "major_id": "m-cs-ba",
@@ -3513,90 +4167,366 @@ export const mockMajorRequirements = [
   },
   {
     "major_id": "m-cs-ba",
+    "course_id": "c-itsc-3688"
+  },
+  {
+    "major_id": "m-cs-bs-bio",
+    "course_id": "c-binf-1101"
+  },
+  {
+    "major_id": "m-cs-bs-bio",
+    "course_id": "c-binf-2111"
+  },
+  {
+    "major_id": "m-cs-bs-bio",
+    "course_id": "c-binf-3101"
+  },
+  {
+    "major_id": "m-cs-bs-bio",
+    "course_id": "c-binf-4600"
+  },
+  {
+    "major_id": "m-cs-bs-cyber",
     "course_id": "c-itis-3135"
   },
   {
-    "major_id": "m-cs-ba",
-    "course_id": "c-110"
+    "major_id": "m-cs-bs-cyber",
+    "course_id": "c-109"
   },
   {
-    "major_id": "m-ds-bs",
-    "course_id": "c-101"
+    "major_id": "m-cs-bs-cyber",
+    "course_id": "c-itis-3246"
   },
   {
-    "major_id": "m-ds-bs",
-    "course_id": "c-102"
+    "major_id": "m-cs-bs-cyber",
+    "course_id": "c-itis-4221"
   },
   {
-    "major_id": "m-ds-bs",
-    "course_id": "c-104"
+    "major_id": "m-cs-bs-cyber",
+    "course_id": "c-itis-4260"
   },
   {
-    "major_id": "m-ds-bs",
+    "major_id": "m-cs-bs-cyber",
     "course_id": "c-itsc-3160"
   },
   {
-    "major_id": "m-ds-bs",
-    "course_id": "c-110"
+    "major_id": "m-cs-bs-ds",
+    "course_id": "c-itcs-3162"
   },
   {
-    "major_id": "m-ds-bs",
-    "course_id": "c-112"
+    "major_id": "m-cs-bs-ds",
+    "course_id": "c-itsc-3160"
+  },
+  {
+    "major_id": "m-cs-bs-web",
+    "course_id": "c-itis-3135"
+  },
+  {
+    "major_id": "m-cs-bs-web",
+    "course_id": "c-itis-3310"
+  },
+  {
+    "major_id": "m-cs-bs-web",
+    "course_id": "c-itis-4221"
+  },
+  {
+    "major_id": "m-cs-bs-web",
+    "course_id": "c-itsc-3160"
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "course_id": "c-itis-3135"
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "course_id": "c-itis-3310"
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "course_id": "c-itis-4164"
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "course_id": "c-itis-4166"
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "course_id": "c-itsc-3160"
+  },
+  {
+    "major_id": "m-cs-ba-aise",
+    "course_id": "c-stat-2223"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-binf-1101"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-binf-2111"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-binf-3101"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-binf-3121"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-binf-4600"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-biol-2120"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-biol-2130"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-biol-3111"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-biol-3166"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-chem-1251"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-chem-1251l"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-chem-1252"
+  },
+  {
+    "major_id": "m-cs-ba-bio",
+    "course_id": "c-chem-1252l"
+  },
+  {
+    "major_id": "m-cs-ba-hci",
+    "course_id": "c-itis-3130"
+  },
+  {
+    "major_id": "m-cs-ba-hci",
+    "course_id": "c-itis-3135"
+  },
+  {
+    "major_id": "m-cs-ba-hci",
+    "course_id": "c-itis-3140"
+  },
+  {
+    "major_id": "m-cs-ba-hci",
+    "course_id": "c-itis-4350"
+  },
+  {
+    "major_id": "m-cs-ba-hci",
+    "course_id": "c-stat-2223"
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "course_id": "c-itis-3130"
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "course_id": "c-itis-3135"
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "course_id": "c-109"
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "course_id": "c-itis-3300"
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "course_id": "c-itsc-3160"
+  },
+  {
+    "major_id": "m-cs-ba-it",
+    "course_id": "c-stat-2223"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-binf-1101"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-binf-2111"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-binf-3101"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-binf-3121"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-binf-3201"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-binf-4600"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-biol-2120"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-biol-2120l"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-biol-2130"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-biol-2130l"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-biol-3111"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-1251"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-1251l"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-1252"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-1252l"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-2131"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-2131l"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-2132"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-2132l"
+  },
+  {
+    "major_id": "m-cs-ba-premed",
+    "course_id": "c-chem-4165"
   }
 ];
 
 export const mockMinorRequirements = [
   {
-    "minor_id": "min-se",
+    "minor_id": "min-ai-sys",
+    "course_id": "c-itai-3155"
+  },
+  {
+    "minor_id": "min-ai-sys",
     "course_id": "c-101"
   },
   {
-    "minor_id": "min-se",
+    "minor_id": "min-ai-sys",
     "course_id": "c-102"
   },
   {
-    "minor_id": "min-se",
+    "minor_id": "min-binf",
+    "course_id": "c-binf-1101"
+  },
+  {
+    "minor_id": "min-binf",
+    "course_id": "c-binf-2111"
+  },
+  {
+    "minor_id": "min-binf",
+    "course_id": "c-binf-3101"
+  },
+  {
+    "minor_id": "min-binf",
+    "course_id": "c-binf-4600"
+  },
+  {
+    "minor_id": "min-ds",
+    "course_id": "c-101"
+  },
+  {
+    "minor_id": "min-ds",
+    "course_id": "c-102"
+  },
+  {
+    "minor_id": "min-ds",
     "course_id": "c-104"
   },
   {
-    "minor_id": "min-se",
-    "course_id": "c-105"
+    "minor_id": "min-hcd",
+    "course_id": "c-itis-3130"
   },
   {
-    "minor_id": "min-se",
-    "course_id": "c-itis-3135"
+    "minor_id": "min-hcd",
+    "course_id": "c-itis-4350"
   },
   {
-    "minor_id": "min-sec",
+    "minor_id": "min-hcd",
+    "course_id": "c-itsc-1110"
+  },
+  {
+    "minor_id": "min-ip",
     "course_id": "c-101"
   },
   {
-    "minor_id": "min-sec",
+    "minor_id": "min-ip",
     "course_id": "c-102"
   },
   {
-    "minor_id": "min-sec",
-    "course_id": "c-itsc-3160"
+    "minor_id": "min-ip",
+    "course_id": "c-104"
   },
   {
-    "minor_id": "min-sec",
-    "course_id": "c-109"
+    "minor_id": "min-sd",
+    "course_id": "c-101"
   },
   {
-    "minor_id": "min-math",
-    "course_id": "c-103"
+    "minor_id": "min-sd",
+    "course_id": "c-102"
   },
   {
-    "minor_id": "min-math",
-    "course_id": "c-110"
+    "minor_id": "min-sd",
+    "course_id": "c-104"
   },
   {
-    "minor_id": "min-math",
-    "course_id": "c-111"
+    "minor_id": "min-sd",
+    "course_id": "c-105"
   },
   {
-    "minor_id": "min-math",
-    "course_id": "c-112"
+    "minor_id": "min-ss",
+    "course_id": "c-101"
+  },
+  {
+    "minor_id": "min-ss",
+    "course_id": "c-102"
+  },
+  {
+    "minor_id": "min-ss",
+    "course_id": "c-104"
   }
 ];
 

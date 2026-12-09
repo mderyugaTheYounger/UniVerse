@@ -1182,58 +1182,66 @@ export default function CourseCatalogPage({
 
                     <p className="major-desc">{major.description}</p>
 
-                    <h4 style={{ color: 'var(--niner-green)', marginBottom: '8px' }}>
-                      Required Core Courses ({reqCourses.length} courses &bull; {totalCredits}{' '}
-                      credit hours)
-                    </h4>
+                    {reqCourses.length > 0 ? (
+                      <>
+                        <h4 style={{ color: 'var(--niner-green)', marginBottom: '8px' }}>
+                          Required Core Courses ({reqCourses.length} courses &bull; {totalCredits}{' '}
+                          credit hours)
+                        </h4>
 
-                    <div className="requirements-table-wrap">
-                      <table className="catalog-table">
-                        <thead>
-                          <tr>
-                            <th>Course Code</th>
-                            <th>Title</th>
-                            <th>Credits</th>
-                            <th>Prerequisites</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {reqCourses.map((rc) => {
-                            const prereqs = prereqCoursesById[rc.course_id] ?? [];
-                            return (
-                              <tr key={rc.course_id}>
-                                <td>
-                                  <strong>
-                                    {rc.alpha_code} {rc.numeric_code}
-                                  </strong>
-                                </td>
-                                <td>{rc.title}</td>
-                                <td>{rc.credit_hours} hrs</td>
-                                <td>
-                                  {prereqs.length > 0 ? (
-                                    prereqs.map((p) => (
-                                      <span
-                                        key={p.course_id}
-                                        className="course-prereq-tag"
-                                        style={{ marginRight: '4px' }}
-                                      >
-                                        {p.alpha_code} {p.numeric_code}
-                                      </span>
-                                    ))
-                                  ) : (
-                                    <span style={{ color: 'var(--text-muted)' }}>None</span>
-                                  )}
-                                </td>
-                                <td>
-                                  <span className="course-major-tag">Degree Core</span>
-                                </td>
+                        <div className="requirements-table-wrap">
+                          <table className="catalog-table">
+                            <thead>
+                              <tr>
+                                <th>Course Code</th>
+                                <th>Title</th>
+                                <th>Credits</th>
+                                <th>Prerequisites</th>
+                                <th>Status</th>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                            </thead>
+                            <tbody>
+                              {reqCourses.map((rc) => {
+                                const prereqs = prereqCoursesById[rc.course_id] ?? [];
+                                return (
+                                  <tr key={rc.course_id}>
+                                    <td>
+                                      <strong>
+                                        {rc.alpha_code} {rc.numeric_code}
+                                      </strong>
+                                    </td>
+                                    <td>{rc.title}</td>
+                                    <td>{rc.credit_hours} hrs</td>
+                                    <td>
+                                      {prereqs.length > 0 ? (
+                                        prereqs.map((p) => (
+                                          <span
+                                            key={p.course_id}
+                                            className="course-prereq-tag"
+                                            style={{ marginRight: '4px' }}
+                                          >
+                                            {p.alpha_code} {p.numeric_code}
+                                          </span>
+                                        ))
+                                      ) : (
+                                        <span style={{ color: 'var(--text-muted)' }}>None</span>
+                                      )}
+                                    </td>
+                                    <td>
+                                      <span className="course-major-tag">Degree Core</span>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    ) : (
+                      <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: 0 }}>
+                        Concentration coursework is chosen from elective options (see description above) in addition to the Computer Science Major Core.
+                      </p>
+                    )}
                   </article>
                 );
               })
