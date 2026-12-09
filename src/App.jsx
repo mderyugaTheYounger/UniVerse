@@ -173,6 +173,7 @@ export default function App() {
               currentUser={currentUser}
               isSeekingRoommate={isSeekingRoommate}
               onNavigateToLanding={() => navigate('/')}
+              onNavigateToMap={() => navigate('/map')}
               onNavigateToRoommates={navigateToRoommates}
               onNavigateToProfile={() => navigate('/profile')}
               onNavigateToSignIn={() => navigate('/signin')}
@@ -190,6 +191,7 @@ export default function App() {
               isSeekingRoommate={isSeekingRoommate}
               onNavigateToLanding={() => navigate('/')}
               onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToMap={() => navigate('/map')}
               onNavigateToProfile={() => navigate('/profile')}
               onNavigateToSignIn={() => navigate('/signin')}
               onNavigateToForum={() => navigate('/forum')}
@@ -203,7 +205,13 @@ export default function App() {
             <HousingMap
               onNavigateBack={() => navigate('/')}
               currentUser={currentUser}
+              isSeekingRoommate={isSeekingRoommate}
+              onNavigateToCatalog={() => navigate('/catalog')}
+              onNavigateToRoommates={navigateToRoommates}
+              onNavigateToForum={() => navigate('/forum')}
+              onNavigateToProfile={() => navigate('/profile')}
               onNavigateToSignIn={() => navigate('/signin')}
+              onLogout={handleLogout}
             />
           )}
         />

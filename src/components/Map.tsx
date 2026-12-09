@@ -129,10 +129,26 @@ type PlaceFilter = 'all' | 'gold' | 'green' | 'housing' | 'food';
 export interface HousingMapProps {
   onNavigateBack?: () => void;
   currentUser?: AppUser | null;
+  isSeekingRoommate?: boolean;
+  onNavigateToCatalog?: () => void;
+  onNavigateToRoommates?: () => void;
+  onNavigateToForum?: () => void;
+  onNavigateToProfile?: () => void;
   onNavigateToSignIn?: () => void;
+  onLogout?: () => void;
 }
 
-export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSignIn }: HousingMapProps) {
+export default function HousingMap({
+  onNavigateBack,
+  currentUser,
+  isSeekingRoommate,
+  onNavigateToCatalog,
+  onNavigateToRoommates,
+  onNavigateToForum,
+  onNavigateToProfile,
+  onNavigateToSignIn,
+  onLogout,
+}: HousingMapProps) {
   const [radiusMiles, setRadiusMiles] = useState(5);
   const [filterType, setFilterType] = useState<PlaceFilter>('all');
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
@@ -202,13 +218,55 @@ export default function HousingMap({ onNavigateBack, currentUser, onNavigateToSi
   return (
     <main className="map-page">
       <header style={{ marginBottom: '16px' }}>
-        <button
-          type="button"
-          onClick={onNavigateBack}
-          style={{ marginBottom: '8px', cursor: 'pointer' }}
-        >
-          &larr; Back to Home
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+          <button
+            type="button"
+            onClick={onNavigateBack}
+            style={{ cursor: 'pointer' }}
+          >
+            &larr; Back to Home
+          </button>
+          <nav aria-label="Map Navigation" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            {onNavigateToCatalog && (
+              <button type="button" onClick={onNavigateToCatalog}>
+                Course Catalog
+              </button>
+            )}
+            <button type="button" aria-current="page" style={{ background: '#005035', color: '#fff', borderColor: '#005035' }}>
+              Housing Map
+            </button>
+            {isSeekingRoommate !== false && onNavigateToRoommates && (
+              <button type="button" onClick={onNavigateToRoommates}>
+                Roommate Finder
+              </button>
+            )}
+            {onNavigateToForum && (
+              <button type="button" onClick={onNavigateToForum}>
+                Forum
+              </button>
+            )}
+            {currentUser ? (
+              <>
+                {onNavigateToProfile && (
+                  <button type="button" onClick={onNavigateToProfile}>
+                    {currentUser.fullName || currentUser.email || 'Profile'}
+                  </button>
+                )}
+                {onLogout && (
+                  <button type="button" onClick={onLogout}>
+                    Sign Out
+                  </button>
+                )}
+              </>
+            ) : (
+              onNavigateToSignIn && (
+                <button type="button" onClick={onNavigateToSignIn}>
+                  Sign In
+                </button>
+              )
+            )}
+          </nav>
+        </div>
         <h1 data-page-title tabIndex={-1}>UniVerse Campus, Housing &amp; Food Explorer</h1>
         <p>Curated off-campus living and dining hubs within {milesLabel(radiusMiles)} of UNC Charlotte.</p>
       </header>

@@ -340,6 +340,7 @@ export default function CourseCatalogPage({
   isSeekingRoommate,
   onNavigateToLanding,
   onNavigateToRoommates,
+  onNavigateToMap,
   onNavigateToProfile,
   onNavigateToSignIn,
   onNavigateToForum,
@@ -841,6 +842,11 @@ export default function CourseCatalogPage({
           >
             Course Catalog
           </button>
+          {onNavigateToMap && (
+            <button type="button" className="catalog-nav-link" onClick={onNavigateToMap}>
+              Housing Map
+            </button>
+          )}
           {isSeekingRoommate !== false && onNavigateToRoommates && (
             <button type="button" className="catalog-nav-link" onClick={onNavigateToRoommates}>
               Roommate Finder

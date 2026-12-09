@@ -8,11 +8,12 @@ import { createServer } from 'vite';
 test('landing, login, course catalog, profile guest gate, and legal pages render accessible structure', async (t) => {
   const vite = await createServer({ configFile: './vite.config.js', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   t.after(() => vite.close());
-  const [landingModule, loginModule, catalogModule, forumModule, profileModule, legalModule] = await Promise.all([
+  const [landingModule, loginModule, catalogModule, forumModule, roommateModule, profileModule, legalModule] = await Promise.all([
     vite.ssrLoadModule('/src/components/LandingPage.jsx'),
     vite.ssrLoadModule('/src/components/LoginPage.jsx'),
     vite.ssrLoadModule('/src/components/CourseCatalogPage.jsx'),
     vite.ssrLoadModule('/src/components/ForumPage.jsx'),
+    vite.ssrLoadModule('/src/components/RoommateFinderPage.tsx'),
     vite.ssrLoadModule('/src/components/ProfilePage.jsx'),
     vite.ssrLoadModule('/src/components/LegalLinks.jsx'),
   ]);
@@ -20,6 +21,7 @@ test('landing, login, course catalog, profile guest gate, and legal pages render
   const LoginPage = loginModule.default;
   const CourseCatalogPage = catalogModule.default;
   const ForumPage = forumModule.default;
+  const RoommateFinderPage = roommateModule.default;
   const ProfilePage = profileModule.default;
   const { LegalPage } = legalModule;
 
@@ -27,18 +29,42 @@ test('landing, login, course catalog, profile guest gate, and legal pages render
   assert.match(landing, /<main>/);
   assert.match(landing, /<h1[^>]*>UniVerse<\/h1>/);
   assert.match(landing, /aria-label="Main Navigation"/);
+  assert.match(landing, />Get Started</);
+  assert.doesNotMatch(landing, /View Housing Map/);
+
+  const landingSignedIn = renderToStaticMarkup(
+    React.createElement(LandingPage, { currentUser: { user_id: 1, email: 'a@charlotte.edu' } })
+  );
+  assert.match(landingSignedIn, />Go to Your Profile</);
+  assert.doesNotMatch(landingSignedIn, />View Housing Map</);
 
   const login = renderToStaticMarkup(React.createElement(LoginPage, {}));
   assert.match(login, /<h1[^>]*>Sign In<\/h1>/);
   assert.match(login, /role="alert"/);
   assert.match(login, /Go to Sign Up/);
 
-  const catalog = renderToStaticMarkup(React.createElement(CourseCatalogPage, {}));
+  const catalog = renderToStaticMarkup(
+    React.createElement(CourseCatalogPage, { onNavigateToMap: () => {}, onNavigateToForum: () => {} })
+  );
   assert.match(catalog, /<main/);
   assert.match(catalog, /Course Catalog/);
+  assert.match(catalog, />Housing Map</);
 
-  const forum = renderToStaticMarkup(React.createElement(ForumPage, {}));
+  const roommates = renderToStaticMarkup(
+    React.createElement(RoommateFinderPage, {
+      isSeekingRoommate: true,
+      onNavigateToMap: () => {},
+      onNavigateToForum: () => {},
+    })
+  );
+  assert.match(roommates, /Roommate Finder/);
+  assert.match(roommates, />Housing Map</);
+
+  const forum = renderToStaticMarkup(
+    React.createElement(ForumPage, { onNavigateToMap: () => {}, onNavigateToCatalog: () => {} })
+  );
   assert.match(forum, /Course Plans/);
+  assert.match(forum, />Housing Map</);
 
   const guestProfile = renderToStaticMarkup(
     React.createElement(ProfilePage, { currentUser: null, onNavigateToSignIn: () => {} })
