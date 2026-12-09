@@ -37,6 +37,7 @@ import {
   getReviewsByTarget,
   getReviewSummaries,
 } from '../../src/database/forumDB.ts';
+import { getDisplayNamesByIds } from '../../src/database/userDB.ts';
 
 // ---------------------------------------------------------------------------
 // Limits, from src/database/init/002_forum_schema.sql
@@ -312,6 +313,7 @@ function createMemoryStores(inMemoryReviews) {
 /**
  * @param {{
  *   forumDb?: import('kysely').Kysely<any> | null,
+ *   userDb?: import('kysely').Kysely<any> | null,
  *   authenticateToken: import('express').RequestHandler,
  *   optionalAuth?: import('express').RequestHandler | null,
  *   allowMemoryFallback?: boolean,
@@ -320,6 +322,7 @@ function createMemoryStores(inMemoryReviews) {
  */
 export function createForumRouter({
   forumDb = null,
+  userDb = null,
   authenticateToken,
   optionalAuth = null,
   allowMemoryFallback = false,
@@ -328,6 +331,23 @@ export function createForumRouter({
   const router = Router();
   const store = createMemoryStores(inMemoryReviews);
   const readsPlanDetail = optionalAuth ? [optionalAuth] : [];
+
+  async function withAuthorNames(plans) {
+    if (!plans.length) return [];
+    const userIds = [...new Set(plans.map((p) => p.user_id).filter((id) => typeof id === 'number'))];
+    let nameMap = new Map();
+    if (userDb && userIds.length > 0) {
+      try {
+        nameMap = await getDisplayNamesByIds(userDb, userIds);
+      } catch (err) {
+        console.warn('[forum] getDisplayNamesByIds failed:', err.message);
+      }
+    }
+    return plans.map((p) => ({
+      ...p,
+      authorName: nameMap.get(p.user_id) ?? p.authorName ?? 'Student',
+    }));
+  }
 
   // -------------------------------------------------------------------------
   // Posted course plans
@@ -340,14 +360,22 @@ export function createForumRouter({
 
     if (forumDb) {
       const plan = await createPostedCoursePlan(forumDb, payload);
-      return res.status(201).json({ success: true, plan });
+      const [enriched] = await withAuthorNames([plan]);
+      return res.status(201).json({ success: true, plan: enriched });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
     const now = new Date().toISOString();
-    const plan = { ...payload, plan_id: store.nextPlanId++, created_at: now, updated_at: now };
+    const plan = {
+      ...payload,
+      authorName: req.user?.displayName,
+      plan_id: store.nextPlanId++,
+      created_at: now,
+      updated_at: now,
+    };
     store.coursePlans.push(plan);
-    return res.status(201).json({ success: true, plan });
+    const [enriched] = await withAuthorNames([plan]);
+    return res.status(201).json({ success: true, plan: enriched });
   });
 
   router.get('/api/course-plans/posts', async (req, res) => {
@@ -362,7 +390,8 @@ export function createForumRouter({
         'course_plan',
         result.plans.map((plan) => String(plan.plan_id))
       );
-      const plans = result.plans.map((plan) => {
+      const enrichedPlans = await withAuthorNames(result.plans);
+      const plans = enrichedPlans.map((plan) => {
         const summary = summaries.get(String(plan.plan_id));
         return {
           ...plan,
@@ -376,7 +405,7 @@ export function createForumRouter({
 
     const publicPlans = store.coursePlans.filter((p) => p.is_public);
     const filtered = major_id ? publicPlans.filter((p) => p.major_id === major_id) : publicPlans;
-    const page = filtered.slice(offset, offset + limit);
+    const page = await withAuthorNames(filtered.slice(offset, offset + limit));
     const withSummaries = page.map((plan) => {
       const planReviews = store.reviews.filter(
         (r) => r.target_type === 'course_plan' && r.target_id === String(plan.plan_id)
@@ -398,8 +427,9 @@ export function createForumRouter({
       if (!plan.is_public && plan.user_id !== callerId) {
         return res.status(404).json({ error: 'Course plan not found.' });
       }
+      const [enrichedPlan] = await withAuthorNames([plan]);
       const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
-      return res.json({ plan, reviews });
+      return res.json({ plan: enrichedPlan, reviews });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
@@ -408,10 +438,11 @@ export function createForumRouter({
     if (!plan.is_public && plan.user_id !== callerId) {
       return res.status(404).json({ error: 'Course plan not found.' });
     }
+    const [enrichedPlan] = await withAuthorNames([plan]);
     const reviews = store.reviews.filter(
       (r) => r.target_type === 'course_plan' && r.target_id === String(planId)
     );
-    return res.json({ plan, reviews });
+    return res.json({ plan: enrichedPlan, reviews });
   });
 
   router.delete('/api/course-plans/posts/:id', authenticateToken, async (req, res) => {

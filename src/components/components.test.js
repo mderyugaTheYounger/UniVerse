@@ -7,14 +7,16 @@ import { createServer } from 'vite';
 test('landing, login, and course catalog render their primary accessible structure', async (t) => {
   const vite = await createServer({ configFile: './vite.config.js', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   t.after(() => vite.close());
-  const [landingModule, loginModule, catalogModule] = await Promise.all([
+  const [landingModule, loginModule, catalogModule, forumModule] = await Promise.all([
     vite.ssrLoadModule('/src/components/LandingPage.jsx'),
     vite.ssrLoadModule('/src/components/LoginPage.jsx'),
     vite.ssrLoadModule('/src/components/CourseCatalogPage.jsx'),
+    vite.ssrLoadModule('/src/components/ForumPage.jsx'),
   ]);
   const LandingPage = landingModule.default;
   const LoginPage = loginModule.default;
   const CourseCatalogPage = catalogModule.default;
+  const ForumPage = forumModule.default;
 
   const landing = renderToStaticMarkup(React.createElement(LandingPage, {}));
   assert.match(landing, /<main>/);
@@ -29,4 +31,7 @@ test('landing, login, and course catalog render their primary accessible structu
   const catalog = renderToStaticMarkup(React.createElement(CourseCatalogPage, {}));
   assert.match(catalog, /<main/);
   assert.match(catalog, /Course Catalog/);
+
+  const forum = renderToStaticMarkup(React.createElement(ForumPage, {}));
+  assert.match(forum, /Course Plans/);
 });

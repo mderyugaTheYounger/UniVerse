@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import './CourseCatalogPage.css';
 import PrereqTreeViewer from './PrereqTreeViewer';
 import CourseReviewsPanel from './CourseReviewsPanel';
+import CoursePlanPublishModal from './CoursePlanPublishModal';
 import { apiJson } from '../api/http';
 import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import {
@@ -1300,10 +1301,12 @@ export default function CourseCatalogPage({
             setPlanYears={setPlanYears}
             planLoading={planLoading}
             courseMap={courseMap}
+            majors={majorsData.map((m) => m.major)}
             prerequisiteEdges={prerequisiteEdges}
             onMove={handleMovePlanEntry}
             onRemove={handleRemovePlanEntry}
             onNavigateToSignIn={onNavigateToSignIn}
+            onNavigateToForum={onNavigateToForum}
           />
         )}
       </main>
@@ -1648,12 +1651,15 @@ function SavedPlansView({
   setPlanYears,
   planLoading,
   courseMap,
+  majors,
   prerequisiteEdges,
   onMove,
   onRemove,
   onNavigateToSignIn,
+  onNavigateToForum,
 }) {
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [showPublishModal, setShowPublishModal] = useState(false);
   const [planYearsDraft, setPlanYearsDraft] = useState(String(planYears));
 
   const commitPlanYears = () => {
@@ -1715,6 +1721,15 @@ function SavedPlansView({
           </p>
         </div>
         <div className="plan-header-controls">
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={planEntries.length === 0}
+            title={planEntries.length === 0 ? 'Add courses to your plan before sharing' : 'Share your plan for community review'}
+            onClick={() => setShowPublishModal(true)}
+          >
+            Share Plan
+          </button>
           <label className="plan-years-label" htmlFor="plan-years-input">
             Years shown:
           </label>
@@ -1858,6 +1873,15 @@ function SavedPlansView({
           currentUser={currentUser}
           onNavigateToSignIn={onNavigateToSignIn}
           onDismiss={() => setSelectedCourse(null)}
+        />
+      )}
+
+      {showPublishModal && (
+        <CoursePlanPublishModal
+          planEntries={planEntries}
+          majors={majors}
+          onNavigateToForum={onNavigateToForum}
+          onDismiss={() => setShowPublishModal(false)}
         />
       )}
     </section>

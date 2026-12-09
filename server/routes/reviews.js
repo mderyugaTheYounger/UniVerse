@@ -25,6 +25,7 @@ import {
   getReviewsByTarget,
   getReviewSummary,
   getRecentReviews,
+  getPostedCoursePlanById,
   PUBLIC_REVIEW_TARGET_TYPES,
   getReviewById,
   updateReview,
@@ -261,6 +262,16 @@ export function createReviewsRouter({
     const viewerUserId = getCurrentUserId(req);
 
     if (forumDb) {
+      if (rawType === 'course_plan') {
+        const planId = Number(targetId);
+        if (!Number.isInteger(planId) || planId <= 0) {
+          return res.status(404).json({ error: 'Course plan not found.' });
+        }
+        const plan = await getPostedCoursePlanById(forumDb, planId);
+        if (!plan || (!plan.is_public && plan.user_id !== viewerUserId)) {
+          return res.status(404).json({ error: 'Course plan not found.' });
+        }
+      }
       const { reviews, total } = await getReviewsByTarget(forumDb, rawType, targetId, lim, off);
       const summary = await getReviewSummary(forumDb, rawType, targetId);
       return res.json({ reviews: await withReviewerNames(reviews, viewerUserId), total, summary });
@@ -388,6 +399,16 @@ export function createReviewsRouter({
     const payload = { user_id: userId, ...validation.data };
 
     if (forumDb) {
+      if (payload.target_type === 'course_plan') {
+        const planId = Number(payload.target_id);
+        if (!Number.isInteger(planId) || planId <= 0) {
+          return res.status(404).json({ error: 'Course plan not found.' });
+        }
+        const plan = await getPostedCoursePlanById(forumDb, planId);
+        if (!plan || (!plan.is_public && plan.user_id !== userId)) {
+          return res.status(404).json({ error: 'Course plan not found.' });
+        }
+      }
       try {
         const review = await createReview(forumDb, payload);
         const [enriched] = await withReviewerNames([review], userId);

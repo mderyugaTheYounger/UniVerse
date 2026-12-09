@@ -11,6 +11,7 @@ import { apiJson } from '../api/http';
 import { FORUM_TABS, loadTargetLabels, describeTarget, recentReviewsUrl } from '../api/forumTargets';
 import { StarDisplay } from './shared/ReviewWidgets';
 import { formatDate } from './shared/reviewUtils';
+import ForumCoursePlansSection from './ForumCoursePlansSection';
 import './shared/ReviewWidgets.css';
 import './ForumPage.css';
 
@@ -42,7 +43,9 @@ export default function ForumPage({
   const [isLoading, setIsLoading] = useState(true);
   const [errorNotice, setErrorNotice] = useState(null);
   const [labels, setLabels] = useState(null);
+  const [plansTotal, setPlansTotal] = useState(0);
 
+  const isPlansTab = activeTab === 'course_plans';
   const tab = FORUM_TABS.find((candidate) => candidate.id === activeTab) ?? FORUM_TABS[0];
 
   // Target names only change when the underlying catalog does.
@@ -57,6 +60,7 @@ export default function ForumPage({
   }, []);
 
   useEffect(() => {
+    if (isPlansTab) return undefined;
     let cancelled = false;
 
     apiJson(recentReviewsUrl(tab, { limit: PAGE_SIZE, offset }))
@@ -79,11 +83,11 @@ export default function ForumPage({
     return () => {
       cancelled = true;
     };
-  }, [tab, offset]);
+  }, [tab, offset, isPlansTab]);
 
   const selectTab = (id) => {
     if (id === activeTab) return;
-    setIsLoading(true);
+    if (id !== 'course_plans') setIsLoading(true);
     setActiveTab(id);
     setOffset(0);
   };
@@ -154,8 +158,8 @@ export default function ForumPage({
           <span className="forum-badge-institution">UNC Charlotte Student Reviews</span>
           <h1 data-page-title tabIndex={-1}>Campus Reviews &amp; Student Feedback</h1>
           <p>
-            Read what other 49ers say about courses, majors, minors, housing, and dining. The same
-            reviews you find on a course or a map pin, collected here newest first.
+            Read what other 49ers say about courses, majors, minors, housing, and dining, or browse
+            and review degree plans shared by students.
           </p>
         </div>
       </section>
@@ -176,10 +180,30 @@ export default function ForumPage({
               )}
             </button>
           ))}
+          <button
+            type="button"
+            className={`forum-tab-btn ${isPlansTab ? 'active' : ''}`}
+            aria-pressed={isPlansTab}
+            onClick={() => selectTab('course_plans')}
+          >
+            Course Plans
+            {isPlansTab && plansTotal > 0 && (
+              <span className="forum-tab-count">{plansTotal}</span>
+            )}
+          </button>
         </div>
       </nav>
 
       <main className="forum-content">
+        {isPlansTab ? (
+          <ForumCoursePlansSection
+            currentUser={currentUser}
+            onNavigateToCatalog={onNavigateToCatalog}
+            onNavigateToSignIn={onNavigateToSignIn}
+            onTotalChange={setPlansTotal}
+          />
+        ) : (
+          <>
         {errorNotice && (
           <aside className="forum-notice forum-notice-error" role="status">
             <strong>Could not load reviews:</strong> {errorNotice}
@@ -247,6 +271,8 @@ export default function ForumPage({
               Older &rarr;
             </button>
           </div>
+        )}
+          </>
         )}
       </main>
     </div>

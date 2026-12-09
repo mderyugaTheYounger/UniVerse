@@ -414,6 +414,7 @@ app.use('/api/roommates', createRoommatesRouter({ roommateDb, userDb: db, authen
 app.use(
   createForumRouter({
     forumDb,
+    userDb: db,
     authenticateToken,
     optionalAuth,
     allowMemoryFallback: allowMemoryFallback(),

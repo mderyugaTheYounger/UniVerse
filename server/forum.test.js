@@ -32,12 +32,13 @@ function createOptionalAuth() {
   };
 }
 
-async function startTestServer({ forumDb = null, allowMemoryFallback = true } = {}) {
+async function startTestServer({ forumDb = null, userDb = null, allowMemoryFallback = true } = {}) {
   const app = express();
   app.use(express.json());
   app.use(
     createForumRouter({
       forumDb,
+      userDb,
       authenticateToken: createAuthMiddleware(),
       optionalAuth: createOptionalAuth(),
       allowMemoryFallback,
@@ -68,6 +69,7 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
     filters.every(([col, op, val]) => {
       if (op === '=') return row[col] === val;
       if (op === 'is') return row[col] === val;
+      if (op === 'in') return Array.isArray(val) && val.map(String).includes(String(row[col]));
       return true;
     });
 
@@ -87,6 +89,7 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
         return q;
       },
       orderBy: () => q,
+      groupBy: () => q,
       limit: (n) => ((state.limit = n), q),
       offset: (n) => ((state.offset = n), q),
       async execute() {
@@ -356,6 +359,48 @@ test('list endpoints clamp pagination before querying the database', async () =>
 
     assert.equal((await fetch(`${baseUrl}/api/forum/roommates?limit=1000&offset=abc`)).status, 200);
     assert.deepEqual(forumDb.captures.roommate_posts, { limit: 100, offset: 0 });
+  } finally {
+    await close();
+  }
+});
+
+test('posted course plans include authorName when userDb is available', async () => {
+  const fakeUserDb = {
+    selectFrom() {
+      return {
+        select() {
+          return this;
+        },
+        where() {
+          return this;
+        },
+        async execute() {
+          return [{ user_id: 1, display_name: 'Maya Patel' }];
+        },
+      };
+    },
+  };
+  const forumDb = createMockForumDb();
+  const { baseUrl, close } = await startTestServer({ forumDb, userDb: fakeUserDb, allowMemoryFallback: false });
+  try {
+    const createRes = await fetch(`${baseUrl}/api/course-plans/posts`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ title: 'AI Track', plan_data: validPlan() }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.plan.authorName, 'Maya Patel');
+
+    const listRes = await fetch(`${baseUrl}/api/course-plans/posts`);
+    assert.equal(listRes.status, 200);
+    const list = await listRes.json();
+    assert.equal(list.plans[0].authorName, 'Maya Patel');
+
+    const detailRes = await fetch(`${baseUrl}/api/course-plans/posts/${created.plan.plan_id}`);
+    assert.equal(detailRes.status, 200);
+    const detail = await detailRes.json();
+    assert.equal(detail.plan.authorName, 'Maya Patel');
   } finally {
     await close();
   }

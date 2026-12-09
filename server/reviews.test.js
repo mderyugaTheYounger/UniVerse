@@ -301,3 +301,100 @@ test('non-anonymous reviews still expose the reviewer name', async () => {
     await close();
   }
 });
+
+test('course_plan reviews reject nonexistent or non-owner private plans when forumDb is configured', async () => {
+  const plans = [
+    { plan_id: 10, user_id: 1, title: 'Public Plan', is_public: true },
+    { plan_id: 11, user_id: 1, title: 'Private Plan', is_public: false },
+  ];
+  const reviews = [];
+  let seq = 1;
+  const mockForumDb = {
+    fn: { countAll: () => ({ as: () => ({}) }), avg: () => ({ as: () => ({}) }) },
+    selectFrom(table) {
+      const filters = [];
+      let aggregate = false;
+      const q = {
+        selectAll: () => q,
+        select(arg) {
+          if (typeof arg === 'function' || Array.isArray(arg) || (arg && typeof arg === 'object')) {
+            aggregate = true;
+          }
+          return q;
+        },
+        where(col, _op, val) {
+          filters.push([col, val]);
+          return q;
+        },
+        orderBy: () => q,
+        limit: () => q,
+        offset: () => q,
+        async execute() {
+          const rows = table === 'posted_course_plans' ? plans : reviews;
+          return rows.filter((r) => filters.every(([c, v]) => r[c] === v));
+        },
+        async executeTakeFirst() {
+          return (await q.execute())[0];
+        },
+        async executeTakeFirstOrThrow() {
+          const rows = await q.execute();
+          if (aggregate) return { avg_rating: null, count: rows.length };
+          return rows[0];
+        },
+      };
+      return q;
+    },
+    insertInto() {
+      return {
+        values(row) {
+          const created = { ...row, review_id: seq++, created_at: new Date(), updated_at: new Date() };
+          reviews.push(created);
+          return { returningAll: () => ({ executeTakeFirstOrThrow: async () => created }) };
+        },
+      };
+    },
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/reviews', createReviewsRouter({
+    forumDb: mockForumDb,
+    userDb: fakeUserDb,
+    authenticateToken: createAuthMiddleware(),
+    optionalAuth,
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const missing = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(2),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '999', rating: 5, comment: 'Ghost' }),
+    });
+    assert.equal(missing.status, 404);
+
+    const privPost = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(2),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '11', rating: 5, comment: 'Snooping' }),
+    });
+    assert.equal(privPost.status, 404);
+
+    const privGet = await fetch(`${baseUrl}/api/reviews?target_type=course_plan&target_id=11`, {
+      headers: auth(2),
+    });
+    assert.equal(privGet.status, 404);
+
+    const pubPost = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(2),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '10', rating: 5, comment: 'Solid plan' }),
+    });
+    assert.equal(pubPost.status, 201);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

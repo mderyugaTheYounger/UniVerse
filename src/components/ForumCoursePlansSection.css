@@ -1,0 +1,239 @@
+.forum-plans-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background-color: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.forum-plans-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.forum-plans-filter label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.forum-plans-filter select {
+  font-family: var(--sans);
+  font-size: 13px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  background-color: var(--off-white);
+  color: var(--text-primary);
+}
+
+.forum-plans-filter select:focus {
+  outline: none;
+  border-color: var(--niner-green);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.forum-plan-cta-btn {
+  background-color: var(--niner-green);
+  color: var(--white);
+  border: 1px solid var(--niner-green);
+  border-radius: 3px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forum-plan-cta-btn:hover {
+  background-color: #003d29;
+  border-color: #003d29;
+  color: var(--white);
+}
+
+.forum-plan-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.forum-plan-card-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.forum-plan-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.forum-plan-btn-secondary {
+  background-color: var(--white);
+  color: var(--niner-green);
+  border: 1px solid var(--niner-green);
+  border-radius: 3px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forum-plan-btn-secondary:hover {
+  background-color: #E8F2EC;
+  color: var(--niner-green);
+}
+
+.forum-plan-btn-danger {
+  background-color: var(--white);
+  color: #8E2222;
+  border: 1px solid #DFB5B5;
+  border-radius: 3px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forum-plan-btn-danger:hover {
+  background-color: #FDF2F2;
+  border-color: #8E2222;
+  color: #8E2222;
+}
+
+/* --- Plan Detail Modal --- */
+.plan-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.plan-detail-modal {
+  background-color: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: var(--shadow-md);
+  width: min(820px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.plan-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2px solid var(--niner-gold);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.plan-detail-header h2 {
+  font-family: var(--heading);
+  font-size: 22px;
+  color: var(--niner-green);
+  margin: 6px 0 4px;
+}
+
+.plan-detail-close {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.plan-detail-close:hover {
+  background-color: var(--off-white);
+  color: var(--niner-green);
+  border-color: var(--niner-green);
+}
+
+.plan-detail-desc {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+}
+
+.plan-detail-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.plan-detail-term-card {
+  background-color: var(--off-white);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+.plan-detail-term-card h3 {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--niner-green);
+  margin: 0 0 8px;
+}
+
+.plan-detail-course-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-detail-course-item {
+  background-color: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-detail-course-code {
+  font-weight: 700;
+  color: var(--niner-green);
+}
+
+.plan-detail-course-title {
+  color: var(--text-primary);
+}
+
+.plan-detail-course-cr {
+  color: var(--text-muted);
+  font-size: 11px;
+}

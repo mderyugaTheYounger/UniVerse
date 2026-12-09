@@ -1,0 +1,87 @@
+.publish-plan-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.publish-plan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.publish-plan-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.publish-plan-field input[type='text'],
+.publish-plan-field select,
+.publish-plan-field textarea {
+  font-family: var(--sans);
+  font-size: 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  background-color: var(--off-white);
+  color: var(--text-primary);
+}
+
+.publish-plan-field input[type='text']:focus,
+.publish-plan-field select:focus,
+.publish-plan-field textarea:focus {
+  outline: none;
+  border-color: var(--niner-green);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.publish-plan-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.publish-plan-checkbox input {
+  margin-top: 3px;
+  accent-color: var(--niner-green);
+}
+
+.publish-plan-summary {
+  background-color: var(--off-white);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.publish-plan-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 3px;
+  background-color: #FDF2F2;
+  border: 1px solid #E5B4B4;
+  color: #8E2222;
+  font-size: 13px;
+}
+
+.publish-plan-success {
+  padding: 12px 14px;
+  border-radius: 3px;
+  background-color: #E8F2EC;
+  border: 1px solid #C4DFC0;
+  color: var(--niner-green);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.publish-plan-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
