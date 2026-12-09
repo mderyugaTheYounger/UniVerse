@@ -155,26 +155,53 @@ const GUTTER_PAD = 14; // left/right inset inside each vertical column gutter
 const AISLE_PAD  = 6;  // top/bottom inset inside each horizontal row corridor
 const EPS        = 0.5;
 
-/** Assigns non-overlapping lane indices to intervals `[start - margin, end + margin]`. */
+/**
+ * Assigns non-overlapping lane indices to intervals `[start - margin, end + margin]`.
+ * Items sharing the same non-null `groupKey` (e.g. same source node `from`) may share a
+ * single merged trunk/lane, while items with distinct `groupKey`s never overlap.
+ */
 function assignIntervalLanes(items, margin = 6) {
-  const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end || a.order - b.order);
+  // Collapse items sharing a groupKey into one combined interval per groupKey+lane check
+  const groupBuckets = new Map();
+  const units = [];
+  for (const item of items) {
+    if (item.groupKey != null) {
+      if (!groupBuckets.has(item.groupKey)) {
+        const u = { start: item.start, end: item.end, order: item.order, items: [item] };
+        groupBuckets.set(item.groupKey, u);
+        units.push(u);
+      } else {
+        const u = groupBuckets.get(item.groupKey);
+        u.start = Math.min(u.start, item.start);
+        u.end = Math.max(u.end, item.end);
+        u.order = Math.min(u.order, item.order);
+        u.items.push(item);
+      }
+    } else {
+      units.push({ start: item.start, end: item.end, order: item.order, items: [item] });
+    }
+  }
+
+  const sorted = [...units].sort((a, b) => a.start - b.start || a.end - b.end || a.order - b.order);
   const laneEnds = []; // track rightmost coordinate of occupied intervals per lane
   const lanesByItem = new Map();
 
-  for (const item of sorted) {
+  for (const unit of sorted) {
     let placed = -1;
     for (let i = 0; i < laneEnds.length; i++) {
-      if (item.start >= laneEnds[i] + margin) {
+      if (unit.start >= laneEnds[i] + margin) {
         placed = i;
-        laneEnds[i] = item.end;
+        laneEnds[i] = unit.end;
         break;
       }
     }
     if (placed === -1) {
       placed = laneEnds.length;
-      laneEnds.push(item.end);
+      laneEnds.push(unit.end);
     }
-    lanesByItem.set(item, placed);
+    for (const item of unit.items) {
+      lanesByItem.set(item, placed);
+    }
   }
   return { lanesByItem, laneCount: Math.max(1, laneEnds.length) };
 }
@@ -235,25 +262,18 @@ export function routeEdges(nodes, edges) {
     })
     .filter(Boolean);
 
-  // ---- 1. Port Y offsets (exit right edge, entry left edge) ----
+  // ---- 1. Port Y offsets ----
+  // Outgoing edges from the same root `from` node may share a single center exit port
+  // and fanout trunk; incoming edges into `to` (always from distinct `from` nodes) get
+  // separate entry ports along the target's left edge.
   const exitY = new Map();
   const entryY = new Map();
 
-  const outGroups = new Map();
   const inGroups = new Map();
   for (const it of items) {
-    if (!outGroups.has(it.from)) outGroups.set(it.from, []);
-    outGroups.get(it.from).push(it);
+    exitY.set(it.idx, Math.round((it.fn.y + NODE_H / 2) * 10) / 10);
     if (!inGroups.has(it.to)) inGroups.set(it.to, []);
     inGroups.get(it.to).push(it);
-  }
-
-  for (const [nodeId, list] of outGroups) {
-    const n = nodeById.get(nodeId);
-    list.sort((a, b) => a.tn.y - b.tn.y || a.tn.x - b.tn.x || String(a.to).localeCompare(String(b.to)));
-    list.forEach((it, i) => {
-      exitY.set(it.idx, laneCoord(n.y + PORT_PAD, n.y + NODE_H - PORT_PAD, i, list.length, 10));
-    });
   }
   for (const [nodeId, list] of inGroups) {
     const n = nodeById.get(nodeId);
@@ -263,9 +283,10 @@ export function routeEdges(nodes, edges) {
     });
   }
 
-  // ---- 2. Choose corridor aisles for non-adjacent edges & separate stubs at equal Y ----
+  // ---- 2. Choose corridor aisles for non-adjacent edges & separate distinct-root stubs ----
   // Track how many edges already use each horizontal corridor so we balance traffic cleanly.
   const aisleLoad = new Array(maxRow + 2).fill(0);
+  const sharedAisleForFrom = new Map();
   const edgePlans = items.map((it) => {
     const { fn, tn } = it;
     const x1 = fn.x + NODE_W;
@@ -288,12 +309,16 @@ export function routeEdges(nodes, edges) {
       for (let k = rMin + 1; k <= rMax; k++) candidates.push(k);
     } else {
       // Same row (or self-loop): pick corridor directly above (rMin) or below (rMin + 1).
-      // Prefer an interior corridor over outer borders when equally loaded.
       candidates = [rMin, rMin + 1];
     }
 
     const midAisle = (fn.row + tn.row + 1) / 2;
+    const usedByRoot = sharedAisleForFrom.get(it.from);
     candidates.sort((a, b) => {
+      // Slightly prefer reusing an existing corridor for the same root if valid
+      const reuseA = usedByRoot?.has(a) ? 0 : 1;
+      const reuseB = usedByRoot?.has(b) ? 0 : 1;
+      if (reuseA !== reuseB) return reuseA - reuseB;
       const loadDiff = aisleLoad[a] - aisleLoad[b];
       if (loadDiff !== 0) return loadDiff;
       const interiorA = a >= 1 && a <= maxRow ? 0 : 1;
@@ -302,7 +327,11 @@ export function routeEdges(nodes, edges) {
       return Math.abs(a - midAisle) - Math.abs(b - midAisle);
     });
     const aisle = candidates[0];
-    aisleLoad[aisle]++;
+    if (!usedByRoot || !usedByRoot.has(aisle)) {
+      aisleLoad[aisle]++;
+      if (!sharedAisleForFrom.has(it.from)) sharedAisleForFrom.set(it.from, new Set());
+      sharedAisleForFrom.get(it.from).add(aisle);
+    }
 
     return {
       ...it,
@@ -317,38 +346,41 @@ export function routeEdges(nodes, edges) {
     };
   });
 
-  // Ensure no two horizontal stubs in the same gutter sit at the exact same Y
-  // when they start/end on opposite sides of the gutter at a shared single-port row.
+  // Ensure no two horizontal stubs from DIFFERENT source nodes sit at the exact same Y
+  // inside the same gutter (never shift shared outgoing trunks; adjust incoming `y2` if needed).
   const gutterPairs = new Map();
   for (const p of edgePlans) {
-    const pushStub = (gutter, end, yVal) => {
+    const pushStub = (gutter, end) => {
       if (!gutterPairs.has(gutter)) gutterPairs.set(gutter, []);
-      gutterPairs.get(gutter).push({ plan: p, end, y: yVal });
+      gutterPairs.get(gutter).push({ plan: p, end });
     };
-    pushStub(p.gOut, 'out', p.y1);
-    if (p.mode === 'corridor') {
-      pushStub(p.gIn, 'in', p.y2);
-    } else {
-      pushStub(p.gOut, 'in', p.y2);
-    }
+    pushStub(p.gOut, 'out');
+    pushStub(p.mode === 'corridor' ? p.gIn : p.gOut, 'in');
   }
   for (const stubs of gutterPairs.values()) {
     for (let i = 0; i < stubs.length; i++) {
       for (let j = i + 1; j < stubs.length; j++) {
         const a = stubs[i];
         const b = stubs[j];
-        if (a.plan === b.plan) continue;
-        // Skip only if one continues straight across the same Y? Wait: adjacent
-        // straight edges go from x1..x2; any opposite stub in that gutter WOULD overlap!
+        if (a.plan.from === b.plan.from) continue; // same root may overlap
         const ya = a.end === 'out' ? a.plan.y1 : a.plan.y2;
         const yb = b.end === 'out' ? b.plan.y1 : b.plan.y2;
         if (Math.abs(ya - yb) < 3) {
-          // Gently separate the two stubs within node height limits
-          const shift = 4;
-          if (a.end === 'out') a.plan.y1 = Math.max(a.plan.fn.y + PORT_PAD, ya - shift);
-          else a.plan.y2 = Math.max(a.plan.tn.y + PORT_PAD, ya - shift);
-          if (b.end === 'out') b.plan.y1 = Math.min(b.plan.fn.y + NODE_H - PORT_PAD, yb + shift);
-          else b.plan.y2 = Math.min(b.plan.tn.y + NODE_H - PORT_PAD, yb + shift);
+          // Prefer adjusting an `'in'` port rather than disturbing a shared `'out'` trunk
+          const targetStub = b.end === 'in' ? b : a.end === 'in' ? a : null;
+          if (!targetStub) continue;
+          const tn = targetStub.plan.tn;
+          const peerYs = edgePlans
+            .filter((o) => o !== targetStub.plan && o.to === tn.id)
+            .map((o) => o.y2);
+          const candidateOffsets = [4, -4, 8, -8, 12, -12];
+          for (const d of candidateOffsets) {
+            const ny = Math.round((targetStub.plan.y2 + d) * 10) / 10;
+            if (ny < tn.y + PORT_PAD || ny > tn.y + NODE_H - PORT_PAD) continue;
+            if (peerYs.some((py) => Math.abs(py - ny) < 3)) continue;
+            targetStub.plan.y2 = ny;
+            break;
+          }
         }
       }
     }
@@ -357,7 +389,7 @@ export function routeEdges(nodes, edges) {
   // Compute approximate aisle Y before finalizing vertical X spans
   const approxAisleY = (k) => (k === 0 ? -ROW_GAP / 2 : (k - 1) * STEP_Y + NODE_H + ROW_GAP / 2);
 
-  // ---- 3. Assign non-overlapping X tracks in every vertical gutter ----
+  // ---- 3. Assign vertical gutter X tracks (shared per `from`, separate across distinct `from`) ----
   const verticalByGutter = new Map();
   const addVert = (gutter, plan, role, yA, yB) => {
     if (Math.abs(yA - yB) < 0.25) return; // strictly horizontal pass-through
@@ -365,6 +397,7 @@ export function routeEdges(nodes, edges) {
     verticalByGutter.get(gutter).push({
       plan,
       role,
+      groupKey: String(plan.from),
       start: Math.min(yA, yB),
       end: Math.max(yA, yB),
       order: plan.idx,
@@ -394,21 +427,31 @@ export function routeEdges(nodes, edges) {
     }
   }
 
-  // Defaults for purely straight horizontal adjacent edges or 0-vertical segments
+  // Ensure outgoing edges sharing the same `from` node also get identical xOut
+  // even when one is a horizontal straight pass-through and another branches vertically.
+  const xOutByFrom = new Map();
   for (const p of edgePlans) {
-    if (p.xOut == null) p.xOut = p.x1 + COL_GAP / 2;
+    if (p.xOut != null && !xOutByFrom.has(p.from)) {
+      xOutByFrom.set(p.from, p.xOut);
+    }
+  }
+  for (const p of edgePlans) {
+    if (p.xOut == null) {
+      p.xOut = xOutByFrom.get(p.from) ?? p.x1 + COL_GAP / 2;
+    }
     if (p.mode === 'corridor' && p.xIn == null) {
       p.xIn = p.gIn === -1 ? -GRAPH_PAD / 2 : p.gIn * STEP_X + NODE_W + COL_GAP / 2;
     }
   }
 
-  // ---- 4. Assign non-overlapping Y lanes in every horizontal corridor ----
+  // ---- 4. Assign horizontal corridor Y lanes (shared per `from`, separate across distinct `from`) ----
   const horizByAisle = new Map();
   for (const p of edgePlans) {
     if (p.mode !== 'corridor') continue;
     if (!horizByAisle.has(p.aisle)) horizByAisle.set(p.aisle, []);
     horizByAisle.get(p.aisle).push({
       plan: p,
+      groupKey: String(p.from),
       start: Math.min(p.xOut, p.xIn),
       end: Math.max(p.xOut, p.xIn),
       order: p.idx,

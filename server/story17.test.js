@@ -401,21 +401,23 @@ test('routeEdges avoids node blocks, avoids overlapping parallel segments, and a
       }
 
       if (isH && Math.abs(p.x - q.x) > 0.5) {
-        horizSegs.push({ key: r.key, y: p.y, minX: Math.min(p.x, q.x), maxX: Math.max(p.x, q.x) });
+        horizSegs.push({ key: r.key, from: r.from, y: p.y, minX: Math.min(p.x, q.x), maxX: Math.max(p.x, q.x) });
       }
       if (isV && Math.abs(p.y - q.y) > 0.5) {
-        vertSegs.push({ key: r.key, x: p.x, minY: Math.min(p.y, q.y), maxY: Math.max(p.y, q.y) });
+        vertSegs.push({ key: r.key, from: r.from, x: p.x, minY: Math.min(p.y, q.y), maxY: Math.max(p.y, q.y) });
       }
     }
   }
 
+  // Edges from DIFFERENT root nodes must never overlap horizontally or vertically
   for (let i = 0; i < horizSegs.length; i++) {
     for (let j = i + 1; j < horizSegs.length; j++) {
       const a = horizSegs[i];
       const b = horizSegs[j];
+      if (a.from === b.from) continue;
       if (Math.abs(a.y - b.y) < 1) {
         const overlap = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
-        assert.ok(overlap <= 0.5, `Overlapping H segs ${a.key} and ${b.key} at y=${a.y}`);
+        assert.ok(overlap <= 0.5, `Overlapping H segs from different roots ${a.key} and ${b.key} at y=${a.y}`);
       }
     }
   }
@@ -423,12 +425,28 @@ test('routeEdges avoids node blocks, avoids overlapping parallel segments, and a
     for (let j = i + 1; j < vertSegs.length; j++) {
       const a = vertSegs[i];
       const b = vertSegs[j];
+      if (a.from === b.from) continue;
       if (Math.abs(a.x - b.x) < 1) {
         const overlap = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
-        assert.ok(overlap <= 0.5, `Overlapping V segs ${a.key} and ${b.key} at x=${a.x}`);
+        assert.ok(overlap <= 0.5, `Overlapping V segs from different roots ${a.key} and ${b.key} at x=${a.x}`);
       }
     }
   }
+
+  // Edges sharing the same root node (`a1`) share their outgoing exit point/stub
+  const fromA1 = routes.filter((r) => r.from === 'a1');
+  assert.ok(fromA1.length >= 2);
+  const firstYs = new Set(fromA1.map((r) => r.points[0].y));
+  assert.equal(firstYs.size, 1, 'Expected same-root edges to share exit trunk Y');
+
+  // Edges entering the same target from different roots (`a1->b1`, `a2->b1`) must NOT overlap at entry
+  const intoB1 = routes.filter((r) => r.to === 'b1');
+  assert.equal(intoB1.length, 2);
+  assert.notEqual(
+    intoB1[0].points[intoB1[0].points.length - 1].y,
+    intoB1[1].points[intoB1[1].points.length - 1].y,
+    'Expected distinct-root edges entering same node to have separated entry ports'
+  );
 
   // Should contain at least one semicircular bump arc (" A ") for crossings
   assert.ok(routes.some((r) => / A /.test(r.d)), 'Expected bump arc (" A ") at crossing');
