@@ -10,12 +10,13 @@ import ForumPage from './components/ForumPage';
 import { LegalPage } from './components/LegalLinks';
 import { loadUserProfile } from './types/profile';
 import { apiFetch } from './api/http';
+import type { AppUser } from './types/user';
 import './App.css';
 
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [userProfile, setUserProfile] = useState(() => loadUserProfile(null));
   const [prevUser, setPrevUser] = useState(currentUser);
   const previousPath = useRef(location.pathname);
@@ -23,7 +24,7 @@ export default function App() {
   useEffect(() => {
     if (previousPath.current === location.pathname) return;
     previousPath.current = location.pathname;
-    document.querySelector('[data-page-title]')?.focus();
+    document.querySelector<HTMLElement>('[data-page-title]')?.focus();
   }, [location.pathname]);
 
   // Sync profile when currentUser updates
@@ -56,20 +57,20 @@ export default function App() {
     }
 
     apiFetch('/api/auth/me')
-      .then((res) => (res.ok ? res.json() : {}))
+      .then((res): Promise<{ user?: AppUser }> | { user?: AppUser } => (res.ok ? res.json() : {}))
       .then((data) => {
         if (data.user) {
           setCurrentUser(data.user);
         }
       })
       .catch((err) => {
-        console.warn('Could not restore the session:', err.message);
+        console.warn('Could not restore the session:', err instanceof Error ? err.message : err);
       });
   }, []);
 
   const isSeekingRoommate = userProfile?.preferences?.isSeekingRoommate === true;
 
-  const handleAuthSuccess = (userData) => {
+  const handleAuthSuccess = (userData: AppUser) => {
     setCurrentUser(userData);
     navigate('/profile');
   };
@@ -132,7 +133,7 @@ export default function App() {
               key="signin"
               initialMode="login"
               onNavigateToLanding={() => navigate('/')}
-              onSwitchMode={(mode) => navigate(mode === 'register' ? '/signup' : '/signin')}
+              onSwitchMode={(mode: 'login' | 'register') => navigate(mode === 'register' ? '/signup' : '/signin')}
               onAuthSuccess={handleAuthSuccess}
             />
           )}
@@ -144,7 +145,7 @@ export default function App() {
               key="signup"
               initialMode="register"
               onNavigateToLanding={() => navigate('/')}
-              onSwitchMode={(mode) => navigate(mode === 'register' ? '/signup' : '/signin')}
+              onSwitchMode={(mode: 'login' | 'register') => navigate(mode === 'register' ? '/signup' : '/signin')}
               onAuthSuccess={handleAuthSuccess}
             />
           )}

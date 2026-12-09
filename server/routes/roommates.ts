@@ -19,7 +19,7 @@
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
 import type { Kysely } from 'kysely';
-import { getCurrentUserId } from '../lib/getCurrentUserId.js';
+import { getCurrentUserId } from '../lib/getCurrentUserId.ts';
 import {
   getRoommatePreferenceByUserId,
   getRoommatePreferencesByUserIds,

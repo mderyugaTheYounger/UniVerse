@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { createCourseRouter } from './courseRoutes.js';
+import { createCourseRouter } from './courseRoutes.ts';
 import type { SessionUser } from './express.d.ts';
 
 const TEST_JWT_SECRET = 'test-secret-for-course-routes';

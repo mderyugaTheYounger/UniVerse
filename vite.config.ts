@@ -1,9 +1,10 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
 
 // Writes dist/version.json with the commit Render is building (null locally),
 // so the Deploy workflow can tell when the static site serves a new release.
-function versionFile() {
+function versionFile(): Plugin {
   return {
     name: 'version-file',
     apply: 'build',

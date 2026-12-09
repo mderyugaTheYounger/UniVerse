@@ -1,8 +1,25 @@
 import { Router } from 'express';
+import type { Kysely } from 'kysely';
 import { getAllMapPlaces } from '../../src/database/mapTackDB.ts';
+import type { MapTackDatabase } from '../../src/database/mapTackDB.ts';
 import { CAMPUS_CENTER, allMockPlaces } from '../../src/data/mappingData.ts';
 
-function filterPlaces(places, { category, maxDistance }) {
+/** The place fields the filters read (shared by DB records and the bundled mock places). */
+interface FilterablePlace {
+  category: string;
+  tier?: string | null;
+  distanceMiles: number;
+}
+
+interface MapTacksDeps {
+  mapTackDb?: Kysely<MapTackDatabase> | null;
+  allowMemoryFallback?: boolean;
+}
+
+function filterPlaces<P extends FilterablePlace>(
+  places: P[],
+  { category, maxDistance }: { category?: unknown; maxDistance?: unknown },
+): P[] {
   let result = places;
 
   if (category && category !== 'all') {
@@ -35,7 +52,7 @@ function filterPlaces(places, { category, maxDistance }) {
  * Shared with the reviews router, which needs each place's category to split
  * the Forum feed into housing and food.
  */
-export function createMapPlaceLoader({ mapTackDb = null, allowMemoryFallback = false } = {}) {
+export function createMapPlaceLoader({ mapTackDb = null, allowMemoryFallback = false }: MapTacksDeps = {}) {
   if (mapTackDb) return () => getAllMapPlaces(mapTackDb);
   if (allowMemoryFallback) return async () => allMockPlaces;
   return null;
@@ -45,7 +62,7 @@ export function createMapPlaceLoader({ mapTackDb = null, allowMemoryFallback = f
  * Serves map tack pins and place metadata from map_tack_db (or in-memory mock data
  * only when mapTackDb is null and allowMemoryFallback is enabled).
  */
-export function createMapTacksRouter({ mapTackDb = null, allowMemoryFallback = false } = {}) {
+export function createMapTacksRouter({ mapTackDb = null, allowMemoryFallback = false }: MapTacksDeps = {}) {
   const router = Router();
 
   router.get('/', async (req, res) => {

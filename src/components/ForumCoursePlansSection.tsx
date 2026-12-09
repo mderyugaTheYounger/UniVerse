@@ -5,7 +5,18 @@ import { StarDisplay } from './shared/ReviewWidgets';
 import { formatDate } from './shared/reviewUtils';
 import { countPlanCourses } from '../utils/coursePlanPost';
 import CoursePlanDetailModal from './CoursePlanDetailModal';
+import type { AppUser } from '../types/user';
+import type { ReviewSummary } from '../types/review';
+import type { CourseSummary, MajorSummary, PostedPlan } from '../types/coursePlan';
+import type { ApiError } from '../api/http';
 import './ForumCoursePlansSection.css';
+
+interface ForumCoursePlansSectionProps {
+  currentUser?: AppUser | null;
+  onNavigateToCatalog?: () => void;
+  onNavigateToSignIn?: () => void;
+  onTotalChange?: (total: number) => void;
+}
 
 const PAGE_SIZE = 10;
 
@@ -14,20 +25,20 @@ export default function ForumCoursePlansSection({
   onNavigateToCatalog,
   onNavigateToSignIn,
   onTotalChange,
-}) {
-  const [plans, setPlans] = useState([]);
+}: ForumCoursePlansSectionProps) {
+  const [plans, setPlans] = useState<PostedPlan[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [selectedMajorId, setSelectedMajorId] = useState('');
   const [viewScope, setViewScope] = useState('all');
-  const [majors, setMajors] = useState([]);
-  const [courses, setCourses] = useState([]);
+  const [majors, setMajors] = useState<MajorSummary[]>([]);
+  const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [errorNotice, setErrorNotice] = useState(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
-  const [confirmDeletePlanId, setConfirmDeletePlanId] = useState(null);
-  const [deletingPlanId, setDeletingPlanId] = useState(null);
-  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [confirmDeletePlanId, setConfirmDeletePlanId] = useState<number | null>(null);
+  const [deletingPlanId, setDeletingPlanId] = useState<number | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<PostedPlan | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +57,7 @@ export default function ForumCoursePlansSection({
 
   const effectiveScope = currentUser ? viewScope : 'all';
 
-  const loadPlans = useCallback(async (nextOffset, majorId, scope) => {
+  const loadPlans = useCallback(async (nextOffset: number, majorId: string, scope: string): Promise<{ plans: PostedPlan[]; total: number }> => {
     const params = new URLSearchParams({
       limit: String(PAGE_SIZE),
       offset: String(nextOffset),
@@ -70,11 +81,13 @@ export default function ForumCoursePlansSection({
         setErrorNotice(null);
         onTotalChange?.(res.total);
       })
-      .catch((err) => {
+      .catch((e: unknown) => {
         if (cancelled) return;
+        const err = e as Partial<ApiError> | undefined;
+        const body = err?.body as { error?: string } | null | undefined;
         setPlans([]);
         setTotal(0);
-        setErrorNotice(err.body?.error || err.message || 'Could not load course plans.');
+        setErrorNotice(body?.error || err?.message || 'Could not load course plans.');
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -85,7 +98,7 @@ export default function ForumCoursePlansSection({
   }, [offset, selectedMajorId, effectiveScope, loadPlans, onTotalChange]);
 
   const majorMap = useMemo(() => {
-    const map = {};
+    const map: Record<string, string> = {};
     for (const m of majors) {
       map[m.major_id] = `${m.title} (${m.type})`;
     }
@@ -93,7 +106,7 @@ export default function ForumCoursePlansSection({
   }, [majors]);
 
   const courseMap = useMemo(() => {
-    const map = {};
+    const map: Record<string, CourseSummary> = {};
     for (const c of mockCourses) map[c.course_id] = c;
     for (const c of courses) map[c.course_id] = c;
     return map;
@@ -101,7 +114,7 @@ export default function ForumCoursePlansSection({
 
   const currentUserId = currentUser?.user_id ?? currentUser?.id ?? null;
 
-  const handleSummaryChange = useCallback((planId, nextSummary) => {
+  const handleSummaryChange = useCallback((planId: number, nextSummary: ReviewSummary) => {
     setPlans((prev) =>
       prev.map((p) =>
         p.plan_id === planId
@@ -115,7 +128,7 @@ export default function ForumCoursePlansSection({
     );
   }, []);
 
-  const handleDeletePlan = async (planId) => {
+  const handleDeletePlan = async (planId: number) => {
     setActionError('');
     setDeletingPlanId(planId);
     try {
@@ -131,7 +144,7 @@ export default function ForumCoursePlansSection({
         return next;
       });
     } catch (err) {
-      setActionError(err.message || 'Could not delete course plan.');
+      setActionError((err instanceof Error && err.message) || 'Could not delete course plan.');
     } finally {
       setDeletingPlanId(null);
     }

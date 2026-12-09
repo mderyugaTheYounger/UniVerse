@@ -4,7 +4,20 @@ import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import { StarDisplay, ReviewForm } from './shared/ReviewWidgets';
 import { formatDate, extractErrorMessage } from './shared/reviewUtils';
 import { sortPlanTerms, formatPlanTermLabel, countPlanCourses } from '../utils/coursePlanPost';
+import type { AppUser } from '../types/user';
+import type { Review, ReviewSummary } from '../types/review';
+import type { CourseSummary, PostedPlan } from '../types/coursePlan';
 import './CourseReviewsPanel.css';
+
+interface CoursePlanDetailModalProps {
+  plan: PostedPlan;
+  majorLabel?: string;
+  courseMap: Record<string, CourseSummary>;
+  currentUser?: AppUser | null;
+  onNavigateToSignIn?: () => void;
+  onSummaryChange?: (planId: number, summary: ReviewSummary) => void;
+  onDismiss: () => void;
+}
 
 const REVIEWS_API = '/api/reviews';
 const PAGE_SIZE = 5;
@@ -17,14 +30,14 @@ export default function CoursePlanDetailModal({
   onNavigateToSignIn,
   onSummaryChange,
   onDismiss,
-}) {
+}: CoursePlanDetailModalProps) {
   const dialogRef = useAccessibleDialog(true, onDismiss);
   const planId = plan?.plan_id;
   const targetId = planId != null ? String(planId) : '';
 
-  const [reviews, setReviews] = useState([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState(
+  const [summary, setSummary] = useState<ReviewSummary | null>(
     plan?.review_count != null
       ? { avg_rating: Number(plan.avg_rating) || 0, count: Number(plan.review_count) || 0 }
       : null
@@ -33,9 +46,9 @@ export default function CoursePlanDetailModal({
   const [loadingMore, setLoadingMore] = useState(false);
   const [fetchError, setFetchError] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [editingReview, setEditingReview] = useState(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
+  const [editingReview, setEditingReview] = useState<Review | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
 
@@ -45,7 +58,7 @@ export default function CoursePlanDetailModal({
   const isPlanAuthor = currentUserId !== null && plan?.user_id === currentUserId;
 
   const fetchPlanReviews = useCallback(
-    async (tid, offset = 0, append = false) => {
+    async (tid: string, offset = 0, append = false) => {
       if (!tid) return;
       try {
         const res = await apiFetch(
@@ -94,7 +107,7 @@ export default function CoursePlanDetailModal({
     };
   }, [targetId, fetchPlanReviews]);
 
-  function handleFormSuccess(msg) {
+  function handleFormSuccess(msg: string) {
     setShowForm(false);
     setEditingReview(null);
     setActionError('');
@@ -103,7 +116,7 @@ export default function CoursePlanDetailModal({
     fetchPlanReviews(targetId, 0, false);
   }
 
-  async function handleConfirmDelete(review) {
+  async function handleConfirmDelete(review: Review) {
     setActionError('');
     setDeletingId(review.review_id);
     try {

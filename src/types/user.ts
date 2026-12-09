@@ -9,4 +9,6 @@ export interface AppUser {
   display_name?: string;
   fullName?: string;
   avatar_url?: string | null;
+  /** 'google' for accounts created through Google sign-in. */
+  auth_provider?: string;
 }

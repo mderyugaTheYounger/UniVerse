@@ -16,11 +16,10 @@
  * req.user set. There is NO dev-only bypass; use a valid JWT from /api/auth/google.
  */
 
-/**
- * @param {import('express').Request} req
- * @returns {number | null}
- */
-export function getCurrentUserId(req) {
+import type { Request } from 'express';
+
+/** Returns the signed-in user's id, or null when the request is unauthenticated. */
+export function getCurrentUserId(req: Request): number | null {
   const id = req.user?.userId;
   if (typeof id === 'number') return id;
   return null;

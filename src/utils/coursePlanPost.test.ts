@@ -7,7 +7,7 @@ import {
   getVisiblePlanError,
   isPlanUnavailableError,
   sortPlanTerms,
-} from './coursePlanPost.js';
+} from './coursePlanPost.ts';
 
 test('buildPlanDataFromEntries groups, deduplicates, and sorts entries chronologically', () => {
   const entries = [

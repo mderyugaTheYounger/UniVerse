@@ -1,3 +1,51 @@
+/** A course plan entry's placement (only the fields the layout reads). */
+export interface PlanPlacement {
+  course_id: string;
+  plan_year: number;
+  plan_semester: string;
+}
+
+/** The course fields the layout reads; callers pass their full course objects. */
+export interface GraphCourse {
+  alpha_code: string;
+  numeric_code: string;
+}
+
+export interface Prerequisite {
+  course_id: string;
+  required_course_id: string;
+}
+
+export interface GraphNode<C extends GraphCourse = GraphCourse> {
+  id: string;
+  course: C | undefined;
+  semKey: string;
+  col: number;
+  row: number;
+  x: number;
+  y: number;
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  type: 'prereq';
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface RoutedEdge {
+  key: string;
+  from: string;
+  to: string;
+  points: Point[];
+  /** SVG path data, including bridge bumps at crossings. */
+  d?: string;
+}
+
 /** Semester display order (index 0 = earliest). */
 export const SEMESTER_ORDER = ['fall', 'spring', 'summer'];
 
@@ -9,7 +57,7 @@ export const GRAPH_PAD = 48;  // outer margin so top/bottom/backward lanes never
 export const BUMP_R    = 4.5; // radius of semicircular bridge bump over crossings
 
 /** Returns the semKey (e.g. 'sem3') for a plan entry, or 'unassigned'. */
-export function getSemKey(entry) {
+export function getSemKey(entry: Pick<PlanPlacement, 'plan_year' | 'plan_semester'> | null | undefined): string {
   if (!entry || entry.plan_year === 0 || entry.plan_semester === 'unassigned') return 'unassigned';
   const yearOffset = (entry.plan_year - 1) * SEMESTER_ORDER.length;
   const semOffset  = SEMESTER_ORDER.indexOf(entry.plan_semester);
@@ -18,7 +66,7 @@ export function getSemKey(entry) {
 }
 
 /** Sort-weight for a semKey — lower number = earlier in plan. */
-export function semOrder(key) {
+export function semOrder(key: string): number {
   if (key === 'unassigned') return Infinity;
   return parseInt(key.replace('sem', ''), 10);
 }
@@ -27,11 +75,15 @@ export function semOrder(key) {
  * Builds a topological-layer layout for all courses in planEntries.
  * Guards against prerequisite cycles via an active `visiting` recursion set.
  */
-export function buildGraph(planEntries, courseMap, prerequisites = []) {
+export function buildGraph<C extends GraphCourse>(
+  planEntries: PlanPlacement[],
+  courseMap: Record<string, C>,
+  prerequisites: Prerequisite[] = [],
+) {
   const planCourseIds = new Set(planEntries.map((e) => e.course_id));
 
   // Build a quick prereq lookup: prereqsOf[cid] = Set of required_course_ids
-  const prereqsOf = {};
+  const prereqsOf: Record<string, Set<string>> = {};
   for (const { course_id, required_course_id } of prerequisites) {
     if (!prereqsOf[course_id]) prereqsOf[course_id] = new Set();
     prereqsOf[course_id].add(required_course_id);
@@ -41,7 +93,7 @@ export function buildGraph(planEntries, courseMap, prerequisites = []) {
   const allIds = new Set(planCourseIds);
   const queue  = [...planCourseIds];
   while (queue.length) {
-    const id = queue.shift();
+    const id = queue.shift()!; // loop guard ensures the queue is non-empty
     for (const req of (prereqsOf[id] ?? [])) {
       if (!allIds.has(req)) {
         allIds.add(req);
@@ -51,11 +103,11 @@ export function buildGraph(planEntries, courseMap, prerequisites = []) {
   }
 
   // Assign topological depth (column) via longest-path from roots, with cycle guard
-  const col = {};
-  const visited = new Set();
-  const visiting = new Set();
+  const col: Record<string, number> = {};
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
 
-  function assignCol(id) {
+  function assignCol(id: string): number {
     if (visited.has(id)) return col[id] ?? 0;
     if (visiting.has(id)) {
       console.warn(`[PrereqTreeViewer] Cycle detected in prerequisites at course ${id}; breaking cycle.`);
@@ -88,20 +140,20 @@ export function buildGraph(planEntries, courseMap, prerequisites = []) {
   for (const id of allIds) assignCol(id);
 
   // Assign row within each column
-  const semKeyOf = {};
+  const semKeyOf: Record<string, string> = {};
   planEntries.forEach((e) => { semKeyOf[e.course_id] = getSemKey(e); });
   for (const id of allIds) {
     if (!semKeyOf[id]) semKeyOf[id] = 'unassigned';
   }
 
-  const colBuckets = {};
+  const colBuckets: Record<number, string[]> = {};
   for (const id of allIds) {
     const c = col[id] ?? 0;
     if (!colBuckets[c]) colBuckets[c] = [];
     colBuckets[c].push(id);
   }
 
-  const row = {};
+  const row: Record<string, number> = {};
   for (const ids of Object.values(colBuckets)) {
     ids.sort((a, b) => {
       const so = semOrder(semKeyOf[a]) - semOrder(semKeyOf[b]);
@@ -116,7 +168,7 @@ export function buildGraph(planEntries, courseMap, prerequisites = []) {
   }
 
   const maxCol = Math.max(0, ...Object.values(col));
-  const nodes = [];
+  const nodes: GraphNode<C>[] = [];
   for (const id of allIds) {
     const c   = col[id] ?? 0;
     const r   = row[id] ?? 0;
@@ -126,7 +178,7 @@ export function buildGraph(planEntries, courseMap, prerequisites = []) {
     nodes.push({ id, course, semKey: semKeyOf[id], col: c, row: r, x, y });
   }
 
-  const edges = [];
+  const edges: GraphEdge[] = [];
   for (const id of allIds) {
     for (const req of (prereqsOf[id] ?? [])) {
       if (allIds.has(req)) {
@@ -155,15 +207,66 @@ const GUTTER_PAD = 14; // left/right inset inside each vertical column gutter
 const AISLE_PAD  = 6;  // top/bottom inset inside each horizontal row corridor
 const EPS        = 0.5;
 
+/** An interval to place in a lane; items sharing a non-null groupKey may share a lane. */
+interface LaneItem {
+  groupKey?: string | null;
+  start: number;
+  end: number;
+  order: number;
+}
+
+type LaneNode = Pick<GraphNode, 'id' | 'x' | 'y' | 'col' | 'row'>;
+
+interface EdgeItem {
+  idx: number;
+  from: string;
+  to: string;
+  key: string;
+  fn: LaneNode;
+  tn: LaneNode;
+}
+
+/** An edge's routing plan; corridor-only fields are set when mode is 'corridor'. */
+interface EdgePlan extends EdgeItem {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  mode: 'adjacent' | 'corridor';
+  gOut: number;
+  gIn?: number;
+  aisle?: number;
+  xOut?: number;
+  xIn?: number;
+  yAisle?: number;
+}
+
+interface VerticalSegment extends LaneItem {
+  plan: EdgePlan;
+  role: 'adj' | 'out' | 'in';
+}
+
+interface HorizontalSegment extends LaneItem {
+  plan: EdgePlan;
+}
+
+interface VertSeg {
+  routeKey: string;
+  x: number;
+  yMin: number;
+  yMax: number;
+}
+
 /**
  * Assigns non-overlapping lane indices to intervals `[start - margin, end + margin]`.
  * Items sharing the same non-null `groupKey` (e.g. same source node `from`) may share a
  * single merged trunk/lane, while items with distinct `groupKey`s never overlap.
  */
-function assignIntervalLanes(items, margin = 6) {
+function assignIntervalLanes<T extends LaneItem>(items: T[], margin = 6) {
   // Collapse items sharing a groupKey into one combined interval per groupKey+lane check
-  const groupBuckets = new Map();
-  const units = [];
+  type Unit = { start: number; end: number; order: number; items: T[] };
+  const groupBuckets = new Map<string, Unit>();
+  const units: Unit[] = [];
   for (const item of items) {
     if (item.groupKey != null) {
       if (!groupBuckets.has(item.groupKey)) {
@@ -171,7 +274,7 @@ function assignIntervalLanes(items, margin = 6) {
         groupBuckets.set(item.groupKey, u);
         units.push(u);
       } else {
-        const u = groupBuckets.get(item.groupKey);
+        const u = groupBuckets.get(item.groupKey) as Unit;
         u.start = Math.min(u.start, item.start);
         u.end = Math.max(u.end, item.end);
         u.order = Math.min(u.order, item.order);
@@ -183,8 +286,8 @@ function assignIntervalLanes(items, margin = 6) {
   }
 
   const sorted = [...units].sort((a, b) => a.start - b.start || a.end - b.end || a.order - b.order);
-  const laneEnds = []; // track rightmost coordinate of occupied intervals per lane
-  const lanesByItem = new Map();
+  const laneEnds: number[] = []; // track rightmost coordinate of occupied intervals per lane
+  const lanesByItem = new Map<T, number>();
 
   for (const unit of sorted) {
     let placed = -1;
@@ -207,7 +310,7 @@ function assignIntervalLanes(items, margin = 6) {
 }
 
 /** Computes an evenly distributed coordinate inside `[bandStart, bandEnd]`, centered when sparse. */
-function laneCoord(bandStart, bandEnd, laneIdx, laneCount, maxStep) {
+function laneCoord(bandStart: number, bandEnd: number, laneIdx: number, laneCount: number, maxStep: number): number {
   const center = (bandStart + bandEnd) / 2;
   if (laneCount <= 1) return Math.round(center * 10) / 10;
   const span = bandEnd - bandStart;
@@ -217,8 +320,8 @@ function laneCoord(bandStart, bandEnd, laneIdx, laneCount, maxStep) {
 }
 
 /** Simplifies collinear consecutive orthogonal vertices in place. */
-function simplifyOrthogonal(pts) {
-  const out = [];
+function simplifyOrthogonal(pts: Point[]): Point[] {
+  const out: Point[] = [];
   for (const p of pts) {
     const prev = out[out.length - 1];
     if (prev && Math.abs(prev.x - p.x) < 1e-6 && Math.abs(prev.y - p.y) < 1e-6) continue;
@@ -244,7 +347,7 @@ function simplifyOrthogonal(pts) {
  *
  * Returns `{ key, from, to, points, d }[]` aligned 1:1 with `edges`.
  */
-export function routeEdges(nodes, edges) {
+export function routeEdges(nodes: LaneNode[], edges: Pick<GraphEdge, 'from' | 'to'>[]): RoutedEdge[] {
   if (!edges.length || !nodes.length) return [];
 
   const STEP_X = NODE_W + COL_GAP;
@@ -254,29 +357,29 @@ export function routeEdges(nodes, edges) {
 
   // Build valid edge descriptors aligned with nodes
   const items = edges
-    .map((e, idx) => {
+    .map((e, idx): EdgeItem | null => {
       const fn = nodeById.get(e.from);
       const tn = nodeById.get(e.to);
       if (!fn || !tn) return null;
       return { idx, from: e.from, to: e.to, key: `${e.from}→${e.to}`, fn, tn };
     })
-    .filter(Boolean);
+    .filter((it): it is EdgeItem => it !== null);
 
   // ---- 1. Port Y offsets ----
   // Outgoing edges from the same root `from` node may share a single center exit port
   // and fanout trunk; incoming edges into `to` (always from distinct `from` nodes) get
   // separate entry ports along the target's left edge.
-  const exitY = new Map();
-  const entryY = new Map();
+  const exitY = new Map<number, number>();
+  const entryY = new Map<number, number>();
 
-  const inGroups = new Map();
+  const inGroups = new Map<string, EdgeItem[]>();
   for (const it of items) {
     exitY.set(it.idx, Math.round((it.fn.y + NODE_H / 2) * 10) / 10);
     if (!inGroups.has(it.to)) inGroups.set(it.to, []);
-    inGroups.get(it.to).push(it);
+    inGroups.get(it.to)!.push(it);
   }
   for (const [nodeId, list] of inGroups) {
-    const n = nodeById.get(nodeId);
+    const n = nodeById.get(nodeId)!;
     list.sort((a, b) => a.fn.y - b.fn.y || b.fn.col - a.fn.col || String(a.from).localeCompare(String(b.from)));
     list.forEach((it, i) => {
       entryY.set(it.idx, laneCoord(n.y + PORT_PAD, n.y + NODE_H - PORT_PAD, i, list.length, 10));
@@ -285,14 +388,14 @@ export function routeEdges(nodes, edges) {
 
   // ---- 2. Choose corridor aisles for non-adjacent edges & separate distinct-root stubs ----
   // Track how many edges already use each horizontal corridor so we balance traffic cleanly.
-  const aisleLoad = new Array(maxRow + 2).fill(0);
-  const sharedAisleForFrom = new Map();
-  const edgePlans = items.map((it) => {
+  const aisleLoad: number[] = new Array(maxRow + 2).fill(0);
+  const sharedAisleForFrom = new Map<string, Set<number>>();
+  const edgePlans = items.map((it): EdgePlan => {
     const { fn, tn } = it;
     const x1 = fn.x + NODE_W;
-    const y1 = exitY.get(it.idx);
+    const y1 = exitY.get(it.idx)!;
     const x2 = tn.x;
-    const y2 = entryY.get(it.idx);
+    const y2 = entryY.get(it.idx)!;
     const isAdjacent = tn.col === fn.col + 1;
 
     if (isAdjacent) {
@@ -303,7 +406,7 @@ export function routeEdges(nodes, edges) {
     // Route via vertical gutter gOut -> horizontal corridor aisle -> vertical gutter gIn.
     const rMin = Math.min(fn.row, tn.row);
     const rMax = Math.max(fn.row, tn.row);
-    let candidates;
+    let candidates: number[];
     if (rMin < rMax) {
       candidates = [];
       for (let k = rMin + 1; k <= rMax; k++) candidates.push(k);
@@ -330,7 +433,7 @@ export function routeEdges(nodes, edges) {
     if (!usedByRoot || !usedByRoot.has(aisle)) {
       aisleLoad[aisle]++;
       if (!sharedAisleForFrom.has(it.from)) sharedAisleForFrom.set(it.from, new Set());
-      sharedAisleForFrom.get(it.from).add(aisle);
+      sharedAisleForFrom.get(it.from)!.add(aisle);
     }
 
     return {
@@ -348,14 +451,14 @@ export function routeEdges(nodes, edges) {
 
   // Ensure no two horizontal stubs from DIFFERENT source nodes sit at the exact same Y
   // inside the same gutter (never shift shared outgoing trunks; adjust incoming `y2` if needed).
-  const gutterPairs = new Map();
+  const gutterPairs = new Map<number, { plan: EdgePlan; end: 'out' | 'in' }[]>();
   for (const p of edgePlans) {
-    const pushStub = (gutter, end) => {
+    const pushStub = (gutter: number, end: 'out' | 'in') => {
       if (!gutterPairs.has(gutter)) gutterPairs.set(gutter, []);
-      gutterPairs.get(gutter).push({ plan: p, end });
+      gutterPairs.get(gutter)!.push({ plan: p, end });
     };
     pushStub(p.gOut, 'out');
-    pushStub(p.mode === 'corridor' ? p.gIn : p.gOut, 'in');
+    pushStub(p.mode === 'corridor' ? p.gIn! : p.gOut, 'in');
   }
   for (const stubs of gutterPairs.values()) {
     for (let i = 0; i < stubs.length; i++) {
@@ -387,14 +490,14 @@ export function routeEdges(nodes, edges) {
   }
 
   // Compute approximate aisle Y before finalizing vertical X spans
-  const approxAisleY = (k) => (k === 0 ? -ROW_GAP / 2 : (k - 1) * STEP_Y + NODE_H + ROW_GAP / 2);
+  const approxAisleY = (k: number) => (k === 0 ? -ROW_GAP / 2 : (k - 1) * STEP_Y + NODE_H + ROW_GAP / 2);
 
   // ---- 3. Assign vertical gutter X tracks (shared per `from`, separate across distinct `from`) ----
-  const verticalByGutter = new Map();
-  const addVert = (gutter, plan, role, yA, yB) => {
+  const verticalByGutter = new Map<number, VerticalSegment[]>();
+  const addVert = (gutter: number, plan: EdgePlan, role: VerticalSegment['role'], yA: number, yB: number) => {
     if (Math.abs(yA - yB) < 0.25) return; // strictly horizontal pass-through
     if (!verticalByGutter.has(gutter)) verticalByGutter.set(gutter, []);
-    verticalByGutter.get(gutter).push({
+    verticalByGutter.get(gutter)!.push({
       plan,
       role,
       groupKey: String(plan.from),
@@ -408,10 +511,10 @@ export function routeEdges(nodes, edges) {
     if (p.mode === 'adjacent') {
       addVert(p.gOut, p, 'adj', p.y1, p.y2);
     } else {
-      const ay = approxAisleY(p.aisle);
+      const ay = approxAisleY(p.aisle!);
       const halfAisleBand = ROW_GAP / 2 - AISLE_PAD;
       addVert(p.gOut, p, 'out', p.y1, p.y1 < ay ? ay + halfAisleBand : ay - halfAisleBand);
-      addVert(p.gIn, p, 'in', p.y2 < ay ? ay + halfAisleBand : ay - halfAisleBand, p.y2);
+      addVert(p.gIn!, p, 'in', p.y2 < ay ? ay + halfAisleBand : ay - halfAisleBand, p.y2);
     }
   }
 
@@ -420,7 +523,7 @@ export function routeEdges(nodes, edges) {
     const bandStart = gutter === -1 ? -GRAPH_PAD + 10 : gutter * STEP_X + NODE_W + GUTTER_PAD;
     const bandEnd = gutter === -1 ? -10 : (gutter + 1) * STEP_X - GUTTER_PAD;
     for (const v of vList) {
-      const laneIdx = lanesByItem.get(v);
+      const laneIdx = lanesByItem.get(v)!;
       const xCoord = laneCoord(bandStart, bandEnd, laneIdx, laneCount, 14);
       if (v.role === 'adj' || v.role === 'out') v.plan.xOut = xCoord;
       if (v.role === 'in') v.plan.xIn = xCoord;
@@ -429,7 +532,7 @@ export function routeEdges(nodes, edges) {
 
   // Ensure outgoing edges sharing the same `from` node also get identical xOut
   // even when one is a horizontal straight pass-through and another branches vertically.
-  const xOutByFrom = new Map();
+  const xOutByFrom = new Map<string, number>();
   for (const p of edgePlans) {
     if (p.xOut != null && !xOutByFrom.has(p.from)) {
       xOutByFrom.set(p.from, p.xOut);
@@ -440,20 +543,23 @@ export function routeEdges(nodes, edges) {
       p.xOut = xOutByFrom.get(p.from) ?? p.x1 + COL_GAP / 2;
     }
     if (p.mode === 'corridor' && p.xIn == null) {
-      p.xIn = p.gIn === -1 ? -GRAPH_PAD / 2 : p.gIn * STEP_X + NODE_W + COL_GAP / 2;
+      p.xIn = p.gIn === -1 ? -GRAPH_PAD / 2 : p.gIn! * STEP_X + NODE_W + COL_GAP / 2;
     }
   }
 
   // ---- 4. Assign horizontal corridor Y lanes (shared per `from`, separate across distinct `from`) ----
-  const horizByAisle = new Map();
+  const horizByAisle = new Map<number, HorizontalSegment[]>();
   for (const p of edgePlans) {
     if (p.mode !== 'corridor') continue;
-    if (!horizByAisle.has(p.aisle)) horizByAisle.set(p.aisle, []);
-    horizByAisle.get(p.aisle).push({
+    const aisle = p.aisle!;
+    const xOut = p.xOut!;
+    const xIn = p.xIn!;
+    if (!horizByAisle.has(aisle)) horizByAisle.set(aisle, []);
+    horizByAisle.get(aisle)!.push({
       plan: p,
       groupKey: String(p.from),
-      start: Math.min(p.xOut, p.xIn),
-      end: Math.max(p.xOut, p.xIn),
+      start: Math.min(xOut, xIn),
+      end: Math.max(xOut, xIn),
       order: p.idx,
     });
   }
@@ -463,14 +569,18 @@ export function routeEdges(nodes, edges) {
     const aisleTop = aisle === 0 ? -ROW_GAP : (aisle - 1) * STEP_Y + NODE_H;
     const aisleBottom = aisleTop + ROW_GAP;
     for (const h of hList) {
-      const laneIdx = lanesByItem.get(h);
+      const laneIdx = lanesByItem.get(h)!;
       h.plan.yAisle = laneCoord(aisleTop + AISLE_PAD, aisleBottom - AISLE_PAD, laneIdx, laneCount, 8);
     }
   }
 
   // ---- 5. Build orthogonal polylines ----
-  const routes = edgePlans.map((p) => {
-    let rawPts;
+  const routes = edgePlans.map((p): RoutedEdge => {
+    let rawPts: Point[];
+    // xOut is always assigned above; corridor fields are set for corridor plans.
+    const xOut = p.xOut!;
+    const xIn = p.xIn!;
+    const yAisle = p.yAisle!;
     if (p.mode === 'adjacent') {
       rawPts =
         Math.abs(p.y1 - p.y2) < 0.25
@@ -480,17 +590,17 @@ export function routeEdges(nodes, edges) {
             ]
           : [
               { x: p.x1, y: p.y1 },
-              { x: p.xOut, y: p.y1 },
-              { x: p.xOut, y: p.y2 },
+              { x: xOut, y: p.y1 },
+              { x: xOut, y: p.y2 },
               { x: p.x2, y: p.y2 },
             ];
     } else {
       rawPts = [
         { x: p.x1, y: p.y1 },
-        { x: p.xOut, y: p.y1 },
-        { x: p.xOut, y: p.yAisle },
-        { x: p.xIn, y: p.yAisle },
-        { x: p.xIn, y: p.y2 },
+        { x: xOut, y: p.y1 },
+        { x: xOut, y: yAisle },
+        { x: xIn, y: yAisle },
+        { x: xIn, y: p.y2 },
         { x: p.x2, y: p.y2 },
       ];
     }
@@ -503,7 +613,7 @@ export function routeEdges(nodes, edges) {
   });
 
   // ---- 6. Collect all vertical segments across routes and render jump bumps ----
-  const allVertSegs = [];
+  const allVertSegs: VertSeg[] = [];
   for (const r of routes) {
     for (let i = 0; i < r.points.length - 1; i++) {
       const a = r.points[i];
@@ -531,7 +641,7 @@ export function routeEdges(nodes, edges) {
  * upward semicircular bridge arcs (`A` commands) wherever a horizontal segment
  * strictly crosses a perpendicular vertical segment.
  */
-function buildPathWithBumps(points, allVertSegs, selfKey, maxRadius = BUMP_R) {
+function buildPathWithBumps(points: Point[], allVertSegs: VertSeg[], selfKey: string, maxRadius = BUMP_R): string {
   if (!points.length) return '';
   const cmds = [`M ${points[0].x} ${points[0].y}`];
 
@@ -550,7 +660,7 @@ function buildPathWithBumps(points, allVertSegs, selfKey, maxRadius = BUMP_R) {
     const dir = b.x > a.x ? 1 : -1;
 
     // Collect vertical crossings strictly inside (minX, maxX) and (vyMin, vyMax)
-    const rawCrossXs = [];
+    const rawCrossXs: number[] = [];
     for (const v of allVertSegs) {
       if (v.routeKey === selfKey) continue;
       if (v.x <= minX + 2 || v.x >= maxX - 2) continue;

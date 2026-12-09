@@ -4,7 +4,51 @@
  * Tables mirrored: departments, courses, majors, minors, major_requirements, minor_requirements, prerequisites.
  */
 
-export const mockDepartments = [
+export interface MockDepartment {
+  alpha_code: string;
+  department_name: string;
+}
+
+export interface MockCourse {
+  course_id: string;
+  alpha_code: string;
+  numeric_code: string;
+  title: string;
+  description: string | null;
+  credit_hours: number;
+}
+
+export interface MockMajor {
+  major_id: string;
+  alpha_code: string;
+  title: string;
+  type: 'BS' | 'BA' | 'other';
+  description: string;
+}
+
+export interface MockMinor {
+  minor_id: string;
+  alpha_code: string;
+  title: string;
+  description: string;
+}
+
+export interface MockPrerequisite {
+  course_id: string;
+  required_course_id: string;
+}
+
+export interface MockMajorRequirement {
+  major_id: string;
+  course_id: string;
+}
+
+export interface MockMinorRequirement {
+  minor_id: string;
+  course_id: string;
+}
+
+export const mockDepartments: MockDepartment[] = [
   {
     "alpha_code": "ITSC",
     "department_name": "Computer Science"
@@ -67,7 +111,7 @@ export const mockDepartments = [
   }
 ];
 
-export const mockCourses = [
+export const mockCourses: MockCourse[] = [
   {
     "course_id": "c-dsba-6100",
     "alpha_code": "DSBA",
@@ -3070,7 +3114,7 @@ export const mockCourses = [
   }
 ];
 
-export const mockPrerequisites = [
+export const mockPrerequisites: MockPrerequisite[] = [
   {
     "course_id": "c-102",
     "required_course_id": "c-101"
@@ -3953,7 +3997,7 @@ export const mockPrerequisites = [
   }
 ];
 
-export const mockMajors = [
+export const mockMajors: MockMajor[] = [
   {
     "major_id": "m-cs-bs",
     "alpha_code": "ITSC",
@@ -4040,7 +4084,7 @@ export const mockMajors = [
   }
 ];
 
-export const mockMinors = [
+export const mockMinors: MockMinor[] = [
   {
     "minor_id": "min-ai-sys",
     "alpha_code": "ITAI",
@@ -4085,7 +4129,7 @@ export const mockMinors = [
   }
 ];
 
-export const mockMajorRequirements = [
+export const mockMajorRequirements: MockMajorRequirement[] = [
   {
     "major_id": "m-cs-bs",
     "course_id": "c-101"
@@ -4404,7 +4448,7 @@ export const mockMajorRequirements = [
   }
 ];
 
-export const mockMinorRequirements = [
+export const mockMinorRequirements: MockMinorRequirement[] = [
   {
     "minor_id": "min-ai-sys",
     "course_id": "c-itai-3155"
@@ -4499,28 +4543,28 @@ export const mockMinorRequirements = [
   }
 ];
 
-export function getPrerequisiteCourses(courseId) {
+export function getPrerequisiteCourses(courseId: string): MockCourse[] {
   const reqIds = mockPrerequisites
     .filter((p) => p.course_id === courseId)
     .map((p) => p.required_course_id);
   return mockCourses.filter((c) => reqIds.includes(c.course_id));
 }
 
-export function getUnlockedCourses(courseId) {
+export function getUnlockedCourses(courseId: string): MockCourse[] {
   const targetIds = mockPrerequisites
     .filter((p) => p.required_course_id === courseId)
     .map((p) => p.course_id);
   return mockCourses.filter((c) => targetIds.includes(c.course_id));
 }
 
-export function getCoursesForMajor(majorId) {
+export function getCoursesForMajor(majorId: string): MockCourse[] {
   const courseIds = mockMajorRequirements
     .filter((mr) => mr.major_id === majorId)
     .map((mr) => mr.course_id);
   return mockCourses.filter((c) => courseIds.includes(c.course_id));
 }
 
-export function getCoursesForMinor(minorId) {
+export function getCoursesForMinor(minorId: string): MockCourse[] {
   const courseIds = mockMinorRequirements
     .filter((mr) => mr.minor_id === minorId)
     .map((mr) => mr.course_id);

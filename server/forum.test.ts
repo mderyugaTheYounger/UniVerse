@@ -1,16 +1,36 @@
 /**
- * server/forum.test.js
+ * server/forum.test.ts
  *
  * STORY-07 / SEC-06: payload, :id, pagination, and private-plan validation on
- * the forum, posted course plan, and comment routes in server/routes/forum.js.
+ * the forum, posted course plan, and comment routes in server/routes/forum.ts.
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { createForumRouter } from './routes/forum.js';
+import type { RequestHandler } from 'express';
+import type { Kysely } from 'kysely';
+import { createForumRouter } from './routes/forum.ts';
+import type { ForumDatabase } from '../src/database/forumDB.ts';
+import type { UserDatabase } from '../src/database/userDB.ts';
 
-function createAuthMiddleware() {
+type Row = Record<string, unknown>;
+type TableName = 'posted_course_plans' | 'roommate_posts' | 'roommate_post_comments' | 'reviews';
+type FilterEntry = [col: string, op: string, val: unknown] | ((row: Row) => boolean);
+
+/** Mock expression builder handed to where() callbacks. */
+interface MockEb {
+  (col: string, op: string, val: unknown): boolean;
+  or: (conds: unknown[]) => boolean;
+}
+
+/** A mocked forum DB: typed as Kysely for the router, plus the captured pagination. */
+type MockForumDb = Kysely<ForumDatabase> & {
+  captures: Partial<Record<TableName, { limit?: number; offset?: number }>>;
+};
+
+function createAuthMiddleware(): RequestHandler {
   return (req, res, next) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -22,7 +42,7 @@ function createAuthMiddleware() {
   };
 }
 
-function createOptionalAuth() {
+function createOptionalAuth(): RequestHandler {
   return (req, _res, next) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -32,7 +52,15 @@ function createOptionalAuth() {
   };
 }
 
-async function startTestServer({ forumDb = null, userDb = null, allowMemoryFallback = true } = {}) {
+async function startTestServer({
+  forumDb = null,
+  userDb = null,
+  allowMemoryFallback = true,
+}: {
+  forumDb?: Kysely<ForumDatabase> | null;
+  userDb?: Kysely<UserDatabase> | null;
+  allowMemoryFallback?: boolean;
+} = {}) {
   const app = express();
   app.use(express.json());
   app.use(
@@ -46,26 +74,31 @@ async function startTestServer({ forumDb = null, userDb = null, allowMemoryFallb
   );
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
-  const { port } = server.address();
+  const { port } = server.address() as AddressInfo;
   return {
     baseUrl: `http://127.0.0.1:${port}`,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
 
-const auth = (userId) => ({ Authorization: `Bearer user-${userId}`, 'Content-Type': 'application/json' });
+const auth = (userId: number) => ({ Authorization: `Bearer user-${userId}`, 'Content-Type': 'application/json' });
 
 /**
  * Minimal mocked Kysely handle for the forum query builders, recording the
  * limit/offset each list query was executed with.
  */
-function createMockForumDb({ plans = [], posts = [], comments = [], reviews = [] } = {}) {
-  const tables = { posted_course_plans: plans, roommate_posts: posts, roommate_post_comments: comments, reviews };
-  const captures = {};
-  const idKeys = { posted_course_plans: 'plan_id', roommate_posts: 'post_id', roommate_post_comments: 'comment_id', reviews: 'review_id' };
+function createMockForumDb({
+  plans = [],
+  posts = [],
+  comments = [],
+  reviews = [],
+}: { plans?: Row[]; posts?: Row[]; comments?: Row[]; reviews?: Row[] } = {}): MockForumDb {
+  const tables: Record<TableName, Row[]> = { posted_course_plans: plans, roommate_posts: posts, roommate_post_comments: comments, reviews };
+  const captures: MockForumDb['captures'] = {};
+  const idKeys: Record<TableName, string> = { posted_course_plans: 'plan_id', roommate_posts: 'post_id', roommate_post_comments: 'comment_id', reviews: 'review_id' };
   let seq = 5000;
 
-  const matches = (row, filters) =>
+  const matches = (row: Row, filters: FilterEntry[]) =>
     filters.every((entry) => {
       if (typeof entry === 'function') return entry(row);
       const [col, op, val] = entry;
@@ -75,37 +108,40 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
       return true;
     });
 
-  const makeEb = (row) => {
-    const eb = (col, op, val) => matches(row, [[col, op, val]]);
+  const makeEb = (row: Row): MockEb => {
+    const eb = ((col: string, op: string, val: unknown) => matches(row, [[col, op, val]])) as MockEb;
     eb.or = (conds) => conds.some(Boolean);
     return eb;
   };
 
-  function builder(table) {
-    const state = { filters: [], limit: undefined, offset: undefined, aggregate: false };
+  function builder(table: TableName) {
+    const state: { filters: FilterEntry[]; limit?: number; offset?: number; aggregate: boolean } = {
+      filters: [],
+      aggregate: false,
+    };
     const q = {
       selectAll: () => q,
-      select(arg) {
+      select(arg: unknown) {
         // countAll()/avg() aggregates arrive as objects; select('col') as strings
         if (typeof arg === 'function' || Array.isArray(arg) || (arg !== null && typeof arg === 'object')) {
           state.aggregate = true;
         }
         return q;
       },
-      where(col, op, val) {
-        if (typeof col === 'string') state.filters.push([col, op, val]);
+      where(col: string | ((eb: MockEb) => boolean), op?: string, val?: unknown) {
+        if (typeof col === 'string') state.filters.push([col, op ?? '=', val]);
         else if (typeof col === 'function') state.filters.push((row) => col(makeEb(row)));
         return q;
       },
       orderBy: () => q,
       groupBy: () => q,
-      limit: (n) => ((state.limit = n), q),
-      offset: (n) => ((state.offset = n), q),
+      limit: (n: number) => ((state.limit = n), q),
+      offset: (n: number) => ((state.offset = n), q),
       async execute() {
         captures[table] = { limit: state.limit, offset: state.offset };
         return tables[table].filter((r) => matches(r, state.filters));
       },
-      async executeTakeFirst() {
+      async executeTakeFirst(): Promise<Row | undefined> {
         return (await q.execute())[0];
       },
       async executeTakeFirstOrThrow() {
@@ -122,23 +158,24 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
     captures,
     fn: { countAll: () => ({ as: () => ({}) }), avg: () => ({ as: () => ({}) }) },
     selectFrom: builder,
-    insertInto(table) {
+    insertInto(table: TableName) {
       return {
-        values(row) {
+        values(row: Row) {
           const created = { ...row, [idKeys[table]]: seq++ };
           tables[table].push(created);
           return { returningAll: () => ({ executeTakeFirstOrThrow: async () => created }) };
         },
       };
     },
-    updateTable(table) {
-      const state = {};
+    updateTable(table: TableName) {
+      const state: { patch?: Row; filter?: [string, string, unknown] } = {};
       const q = {
-        set: (patch) => ((state.patch = patch), q),
-        where: (col, op, val) => ((state.filter = [col, op, val]), q),
+        set: (patch: Row) => ((state.patch = patch), q),
+        where: (col: string, op: string, val: unknown) => ((state.filter = [col, op, val]), q),
         returningAll: () => q,
         async executeTakeFirst() {
-          const row = tables[table].find((r) => r[state.filter[0]] === state.filter[2]);
+          const [col, , val] = state.filter!;
+          const row = tables[table].find((r) => r[col] === val);
           if (!row) return undefined;
           Object.assign(row, state.patch);
           return row;
@@ -146,20 +183,22 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
       };
       return q;
     },
-    deleteFrom(table) {
+    deleteFrom(table: TableName) {
+      let filter: [string, string, unknown] = ['', '=', undefined];
       const q = {
-        where: (col, op, val) => ((q.filter = [col, op, val]), q),
+        where: (col: string, op: string, val: unknown) => ((filter = [col, op, val]), q),
         returning: () => q,
         async executeTakeFirst() {
-          const idx = tables[table].findIndex((r) => r[q.filter[0]] === q.filter[2]);
+          const [col, , val] = filter;
+          const idx = tables[table].findIndex((r) => r[col] === val);
           if (idx === -1) return undefined;
           tables[table].splice(idx, 1);
-          return { [q.filter[0]]: q.filter[2] };
+          return { [col]: val };
         },
       };
       return q;
     },
-  };
+  } as unknown as MockForumDb;
 }
 
 const validPlan = () => [{ year: 1, semester: 'fall', courses: ['c-101'] }];
@@ -167,7 +206,7 @@ const validPlan = () => [{ year: 1, semester: 'fall', courses: ['c-101'] }];
 test('invalid :id params return 400 across forum routes', async () => {
   const { baseUrl, close } = await startTestServer();
   try {
-    const calls = [
+    const calls: [string, string, Record<string, string> | null, object | null][] = [
       ['GET', '/api/course-plans/posts/abc', null, null],
       ['DELETE', '/api/course-plans/posts/abc', auth(1), null],
       ['GET', '/api/forum/roommates/abc', null, null],
@@ -201,7 +240,7 @@ test('forum routes return 503 when no database is configured and fallback is off
 
 test('POST /api/course-plans/posts rejects malformed payloads', async () => {
   const { baseUrl, close } = await startTestServer();
-  const post = (body) =>
+  const post = (body: object) =>
     fetch(`${baseUrl}/api/course-plans/posts`, { method: 'POST', headers: auth(1), body: JSON.stringify(body) });
   try {
     const cases = [
@@ -249,11 +288,11 @@ test('GET /api/course-plans/posts/:id hides non-public plans from non-owners', a
 
     // Caller's own private plans appear in list for the owner & under ?mine=true, never for others
     const otherList = await (await fetch(`${baseUrl}/api/course-plans/posts`, { headers: auth(2) })).json();
-    assert.ok(!otherList.plans.some((p) => p.plan_id === plan.plan_id));
+    assert.ok(!otherList.plans.some((p: { plan_id: number }) => p.plan_id === plan.plan_id));
     const ownerList = await (await fetch(`${baseUrl}/api/course-plans/posts`, { headers: auth(1) })).json();
-    assert.ok(ownerList.plans.some((p) => p.plan_id === plan.plan_id && p.is_public === false));
+    assert.ok(ownerList.plans.some((p: { plan_id: number; is_public: boolean }) => p.plan_id === plan.plan_id && p.is_public === false));
     const mineList = await (await fetch(`${baseUrl}/api/course-plans/posts?mine=true`, { headers: auth(1) })).json();
-    assert.ok(mineList.plans.some((p) => p.plan_id === plan.plan_id));
+    assert.ok(mineList.plans.some((p: { plan_id: number }) => p.plan_id === plan.plan_id));
     assert.equal((await fetch(`${baseUrl}/api/course-plans/posts?mine=true`)).status, 401);
 
     // Owner can delete their private plan from that list
@@ -268,7 +307,7 @@ test('GET /api/course-plans/posts/:id hides non-public plans from non-owners', a
 
 test('GET /api/course-plans/posts/:id hides who wrote anonymous reviews', async () => {
   const plan = { plan_id: 7, user_id: 1, title: 'Open', plan_data: validPlan(), is_public: true };
-  const review = (id, userId, isAnonymous) => ({
+  const review = (id: number, userId: number, isAnonymous: boolean) => ({
     review_id: id,
     user_id: userId,
     target_type: 'course_plan',
@@ -284,10 +323,10 @@ test('GET /api/course-plans/posts/:id hides who wrote anonymous reviews', async 
     const res = await fetch(`${baseUrl}/api/course-plans/posts/7`);
     assert.equal(res.status, 200);
     const { reviews } = await res.json();
-    const anon = reviews.find((r) => r.review_id === 1);
+    const anon = reviews.find((r: { review_id: number }) => r.review_id === 1);
     assert.equal(anon.user_id, null);
     assert.equal(anon.reviewerName, 'Student');
-    const named = reviews.find((r) => r.review_id === 2);
+    const named = reviews.find((r: { review_id: number }) => r.review_id === 2);
     assert.equal(named.user_id, 3);
     assert.equal(named.reviewerName, 'User 3');
   } finally {
@@ -297,7 +336,7 @@ test('GET /api/course-plans/posts/:id hides who wrote anonymous reviews', async 
 
 test('POST /api/forum/roommates validates enums, budget, and lengths', async () => {
   const { baseUrl, close } = await startTestServer();
-  const post = (body) =>
+  const post = (body: object) =>
     fetch(`${baseUrl}/api/forum/roommates`, { method: 'POST', headers: auth(1), body: JSON.stringify(body) });
   const base = { title: 'Looking', description: 'Quiet roommate wanted' };
   try {
@@ -334,7 +373,7 @@ test('PUT /api/forum/roommates/:id validates the fields it is given', async () =
       body: JSON.stringify({ title: 'Looking', description: 'Quiet roommate wanted' }),
     });
     const { post } = await created.json();
-    const put = (body) =>
+    const put = (body: object) =>
       fetch(`${baseUrl}/api/forum/roommates/${post.post_id}`, {
         method: 'PUT',
         headers: auth(1),
@@ -370,7 +409,7 @@ test('GET /api/forum/roommates rejects bad filter values', async () => {
 test('comments validate content and keep parent_comment_id within the same post', async () => {
   const { baseUrl, close } = await startTestServer();
   try {
-    const makePost = async (title) => {
+    const makePost = async (title: string) => {
       const res = await fetch(`${baseUrl}/api/forum/roommates`, {
         method: 'POST',
         headers: auth(1),
@@ -381,7 +420,7 @@ test('comments validate content and keep parent_comment_id within the same post'
     const postA = await makePost('A');
     const postB = await makePost('B');
 
-    const comment = (postId, body) =>
+    const comment = (postId: number, body: object) =>
       fetch(`${baseUrl}/api/forum/roommates/${postId}/comments`, {
         method: 'POST',
         headers: auth(1),
@@ -432,7 +471,7 @@ test('posted course plans include authorName when userDb is available', async ()
         },
       };
     },
-  };
+  } as unknown as Kysely<UserDatabase>;
   const forumDb = createMockForumDb();
   const { baseUrl, close } = await startTestServer({ forumDb, userDb: fakeUserDb, allowMemoryFallback: false });
   try {

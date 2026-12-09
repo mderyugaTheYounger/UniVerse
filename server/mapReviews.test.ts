@@ -5,7 +5,7 @@ import type { TestContext } from 'node:test';
 import type { NextFunction, Request, Response } from 'express';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { createReviewsRouter } from './routes/reviews.js';
+import { createReviewsRouter } from './routes/reviews.ts';
 
 async function startServer(t: TestContext) {
   const app = express();

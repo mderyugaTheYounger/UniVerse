@@ -19,7 +19,7 @@ UniVerse keeps these six databases separate rather than merging them into a sing
 
 ## Cross-Database Write Patterns
 
-### `PUT /api/roommates/me` (`server/routes/roommates.js`)
+### `PUT /api/roommates/me` (`server/routes/roommates.ts`)
 
 `PUT /api/roommates/me` uses a compensating / best-effort pattern with `roommate_db` as the source of truth:
 
@@ -29,12 +29,12 @@ UniVerse keeps these six databases separate rather than merging them into a sing
 
 ### Other Multi-Database Endpoints
 
-- **`DELETE /api/users/me` (`server/routes/users.js`):** Deletes S3 profile picture objects first (aborting with `502`/`503` before any DB deletion if S3 fails or is unavailable), then deletes user-owned rows across `roommate_db`, `forum_db`, `course_plan_db`, and finally `user_db` (which cascades to `profiles`).
-- **`GET /api/users/me/export` (`server/routes/users.js`):** Reads from `user_db`, `roommate_db`, `forum_db`, and `course_plan_db`, returning `503` if any required database is unavailable.
+- **`DELETE /api/users/me` (`server/routes/users.ts`):** Deletes S3 profile picture objects first (aborting with `502`/`503` before any DB deletion if S3 fails or is unavailable), then deletes user-owned rows across `roommate_db`, `forum_db`, `course_plan_db`, and finally `user_db` (which cascades to `profiles`).
+- **`GET /api/users/me/export` (`server/routes/users.ts`):** Reads from `user_db`, `roommate_db`, `forum_db`, and `course_plan_db`, returning `503` if any required database is unavailable.
 
-## Graceful Shutdown (`server/index.js`)
+## Graceful Shutdown (`server/index.ts`)
 
-`server/index.js` handles `SIGTERM` and `SIGINT` with a single-execution guard:
+`server/index.ts` handles `SIGTERM` and `SIGINT` with a single-execution guard:
 
 1. Logs the received signal.
 2. Starts a 10-second safety timeout (`process.exit(1)`), marked `.unref()` so it does not keep the event loop alive.

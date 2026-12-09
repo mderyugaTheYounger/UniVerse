@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { apiJson } from '../api/http';
 import useAccessibleDialog from '../hooks/useAccessibleDialog';
 import { buildPlanDataFromEntries, countPlanCourses } from '../utils/coursePlanPost';
+import type { PlanEntryLike } from '../utils/coursePlanPost';
+import type { MajorSummary, PostedPlan } from '../types/coursePlan';
 import './CoursePlanPublishModal.css';
+
+interface CoursePlanPublishModalProps {
+  planEntries: PlanEntryLike[];
+  majors?: MajorSummary[];
+  onPublished?: (plan: PostedPlan) => void;
+  onNavigateToForum?: () => void;
+  onDismiss: () => void;
+}
 
 export default function CoursePlanPublishModal({
   planEntries,
@@ -10,16 +21,16 @@ export default function CoursePlanPublishModal({
   onPublished,
   onNavigateToForum,
   onDismiss,
-}) {
+}: CoursePlanPublishModalProps) {
   const dialogRef = useAccessibleDialog(true, onDismiss);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [majorId, setMajorId] = useState('');
   const [isPublic, setIsPublic] = useState(true);
-  const [fetchedMajors, setFetchedMajors] = useState([]);
+  const [fetchedMajors, setFetchedMajors] = useState<MajorSummary[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [publishedPlan, setPublishedPlan] = useState(null);
+  const [publishedPlan, setPublishedPlan] = useState<PostedPlan | null>(null);
 
   useEffect(() => {
     if (majors.length > 0) return undefined;
@@ -40,7 +51,7 @@ export default function CoursePlanPublishModal({
   const courseCount = countPlanCourses(planData);
   const termCount = planData.length;
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
 
@@ -70,7 +81,7 @@ export default function CoursePlanPublishModal({
       setPublishedPlan(result.plan);
       onPublished?.(result.plan);
     } catch (err) {
-      setError(err.message || 'Could not publish your course plan.');
+      setError((err instanceof Error && err.message) || 'Could not publish your course plan.');
     } finally {
       setSubmitting(false);
     }

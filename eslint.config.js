@@ -20,14 +20,6 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.js', 'vite.config.js'],
-    languageOptions: {
-      globals: {
-        ...globals.node,
-      },
-    },
-  },
-  {
     files: ['**/*.{ts,tsx}'],
     ignores: ['**/*.d.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

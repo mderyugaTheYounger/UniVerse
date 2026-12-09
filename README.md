@@ -179,9 +179,10 @@ Express applies Helmet security headers, a CORS allowlist, a 100 KB JSON body li
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Concurrently starts the Express backend server (`server/index.js`) and Vite frontend dev server. |
+| `npm run dev` | Concurrently starts the Express backend server (`server/index.ts`) and Vite frontend dev server. |
 | `npm run client` | Starts only the Vite frontend dev server (port `5173`). |
 | `npm run server` | Starts only the Express backend authentication server (port `5001`) via `tsx`. |
+| `npm start` | Starts the backend for production with plain Node (Node 24 runs `server/index.ts` natively, so `tsx` is not needed). Use this as the Render start command. |
 | `npm run build` | Compiles and bundles production assets into `dist/`. |
 | `npm test` | Runs the full automated test suite with Node's built-in test runner. |
 | `npm run preview` | Locally serves and previews the production build from `dist/`. |
@@ -205,8 +206,8 @@ UniVerse/
 │   ├── hero-campus.jpg                 # Landing page hero photography
 │   └── campus-panorama.jpg             # Campus panorama visual asset
 ├── server/
-│   ├── index.js                        # Express API, Google OAuth, and startup checks
-│   ├── courseRoutes.js                 # Course catalog and authenticated degree plan routes
+│   ├── index.ts                        # Express API, Google OAuth, and startup checks
+│   ├── courseRoutes.ts                 # Course catalog and authenticated degree plan routes
 │   ├── courseRoutes.test.ts            # Degree plan API integration tests
 │   ├── security.ts                     # CORS, security headers, and API rate limits
 │   ├── routes/                         # Map reviews and roommate routers
@@ -215,13 +216,13 @@ UniVerse/
 │   └── profilePictureVerify.ts         # Checks uploaded files before they become pictures
 ├── src/
 │   ├── components/
-│   │   ├── LandingPage.jsx             # Public landing page with portal navigation
-│   │   ├── LoginPage.jsx               # Campus-restricted Sign-in / Sign-up with Google OAuth
-│   │   ├── ProfilePage.jsx             # Student profile dashboard & lifestyle preferences
+│   │   ├── LandingPage.tsx             # Public landing page with portal navigation
+│   │   ├── LoginPage.tsx               # Campus-restricted Sign-in / Sign-up with Google OAuth
+│   │   ├── ProfilePage.tsx             # Student profile dashboard & lifestyle preferences
 │   │   ├── Map.tsx                     # Interactive Leaflet campus & housing explorer
-│   │   ├── CourseCatalogPage.jsx       # Course catalog, major requirements & 4-year degree planner
+│   │   ├── CourseCatalogPage.tsx       # Course catalog, major requirements & 4-year degree planner
 │   │   ├── CourseCatalogPage.css       # Catalog & planner styling
-│   │   ├── PrereqTreeViewer.jsx        # Visual prerequisite dependency tree viewer
+│   │   ├── PrereqTreeViewer.tsx        # Visual prerequisite dependency tree viewer
 │   │   ├── PrereqTreeViewer.css        # Tree visualizer styling
 │   │   ├── RoommateFinderPage.tsx      # Roommate finder & lifestyle compatibility matching
 │   │   └── RoommateFinderPage.css      # Roommate page styling
@@ -238,10 +239,10 @@ UniVerse/
 │   │   └── mapTackDB.ts                # Housing, food places, and map pins schema & helpers
 │   ├── data/
 │   │   ├── mappingData.ts              # Verified Charlotte housing & dining dataset with tiers
-│   │   ├── mockCourseData.js           # UNC Charlotte course, department, major & prerequisite data
+│   │   ├── mockCourseData.ts           # UNC Charlotte course, department, major & prerequisite data
 │   │   └── mockRoommateData.ts         # Roommate candidates dataset and filter algorithms
 │   ├── s3.ts                           # AWS S3 avatar upload & pre-signed URL management
-│   ├── App.jsx                         # Main client routing and view controller
+│   ├── App.tsx                         # Main client routing and view controller
 │   ├── App.css                         # Global application layout styling
 │   ├── index.css                       # Base stylesheet & reset rules
 │   └── main.tsx                        # React root entrypoint
@@ -250,7 +251,7 @@ UniVerse/
 ├── index.html                          # HTML5 root template
 ├── package.json                        # Dependencies, scripts, and package metadata
 ├── tsconfig.json                       # TypeScript compiler options
-└── vite.config.js                      # Vite config: proxies /api to the Express server
+└── vite.config.ts                      # Vite config: proxies /api to the Express server
 ```
 
 ## License
