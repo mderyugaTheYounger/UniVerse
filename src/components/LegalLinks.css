@@ -47,6 +47,15 @@ main .legal-links button {
   margin-bottom: 1.5rem;
 }
 
+.legal-page > header a {
+  color: var(--niner-green);
+  font-weight: 600;
+}
+
+.legal-page > header a:hover {
+  color: #003d29;
+}
+
 .legal-page h1 {
   margin: 1rem 0 0;
 }

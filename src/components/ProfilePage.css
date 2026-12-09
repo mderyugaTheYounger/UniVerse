@@ -210,6 +210,16 @@
   color: var(--text-secondary);
 }
 
+.profile-auth-gate {
+  max-width: 560px;
+  margin: 24px auto;
+  text-align: center;
+}
+
+.profile-auth-gate .profile-card-title {
+  justify-content: center;
+}
+
 /* Form Layout */
 .form-grid {
   display: grid;
