@@ -606,16 +606,32 @@ export async function createPostedCoursePlan(
     .executeTakeFirstOrThrow();
 }
 
-/** Paginated list of public course plans, optionally filtered by major. */
+/** Paginated list of posted course plans (public + caller's own, or caller's own via mineOnly). */
 export async function getPostedCoursePlans(
   db: Kysely<ForumDatabase>,
   majorId?: string,
   limit = 20,
-  offset = 0
+  offset = 0,
+  options?: { viewerUserId?: number | null; mineOnly?: boolean }
 ): Promise<{ plans: PostedCoursePlan[]; total: number }> {
-  let baseQuery = db
-    .selectFrom('posted_course_plans')
-    .where('is_public', '=', true);
+  const viewerUserId = options?.viewerUserId ?? null;
+  const mineOnly = Boolean(options?.mineOnly);
+
+  if (mineOnly && viewerUserId === null) {
+    return { plans: [], total: 0 };
+  }
+
+  let baseQuery = db.selectFrom('posted_course_plans');
+
+  if (mineOnly && viewerUserId !== null) {
+    baseQuery = baseQuery.where('user_id', '=', viewerUserId);
+  } else if (viewerUserId !== null) {
+    baseQuery = baseQuery.where((eb) =>
+      eb.or([eb('is_public', '=', true), eb('user_id', '=', viewerUserId)])
+    );
+  } else {
+    baseQuery = baseQuery.where('is_public', '=', true);
+  }
 
   if (majorId) {
     baseQuery = baseQuery.where('major_id', '=', majorId);

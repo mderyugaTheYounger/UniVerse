@@ -20,7 +20,11 @@
  */
 
 import { Router } from 'express';
-import { inMemoryReviews as sharedInMemoryReviews } from './reviewStore.js';
+import {
+  inMemoryReviews as sharedInMemoryReviews,
+  inMemoryCoursePlans as sharedInMemoryCoursePlans,
+  nextCoursePlanId,
+} from './reviewStore.js';
 import { getCurrentUserId } from '../lib/getCurrentUserId.js';
 import {
   createPostedCoursePlan,
@@ -37,6 +41,7 @@ import {
   getReviewsByTarget,
   getReviewSummaries,
 } from '../../src/database/forumDB.ts';
+import { getDisplayNamesByIds } from '../../src/database/userDB.ts';
 
 // ---------------------------------------------------------------------------
 // Limits, from src/database/init/002_forum_schema.sql
@@ -293,13 +298,12 @@ function validateCommentBody(body) {
 // In-memory stores, used only without a database (see ../storage.js)
 // ---------------------------------------------------------------------------
 
-function createMemoryStores(inMemoryReviews) {
+function createMemoryStores(inMemoryReviews, inMemoryCoursePlans) {
   return {
     reviews: inMemoryReviews,
-    coursePlans: [],
+    coursePlans: inMemoryCoursePlans,
     roommatePosts: [],
     comments: [],
-    nextPlanId: 1,
     nextPostId: 1,
     nextCommentId: 1,
   };
@@ -312,22 +316,53 @@ function createMemoryStores(inMemoryReviews) {
 /**
  * @param {{
  *   forumDb?: import('kysely').Kysely<any> | null,
+ *   userDb?: import('kysely').Kysely<any> | null,
  *   authenticateToken: import('express').RequestHandler,
  *   optionalAuth?: import('express').RequestHandler | null,
  *   allowMemoryFallback?: boolean,
  *   inMemoryReviews?: object[],
+ *   inMemoryCoursePlans?: object[],
  * }} deps
  */
 export function createForumRouter({
   forumDb = null,
+  userDb = null,
   authenticateToken,
   optionalAuth = null,
   allowMemoryFallback = false,
   inMemoryReviews = sharedInMemoryReviews,
+  inMemoryCoursePlans = sharedInMemoryCoursePlans,
 } = {}) {
   const router = Router();
-  const store = createMemoryStores(inMemoryReviews);
+  const store = createMemoryStores(inMemoryReviews, inMemoryCoursePlans);
   const readsPlanDetail = optionalAuth ? [optionalAuth] : [];
+
+  async function withAuthorNames(plans) {
+    if (!plans.length) return [];
+    const userIds = [...new Set(plans.map((p) => p.user_id).filter((id) => typeof id === 'number'))];
+    let nameMap = new Map();
+    if (userDb && userIds.length > 0) {
+      try {
+        nameMap = await getDisplayNamesByIds(userDb, userIds);
+      } catch (err) {
+        console.warn('[forum] getDisplayNamesByIds failed:', err.message);
+      }
+    }
+    return plans.map((p) => ({
+      ...p,
+      authorName: nameMap.get(p.user_id) ?? p.authorName ?? 'Student',
+    }));
+  }
+
+  /**
+   * Hides who wrote anonymous reviews, matching the reviews router: no user_id
+   * and a generic "Student" name. Non-anonymous reviews are returned as stored.
+   */
+  function maskAnonymousReviews(reviews) {
+    return reviews.map((r) =>
+      r.is_anonymous ? { ...r, user_id: null, reviewerName: 'Student' } : r
+    );
+  }
 
   // -------------------------------------------------------------------------
   // Posted course plans
@@ -340,29 +375,46 @@ export function createForumRouter({
 
     if (forumDb) {
       const plan = await createPostedCoursePlan(forumDb, payload);
-      return res.status(201).json({ success: true, plan });
+      const [enriched] = await withAuthorNames([plan]);
+      return res.status(201).json({ success: true, plan: enriched });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
     const now = new Date().toISOString();
-    const plan = { ...payload, plan_id: store.nextPlanId++, created_at: now, updated_at: now };
+    const plan = {
+      ...payload,
+      authorName: req.user?.displayName,
+      plan_id: nextCoursePlanId(),
+      created_at: now,
+      updated_at: now,
+    };
     store.coursePlans.push(plan);
-    return res.status(201).json({ success: true, plan });
+    const [enriched] = await withAuthorNames([plan]);
+    return res.status(201).json({ success: true, plan: enriched });
   });
 
-  router.get('/api/course-plans/posts', async (req, res) => {
+  router.get('/api/course-plans/posts', ...readsPlanDetail, async (req, res) => {
     const { major_id } = req.query;
+    const mineOnly = req.query.mine === 'true' || req.query.mine === '1';
+    const callerId = getCurrentUserId(req);
+    if (mineOnly && callerId === null) {
+      return res.status(401).json({ error: 'Authentication required to view your shared plans.' });
+    }
     const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
 
     if (forumDb) {
-      const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset);
+      const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset, {
+        viewerUserId: callerId,
+        mineOnly,
+      });
       // Attach review summaries in one grouped query instead of one per plan.
       const summaries = await getReviewSummaries(
         forumDb,
         'course_plan',
         result.plans.map((plan) => String(plan.plan_id))
       );
-      const plans = result.plans.map((plan) => {
+      const enrichedPlans = await withAuthorNames(result.plans);
+      const plans = enrichedPlans.map((plan) => {
         const summary = summaries.get(String(plan.plan_id));
         return {
           ...plan,
@@ -374,9 +426,18 @@ export function createForumRouter({
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
-    const publicPlans = store.coursePlans.filter((p) => p.is_public);
-    const filtered = major_id ? publicPlans.filter((p) => p.major_id === major_id) : publicPlans;
-    const page = filtered.slice(offset, offset + limit);
+    const visiblePlans = store.coursePlans
+      .filter((p) => {
+        if (mineOnly) return p.user_id === callerId;
+        return p.is_public || (callerId !== null && p.user_id === callerId);
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime() ||
+          b.plan_id - a.plan_id
+      );
+    const filtered = major_id ? visiblePlans.filter((p) => p.major_id === major_id) : visiblePlans;
+    const page = await withAuthorNames(filtered.slice(offset, offset + limit));
     const withSummaries = page.map((plan) => {
       const planReviews = store.reviews.filter(
         (r) => r.target_type === 'course_plan' && r.target_id === String(plan.plan_id)
@@ -398,8 +459,9 @@ export function createForumRouter({
       if (!plan.is_public && plan.user_id !== callerId) {
         return res.status(404).json({ error: 'Course plan not found.' });
       }
+      const [enrichedPlan] = await withAuthorNames([plan]);
       const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
-      return res.json({ plan, reviews });
+      return res.json({ plan: enrichedPlan, reviews: maskAnonymousReviews(reviews) });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
@@ -408,10 +470,11 @@ export function createForumRouter({
     if (!plan.is_public && plan.user_id !== callerId) {
       return res.status(404).json({ error: 'Course plan not found.' });
     }
+    const [enrichedPlan] = await withAuthorNames([plan]);
     const reviews = store.reviews.filter(
       (r) => r.target_type === 'course_plan' && r.target_id === String(planId)
     );
-    return res.json({ plan, reviews });
+    return res.json({ plan: enrichedPlan, reviews: maskAnonymousReviews(reviews) });
   });
 
   router.delete('/api/course-plans/posts/:id', authenticateToken, async (req, res) => {
@@ -438,6 +501,11 @@ export function createForumRouter({
       return res.status(403).json({ error: 'Not authorized.' });
     }
     store.coursePlans.splice(idx, 1);
+    for (let i = store.reviews.length - 1; i >= 0; i--) {
+      if (store.reviews[i].target_type === 'course_plan' && store.reviews[i].target_id === String(planId)) {
+        store.reviews.splice(i, 1);
+      }
+    }
     return res.json({ success: true, deleted_id: planId });
   });
 

@@ -32,12 +32,13 @@ function createOptionalAuth() {
   };
 }
 
-async function startTestServer({ forumDb = null, allowMemoryFallback = true } = {}) {
+async function startTestServer({ forumDb = null, userDb = null, allowMemoryFallback = true } = {}) {
   const app = express();
   app.use(express.json());
   app.use(
     createForumRouter({
       forumDb,
+      userDb,
       authenticateToken: createAuthMiddleware(),
       optionalAuth: createOptionalAuth(),
       allowMemoryFallback,
@@ -65,11 +66,20 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
   let seq = 5000;
 
   const matches = (row, filters) =>
-    filters.every(([col, op, val]) => {
+    filters.every((entry) => {
+      if (typeof entry === 'function') return entry(row);
+      const [col, op, val] = entry;
       if (op === '=') return row[col] === val;
       if (op === 'is') return row[col] === val;
+      if (op === 'in') return Array.isArray(val) && val.map(String).includes(String(row[col]));
       return true;
     });
+
+  const makeEb = (row) => {
+    const eb = (col, op, val) => matches(row, [[col, op, val]]);
+    eb.or = (conds) => conds.some(Boolean);
+    return eb;
+  };
 
   function builder(table) {
     const state = { filters: [], limit: undefined, offset: undefined, aggregate: false };
@@ -84,9 +94,11 @@ function createMockForumDb({ plans = [], posts = [], comments = [], reviews = []
       },
       where(col, op, val) {
         if (typeof col === 'string') state.filters.push([col, op, val]);
+        else if (typeof col === 'function') state.filters.push((row) => col(makeEb(row)));
         return q;
       },
       orderBy: () => q,
+      groupBy: () => q,
       limit: (n) => ((state.limit = n), q),
       offset: (n) => ((state.offset = n), q),
       async execute() {
@@ -234,6 +246,50 @@ test('GET /api/course-plans/posts/:id hides non-public plans from non-owners', a
     assert.equal(other.status, 404);
     const owner = await fetch(`${baseUrl}/api/course-plans/posts/${plan.plan_id}`, { headers: auth(1) });
     assert.equal(owner.status, 200);
+
+    // Caller's own private plans appear in list for the owner & under ?mine=true, never for others
+    const otherList = await (await fetch(`${baseUrl}/api/course-plans/posts`, { headers: auth(2) })).json();
+    assert.ok(!otherList.plans.some((p) => p.plan_id === plan.plan_id));
+    const ownerList = await (await fetch(`${baseUrl}/api/course-plans/posts`, { headers: auth(1) })).json();
+    assert.ok(ownerList.plans.some((p) => p.plan_id === plan.plan_id && p.is_public === false));
+    const mineList = await (await fetch(`${baseUrl}/api/course-plans/posts?mine=true`, { headers: auth(1) })).json();
+    assert.ok(mineList.plans.some((p) => p.plan_id === plan.plan_id));
+    assert.equal((await fetch(`${baseUrl}/api/course-plans/posts?mine=true`)).status, 401);
+
+    // Owner can delete their private plan from that list
+    assert.equal(
+      (await fetch(`${baseUrl}/api/course-plans/posts/${plan.plan_id}`, { method: 'DELETE', headers: auth(1) })).status,
+      200
+    );
+  } finally {
+    await close();
+  }
+});
+
+test('GET /api/course-plans/posts/:id hides who wrote anonymous reviews', async () => {
+  const plan = { plan_id: 7, user_id: 1, title: 'Open', plan_data: validPlan(), is_public: true };
+  const review = (id, userId, isAnonymous) => ({
+    review_id: id,
+    user_id: userId,
+    target_type: 'course_plan',
+    target_id: '7',
+    rating: 4,
+    comment: 'ok',
+    is_anonymous: isAnonymous,
+    reviewerName: `User ${userId}`,
+  });
+  const forumDb = createMockForumDb({ plans: [plan], reviews: [review(1, 2, true), review(2, 3, false)] });
+  const { baseUrl, close } = await startTestServer({ forumDb, allowMemoryFallback: false });
+  try {
+    const res = await fetch(`${baseUrl}/api/course-plans/posts/7`);
+    assert.equal(res.status, 200);
+    const { reviews } = await res.json();
+    const anon = reviews.find((r) => r.review_id === 1);
+    assert.equal(anon.user_id, null);
+    assert.equal(anon.reviewerName, 'Student');
+    const named = reviews.find((r) => r.review_id === 2);
+    assert.equal(named.user_id, 3);
+    assert.equal(named.reviewerName, 'User 3');
   } finally {
     await close();
   }
@@ -356,6 +412,48 @@ test('list endpoints clamp pagination before querying the database', async () =>
 
     assert.equal((await fetch(`${baseUrl}/api/forum/roommates?limit=1000&offset=abc`)).status, 200);
     assert.deepEqual(forumDb.captures.roommate_posts, { limit: 100, offset: 0 });
+  } finally {
+    await close();
+  }
+});
+
+test('posted course plans include authorName when userDb is available', async () => {
+  const fakeUserDb = {
+    selectFrom() {
+      return {
+        select() {
+          return this;
+        },
+        where() {
+          return this;
+        },
+        async execute() {
+          return [{ user_id: 1, display_name: 'Maya Patel' }];
+        },
+      };
+    },
+  };
+  const forumDb = createMockForumDb();
+  const { baseUrl, close } = await startTestServer({ forumDb, userDb: fakeUserDb, allowMemoryFallback: false });
+  try {
+    const createRes = await fetch(`${baseUrl}/api/course-plans/posts`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ title: 'AI Track', plan_data: validPlan() }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.plan.authorName, 'Maya Patel');
+
+    const listRes = await fetch(`${baseUrl}/api/course-plans/posts`);
+    assert.equal(listRes.status, 200);
+    const list = await listRes.json();
+    assert.equal(list.plans[0].authorName, 'Maya Patel');
+
+    const detailRes = await fetch(`${baseUrl}/api/course-plans/posts/${created.plan.plan_id}`);
+    assert.equal(detailRes.status, 200);
+    const detail = await detailRes.json();
+    assert.equal(detail.plan.authorName, 'Maya Patel');
   } finally {
     await close();
   }

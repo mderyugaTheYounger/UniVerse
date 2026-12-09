@@ -126,7 +126,7 @@ test('PUT /api/reviews/:id returns the updated review with reviewerName', async 
       await fetch(`${baseUrl}/api/reviews`, {
         method: 'POST',
         headers: auth(1),
-        body: JSON.stringify({ target_type: 'course_plan', target_id: '7', rating: 2, comment: 'meh' }),
+        body: JSON.stringify({ target_type: 'course', target_id: 'c-129', rating: 2, comment: 'meh' }),
       })
     ).json();
     const id = created.review.review_id;
@@ -298,6 +298,180 @@ test('non-anonymous reviews still expose the reviewer name', async () => {
     assert.equal(review.user_id, 1);
     assert.equal(review.is_own, true);
   } finally {
+    await close();
+  }
+});
+
+test('course_plan reviews reject nonexistent or non-owner private plans when forumDb is configured', async () => {
+  const plans = [
+    { plan_id: 10, user_id: 1, title: 'Public Plan', is_public: true },
+    { plan_id: 11, user_id: 1, title: 'Private Plan', is_public: false },
+  ];
+  const reviews = [];
+  let seq = 1;
+  const mockForumDb = {
+    fn: { countAll: () => ({ as: () => ({}) }), avg: () => ({ as: () => ({}) }) },
+    selectFrom(table) {
+      const filters = [];
+      let aggregate = false;
+      const q = {
+        selectAll: () => q,
+        select(arg) {
+          if (typeof arg === 'function' || Array.isArray(arg) || (arg && typeof arg === 'object')) {
+            aggregate = true;
+          }
+          return q;
+        },
+        where(col, _op, val) {
+          filters.push([col, val]);
+          return q;
+        },
+        orderBy: () => q,
+        limit: () => q,
+        offset: () => q,
+        async execute() {
+          const rows = table === 'posted_course_plans' ? plans : reviews;
+          return rows.filter((r) => filters.every(([c, v]) => r[c] === v));
+        },
+        async executeTakeFirst() {
+          return (await q.execute())[0];
+        },
+        async executeTakeFirstOrThrow() {
+          const rows = await q.execute();
+          if (aggregate) return { avg_rating: null, count: rows.length };
+          return rows[0];
+        },
+      };
+      return q;
+    },
+    insertInto() {
+      return {
+        values(row) {
+          const created = { ...row, review_id: seq++, created_at: new Date(), updated_at: new Date() };
+          reviews.push(created);
+          return { returningAll: () => ({ executeTakeFirstOrThrow: async () => created }) };
+        },
+      };
+    },
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/reviews', createReviewsRouter({
+    forumDb: mockForumDb,
+    userDb: fakeUserDb,
+    authenticateToken: createAuthMiddleware(),
+    optionalAuth,
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const missing = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(2),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '999', rating: 5, comment: 'Ghost' }),
+    });
+    assert.equal(missing.status, 404);
+
+    const privPost = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(2),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '11', rating: 5, comment: 'Snooping' }),
+    });
+    assert.equal(privPost.status, 404);
+
+    const privGet = await fetch(`${baseUrl}/api/reviews?target_type=course_plan&target_id=11`, {
+      headers: auth(2),
+    });
+    assert.equal(privGet.status, 404);
+
+    const privSummary = await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=11`, {
+      headers: auth(2),
+    });
+    assert.equal(privSummary.status, 404);
+
+    const ownerPrivSummary = await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=11`, {
+      headers: auth(1),
+    });
+    assert.equal(ownerPrivSummary.status, 200);
+
+    const selfPost = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '10', rating: 5, comment: 'Self rate' }),
+    });
+    assert.equal(selfPost.status, 403);
+
+    const pubPost = await fetch(`${baseUrl}/api/reviews`, {
+      method: 'POST',
+      headers: auth(2),
+      body: JSON.stringify({ target_type: 'course_plan', target_id: '10', rating: 5, comment: 'Solid plan' }),
+    });
+    assert.equal(pubPost.status, 201);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('in-memory course_plan reviews enforce private visibility across GET, GET /summary, and POST and block self-reviews', async () => {
+  const { inMemoryCoursePlans } = await import('./routes/reviewStore.js');
+  inMemoryCoursePlans.push(
+    { plan_id: 910, user_id: 1, is_public: true, title: 'Mem Public' },
+    { plan_id: 911, user_id: 1, is_public: false, title: 'Mem Private' }
+  );
+  const { baseUrl, close } = await startTestServer();
+  try {
+    // Non-owner cannot list, summarize, or post to private plan 911
+    assert.equal(
+      (await fetch(`${baseUrl}/api/reviews?target_type=course_plan&target_id=911`, { headers: auth(2) })).status,
+      404
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=911`, { headers: auth(2) })).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/reviews`, {
+          method: 'POST',
+          headers: auth(2),
+          body: JSON.stringify({ target_type: 'course_plan', target_id: '911', rating: 5, comment: 'Secret' }),
+        })
+      ).status,
+      404
+    );
+    // Owner can view summary & list of own private plan
+    assert.equal(
+      (await fetch(`${baseUrl}/api/reviews/summary?target_type=course_plan&target_id=911`, { headers: auth(1) })).status,
+      200
+    );
+    // Owner cannot review own public or private plan (403)
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/reviews`, {
+          method: 'POST',
+          headers: auth(1),
+          body: JSON.stringify({ target_type: 'course_plan', target_id: '910', rating: 5, comment: 'Self' }),
+        })
+      ).status,
+      403
+    );
+    // Another user can review public plan 910
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/reviews`, {
+          method: 'POST',
+          headers: auth(2),
+          body: JSON.stringify({ target_type: 'course_plan', target_id: '910', rating: 5, comment: 'Helpful!' }),
+        })
+      ).status,
+      201
+    );
+  } finally {
+    inMemoryCoursePlans.length = 0;
     await close();
   }
 });
