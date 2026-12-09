@@ -147,6 +147,13 @@ async function fetchOwnedDbEntry(coursePlanDb, rawEntryId, userId, res) {
  * Uses courseDB and coursePlanDB when configured, returning 500 on DB errors
  * without silently falling back to memory. In-memory mock stores are only used
  * when the corresponding DB handle is null and allowMemoryFallback is enabled.
+ *
+ * @param {{
+ *   courseDb?: import('kysely').Kysely<import('../src/database/courseDB.ts').CourseDatabase> | null,
+ *   coursePlanDb?: import('kysely').Kysely<import('../src/database/coursePlanDB.ts').CoursePlanDatabase> | null,
+ *   authenticateToken: import('express').RequestHandler,
+ *   allowMemoryFallback?: boolean,
+ * }} [deps]
  */
 export function createCourseRouter({
   courseDb = null,
