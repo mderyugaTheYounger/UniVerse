@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import LegalLinks from './LegalLinks.jsx';
+import LegalLinks from './LegalLinks';
 
 const PRIVACY_ACKNOWLEDGMENT_KEY = 'universe_privacy_ack';
 
