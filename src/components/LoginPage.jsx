@@ -103,7 +103,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
 
   return (
     <main>
-      <header>
+      <header className="login-header">
         <button type="button" onClick={onNavigateToLanding}>
           &larr; Back to UniVerse Home
         </button>

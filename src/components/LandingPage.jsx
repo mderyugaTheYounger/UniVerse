@@ -49,7 +49,7 @@ export default function LandingPage({
       )}
 
       {/* Header — logo + profile button only */}
-      <header>
+      <header className="landing-header">
         <div>
           <h1 data-page-title tabIndex={-1}>UniVerse</h1>
         </div>

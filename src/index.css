@@ -128,8 +128,7 @@ button:active {
    ============================================================= */
 
 /* --- Top header bar --- */
-main:not(.legal-page):not(.map-page) > header:first-child,
-main:not(.legal-page):not(.map-page) > aside + header {
+.landing-header {
   position: sticky;
   top: 0;
   left: 0;
@@ -145,8 +144,7 @@ main:not(.legal-page):not(.map-page) > aside + header {
   margin: 0;
 }
 
-main:not(.legal-page):not(.map-page) > header h1,
-main:not(.legal-page):not(.map-page) > aside + header h1 {
+.landing-header h1 {
   color: var(--white);
   font-size: 22px;
   margin: 0;
@@ -154,26 +152,25 @@ main:not(.legal-page):not(.map-page) > aside + header h1 {
 }
 
 /* Nav in header holds only the profile button — no ul needed */
-main:not(.legal-page):not(.map-page) > header nav,
-main:not(.legal-page):not(.map-page) > aside + header nav {
+.landing-header nav {
   display: flex;
   align-items: center;
+  min-width: 0;
+  margin-inline-start: 12px;
 }
 
 /* Hide any stray ul in the topbar nav (safety) */
-main:not(.legal-page):not(.map-page) > header nav ul,
-main:not(.legal-page):not(.map-page) > aside + header nav ul {
+.landing-header nav ul {
   display: none;
 }
 
 /* --- Profile / account dropdown trigger --- */
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"],
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] {
+.landing-header nav > div[aria-label="User Account Menu"] {
   position: relative;
+  min-width: 0;
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > button,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > button {
+.landing-header nav > div[aria-label="User Account Menu"] > button {
   background: var(--niner-gold);
   color: var(--dark);
   border: none;
@@ -182,21 +179,23 @@ main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > button:hover,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > button:hover {
+.landing-header nav > div[aria-label="User Account Menu"] > button:hover {
   background: #bfad79;
   color: var(--dark);
 }
 
 /* --- Profile dropdown menu --- */
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > div,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > div {
+.landing-header nav > div[aria-label="User Account Menu"] > div {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: 200px;
+  width: min(200px, calc(100vw - 24px));
   background: var(--white);
   border: 1px solid var(--border-color);
   border-radius: 4px;
@@ -205,8 +204,7 @@ main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User
   padding: 6px 0;
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > div ul,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > div ul {
+.landing-header nav > div[aria-label="User Account Menu"] > div ul {
   display: flex;
   flex-direction: column;
   list-style: none;
@@ -215,22 +213,20 @@ main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User
   gap: 0;
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > div li,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > div li {
+.landing-header nav > div[aria-label="User Account Menu"] > div li {
   display: block;
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > div li p,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > div li p {
+.landing-header nav > div[aria-label="User Account Menu"] > div li p {
   padding: 8px 14px;
   font-size: 12px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--border-color);
   margin: 0;
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > div li button,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > div li button {
+.landing-header nav > div[aria-label="User Account Menu"] > div li button {
   display: block;
   width: 100%;
   text-align: left;
@@ -242,8 +238,7 @@ main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User
   color: var(--text-primary);
 }
 
-main:not(.legal-page):not(.map-page) > header nav > div[aria-label="User Account Menu"] > div li button:hover,
-main:not(.legal-page):not(.map-page) > aside + header nav > div[aria-label="User Account Menu"] > div li button:hover {
+.landing-header nav > div[aria-label="User Account Menu"] > div li button:hover {
   background: var(--off-white);
   color: var(--niner-green);
 }
@@ -484,7 +479,7 @@ main > header > button {
 }
 
 /* Login page uses a top header without nav, so style differently */
-main:not(.legal-page):not(.map-page) > header:only-of-type {
+main > header.login-header {
   display: block;
   background: var(--niner-green);
   padding: 20px 32px;
@@ -493,17 +488,17 @@ main:not(.legal-page):not(.map-page) > header:only-of-type {
   height: auto;
 }
 
-main:not(.legal-page):not(.map-page) > header:only-of-type h1 {
+main > header.login-header h1 {
   color: var(--white);
   font-size: 26px;
 }
 
-main:not(.legal-page):not(.map-page) > header:only-of-type p {
+main > header.login-header p {
   color: var(--silver-light);
   font-size: 14px;
 }
 
-main:not(.legal-page):not(.map-page) > header:only-of-type button {
+main > header.login-header button {
   background: transparent;
   color: var(--white);
   border: 1px solid var(--niner-gold);
@@ -512,7 +507,7 @@ main:not(.legal-page):not(.map-page) > header:only-of-type button {
   margin-bottom: 12px;
 }
 
-main:not(.legal-page):not(.map-page) > header:only-of-type button:hover {
+main > header.login-header button:hover {
   background: var(--niner-gold);
   color: var(--dark);
 }
@@ -739,12 +734,12 @@ main > section:has(+ article) button:hover {
 }
 
 @media (max-width: 480px) {
-  main:not(.legal-page):not(.map-page) > header:first-child,
-  main:not(.legal-page):not(.map-page) > aside + header {
+  .landing-header,
+  main > header.login-header {
     padding: 0 12px;
   }
 
-  main:not(.legal-page):not(.map-page) > header h1 {
+  .landing-header h1 {
     font-size: 18px;
   }
 
