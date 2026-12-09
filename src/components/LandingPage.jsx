@@ -99,6 +99,17 @@ export default function LandingPage({
                         Course Catalog
                       </button>
                     </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onNavigateToForum && onNavigateToForum();
+                        }}
+                      >
+                        Forum
+                      </button>
+                    </li>
                     {isSeekingRoommate !== false && onNavigateToRoommates && (
                       <li>
                         <button
@@ -157,6 +168,17 @@ export default function LandingPage({
                         }}
                       >
                         Course Catalog
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onNavigateToForum && onNavigateToForum();
+                        }}
+                      >
+                        Forum
                       </button>
                     </li>
                     {isSeekingRoommate !== false && onNavigateToRoommates && (
@@ -241,7 +263,7 @@ export default function LandingPage({
       <section id="hero">
         <h2>Your University Companion</h2>
         <p>Explore courses, find housing, review apartments, and match with roommates.</p>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div>
           {currentUser ? (
             <button type="button" onClick={onNavigateToProfile}>
               Go to Your Profile
@@ -251,9 +273,6 @@ export default function LandingPage({
               Get Started
             </button>
           )}
-          <button type="button" onClick={onNavigateToMap}>
-            View Housing Map
-          </button>
         </div>
       </section>
 

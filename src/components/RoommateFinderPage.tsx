@@ -84,6 +84,7 @@ export interface RoommateFinderPageProps {
   onNavigateToCatalog?: () => void;
   onNavigateToProfile?: () => void;
   onNavigateToSignIn?: () => void;
+  onNavigateToMap?: () => void;
   onNavigateToForum?: () => void;
   onLogout?: () => void;
 }
@@ -180,6 +181,7 @@ export default function RoommateFinderPage({
   onNavigateToCatalog,
   onNavigateToProfile,
   onNavigateToSignIn,
+  onNavigateToMap,
   onNavigateToForum,
   onLogout,
 }: RoommateFinderPageProps) {
@@ -650,6 +652,11 @@ export default function RoommateFinderPage({
           <button type="button" className="roommate-nav-link" onClick={onNavigateToCatalog}>
             Course Catalog
           </button>
+          {onNavigateToMap && (
+            <button type="button" className="roommate-nav-link" onClick={onNavigateToMap}>
+              Housing Map
+            </button>
+          )}
           {isUserSeeking && (
             <button
               type="button"
