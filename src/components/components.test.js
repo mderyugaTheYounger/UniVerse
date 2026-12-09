@@ -48,4 +48,24 @@ test('landing, login, course catalog, profile guest gate, and legal pages render
   assert.match(privacy, /class="legal-page"/);
   assert.match(privacy, /Privacy Policy/);
   assert.match(privacy, /Back to UniVerse Home/);
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  store.set(
+    'universe_user_profile_42',
+    JSON.stringify({ base: { displayName: 'Student', campusEmail: 'stale@uncc.edu' }, preferences: {} })
+  );
+  const signedInProfile = renderToStaticMarkup(
+    React.createElement(ProfilePage, {
+      currentUser: { user_id: 42, display_name: 'Student', email: 'fresh@charlotte.edu', auth_provider: 'google' },
+      onNavigateToSignIn: () => {},
+    })
+  );
+  delete globalThis.localStorage;
+  assert.match(signedInProfile, /value="fresh@charlotte\.edu"/);
+  assert.doesNotMatch(signedInProfile, /stale@uncc\.edu/);
 });

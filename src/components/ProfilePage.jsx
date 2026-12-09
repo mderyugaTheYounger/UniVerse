@@ -37,6 +37,17 @@ import {
  * Provides student profile management with strict separation between universal
  * academic attributes (BaseUserProfile) and dynamic roommate preferences (RoommatePreferences).
  */
+function withAuthoritativeEmail(loaded, user) {
+  if (!user?.email) return loaded;
+  return {
+    ...loaded,
+    base: {
+      ...loaded.base,
+      campusEmail: user.email,
+    },
+  };
+}
+
 export default function ProfilePage({
   currentUser,
   onLogout,
@@ -49,7 +60,9 @@ export default function ProfilePage({
   onNavigateToSignIn,
 }) {
   // Initialize state cleanly from user-scoped localStorage cache as initial/fallback state
-  const [profile, setProfile] = useState(() => loadUserProfile(currentUser));
+  const [profile, setProfile] = useState(() =>
+    withAuthoritativeEmail(loadUserProfile(currentUser), currentUser)
+  );
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [roommateSyncError, setRoommateSyncError] = useState('');
@@ -65,7 +78,7 @@ export default function ProfilePage({
   // Sync if currentUser context updates from auth session without effect cascade
   if (currentUser !== prevUser) {
     setPrevUser(currentUser);
-    setProfile(loadUserProfile(currentUser));
+    setProfile(withAuthoritativeEmail(loadUserProfile(currentUser), currentUser));
     setSaveError('');
     setRoommateSyncError('');
     setShowSaveSuccess(false);
@@ -175,13 +188,16 @@ export default function ProfilePage({
   const handleRoommateToggle = (e) => {
     const isSeeking = e.target.checked;
     dirtyFieldsRef.current.add('preferences.isSeekingRoommate');
-    const updated = {
-      ...profile,
-      preferences: {
-        ...profile.preferences,
-        isSeekingRoommate: isSeeking,
+    const updated = withAuthoritativeEmail(
+      {
+        ...profile,
+        preferences: {
+          ...profile.preferences,
+          isSeekingRoommate: isSeeking,
+        },
       },
-    };
+      currentUser
+    );
     setProfile(updated);
     // Persist immediately to user-scoped localStorage and dispatch profileUpdated event for instant navbar sync
     saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
@@ -239,11 +255,14 @@ export default function ProfilePage({
     });
   };
 
+  const authoritativeCampusEmail = currentUser?.email || profile.base.campusEmail || '';
+  const profileWithAuthEmail = withAuthoritativeEmail(profile, currentUser);
+
   const persistUserProfileToServer = async () => {
     const userRes = await apiFetch('/api/users/me/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildUserProfileUpdatePayload(profile)),
+      body: JSON.stringify(buildUserProfileUpdatePayload(profileWithAuthEmail)),
     });
     if (!userRes.ok) {
       const body = await userRes.json().catch(() => ({}));
@@ -282,7 +301,9 @@ export default function ProfilePage({
     setShowSaveSuccess(false);
 
     const userId = currentUser?.user_id ?? currentUser?.id;
-    saveUserProfile(profile, userId);
+    const syncedProfile = withAuthoritativeEmail(profile, currentUser);
+    if (syncedProfile !== profile) setProfile(syncedProfile);
+    saveUserProfile(syncedProfile, userId);
 
     if (!currentUser) {
       setSaveError('Please sign in to save your profile to the server.');
@@ -472,7 +493,7 @@ export default function ProfilePage({
               </h1>
               <p className="profile-subline">
                 {currentUser
-                  ? `${profile.base.campusEmail || currentUser.email || 'Campus email not set'} \u2022 ${profile.base.degreeLevel || 'Student'} \u2022 Class of ${profile.base.gradYear || '2027'}`
+                  ? `${authoritativeCampusEmail || 'Campus email not set'} \u2022 ${profile.base.degreeLevel || 'Student'} \u2022 Class of ${profile.base.gradYear || '2027'}`
                   : 'Sign in with your UNC Charlotte Google account to view and manage your profile.'}
               </p>
               {currentUser?.auth_provider === 'google' && (
@@ -635,9 +656,9 @@ export default function ProfilePage({
                   id="campusEmail"
                   type="email"
                   placeholder="Enter your UNC Charlotte email"
-                  value={profile.base.campusEmail || currentUser?.email || ''}
+                  value={authoritativeCampusEmail}
                   onChange={(e) => handleBaseChange('campusEmail', e.target.value)}
-                  readOnly={Boolean(currentUser)}
+                  readOnly={Boolean(currentUser?.email)}
                   aria-describedby="campusEmailHint"
                   required
                 />

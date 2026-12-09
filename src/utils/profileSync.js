@@ -117,10 +117,12 @@ export function mergeServerProfile({
     return serverVal !== null && serverVal !== undefined ? serverVal : localVal;
   };
 
+  const signedInEmail = currentUser?.email || serverUser?.email;
+
   const nextBase = {
     ...prevBase,
     displayName: nextDisplayName,
-    campusEmail: pickBase('base.campusEmail', serverUser?.email, prevBase.campusEmail),
+    campusEmail: signedInEmail || pickBase('base.campusEmail', serverUser?.email, prevBase.campusEmail),
     major: pickBase('base.major', serverUser?.major, prevBase.major),
     gradYear: isDirty('base.gradYear')
       ? prevBase.gradYear
