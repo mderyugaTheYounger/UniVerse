@@ -427,9 +427,14 @@ export function createForumRouter({
     const payload = { user_id: sessionUserId(req), ...validation.data };
 
     if (forumDb) {
-      const plan = await createPostedCoursePlan(forumDb, payload);
-      const [enriched] = await withAuthorNames([plan]);
-      return res.status(201).json({ success: true, plan: enriched });
+      try {
+        const plan = await createPostedCoursePlan(forumDb, payload);
+        const [enriched] = await withAuthorNames([plan]);
+        return res.status(201).json({ success: true, plan: enriched });
+      } catch (err) {
+        console.warn('[UniVerse Forum] createPostedCoursePlan DB error:', errorMessage(err));
+        return res.status(500).json({ error: 'Failed to publish course plan.' });
+      }
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
@@ -460,26 +465,31 @@ export function createForumRouter({
     const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
 
     if (forumDb) {
-      const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset, {
-        viewerUserId: callerId,
-        mineOnly,
-      });
-      // Attach review summaries in one grouped query instead of one per plan.
-      const summaries = await getReviewSummaries(
-        forumDb,
-        'course_plan',
-        result.plans.map((plan) => String(plan.plan_id))
-      );
-      const enrichedPlans = await withAuthorNames(result.plans);
-      const plans = enrichedPlans.map((plan) => {
-        const summary = summaries.get(String(plan.plan_id));
-        return {
-          ...plan,
-          avg_rating: summary?.avg_rating ?? 0,
-          review_count: summary?.count ?? 0,
-        };
-      });
-      return res.json({ plans, total: result.total });
+      try {
+        const result = await getPostedCoursePlans(forumDb, major_id || undefined, limit, offset, {
+          viewerUserId: callerId,
+          mineOnly,
+        });
+        // Attach review summaries in one grouped query instead of one per plan.
+        const summaries = await getReviewSummaries(
+          forumDb,
+          'course_plan',
+          result.plans.map((plan) => String(plan.plan_id))
+        );
+        const enrichedPlans = await withAuthorNames(result.plans);
+        const plans = enrichedPlans.map((plan) => {
+          const summary = summaries.get(String(plan.plan_id));
+          return {
+            ...plan,
+            avg_rating: summary?.avg_rating ?? 0,
+            review_count: summary?.count ?? 0,
+          };
+        });
+        return res.json({ plans, total: result.total });
+      } catch (err) {
+        console.warn('[UniVerse Forum] getPostedCoursePlans DB error:', errorMessage(err));
+        return res.status(500).json({ error: 'Failed to load course plans.' });
+      }
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
@@ -511,14 +521,19 @@ export function createForumRouter({
     const callerId = getCurrentUserId(req);
 
     if (forumDb) {
-      const plan = await getPostedCoursePlanById(forumDb, planId);
-      if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
-      if (!plan.is_public && plan.user_id !== callerId) {
-        return res.status(404).json({ error: 'Course plan not found.' });
+      try {
+        const plan = await getPostedCoursePlanById(forumDb, planId);
+        if (!plan) return res.status(404).json({ error: 'Course plan not found.' });
+        if (!plan.is_public && plan.user_id !== callerId) {
+          return res.status(404).json({ error: 'Course plan not found.' });
+        }
+        const [enrichedPlan] = await withAuthorNames([plan]);
+        const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
+        return res.json({ plan: enrichedPlan, reviews: maskAnonymousReviews(reviews) });
+      } catch (err) {
+        console.warn('[UniVerse Forum] getPostedCoursePlanById DB error:', errorMessage(err));
+        return res.status(500).json({ error: 'Failed to load course plan.' });
       }
-      const [enrichedPlan] = await withAuthorNames([plan]);
-      const { reviews } = await getReviewsByTarget(forumDb, 'course_plan', String(planId));
-      return res.json({ plan: enrichedPlan, reviews: maskAnonymousReviews(reviews) });
     }
     if (!allowMemoryFallback) return storeUnavailable(res);
 
