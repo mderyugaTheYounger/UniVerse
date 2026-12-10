@@ -497,3 +497,78 @@ test('posted course plans include authorName when userDb is available', async ()
     await close();
   }
 });
+
+test('POST /api/course-plans/posts serializes plan_data as JSON for jsonb storage and handles DB errors', async () => {
+  const insertedRows: { table: TableName; row: Row }[] = [];
+  const baseMock = createMockForumDb();
+  const baseInsertInto = baseMock.insertInto.bind(baseMock) as unknown as (
+    table: TableName
+  ) => { values: (row: Row) => unknown };
+  const serializingCheckDb = {
+    ...baseMock,
+    insertInto(table: TableName) {
+      const inner = baseInsertInto(table);
+      return {
+        values(row: Row) {
+          insertedRows.push({ table, row });
+          return inner.values(row);
+        },
+      };
+    },
+  } as unknown as MockForumDb;
+
+  const okSrv = await startTestServer({ forumDb: serializingCheckDb, allowMemoryFallback: false });
+  try {
+    const createRes = await fetch(`${okSrv.baseUrl}/api/course-plans/posts`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ title: 'Systems Track', plan_data: validPlan() }),
+    });
+    assert.equal(createRes.status, 201);
+    assert.equal(insertedRows.length, 1);
+    assert.equal(typeof insertedRows[0].row.plan_data, 'string');
+    assert.deepEqual(JSON.parse(insertedRows[0].row.plan_data as string), validPlan());
+
+    const created = await createRes.json();
+    assert.deepEqual(created.plan.plan_data, validPlan());
+
+    const listRes = await fetch(`${okSrv.baseUrl}/api/course-plans/posts`);
+    assert.equal(listRes.status, 200);
+    const list = await listRes.json();
+    assert.deepEqual(list.plans[0].plan_data, validPlan());
+  } finally {
+    await okSrv.close();
+  }
+
+  const failingDb = {
+    ...createMockForumDb(),
+    insertInto() {
+      return {
+        values() {
+          return {
+            returningAll() {
+              return {
+                executeTakeFirstOrThrow: async () => {
+                  throw new Error('simulated postgres failure');
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  } as unknown as MockForumDb;
+  const failSrv = await startTestServer({ forumDb: failingDb, allowMemoryFallback: false });
+  try {
+    const failRes = await fetch(`${failSrv.baseUrl}/api/course-plans/posts`, {
+      method: 'POST',
+      headers: auth(1),
+      body: JSON.stringify({ title: 'Broken DB Plan', plan_data: validPlan() }),
+    });
+    assert.equal(failRes.status, 500);
+    const body = await failRes.json();
+    assert.equal(body.error, 'Failed to publish course plan.');
+  } finally {
+    await failSrv.close();
+  }
+});

@@ -594,16 +594,37 @@ export async function deleteReview(
 // Query Helpers – Posted Course Plans
 // ============================================================================
 
+/** Ensures `plan_data` is parsed if a mock or driver returns serialized JSON text. */
+function normalizePostedCoursePlan(plan: PostedCoursePlan): PostedCoursePlan {
+  if (typeof plan.plan_data === 'string') {
+    try {
+      return { ...plan, plan_data: JSON.parse(plan.plan_data) };
+    } catch {
+      return plan;
+    }
+  }
+  return plan;
+}
+
 /** Publish a course plan to the community forum. */
 export async function createPostedCoursePlan(
   db: Kysely<ForumDatabase>,
   plan: NewPostedCoursePlan
 ): Promise<PostedCoursePlan> {
-  return await db
+  // node-postgres formats JS arrays as Postgres text[] literals rather than JSON;
+  // stringify plan_data so JSONB inserts receive valid JSON text.
+  const prepared: NewPostedCoursePlan = {
+    ...plan,
+    plan_data: typeof plan.plan_data === 'string' ? plan.plan_data : JSON.stringify(plan.plan_data),
+  };
+
+  const created = await db
     .insertInto('posted_course_plans')
-    .values(plan)
+    .values(prepared)
     .returningAll()
     .executeTakeFirstOrThrow();
+
+  return normalizePostedCoursePlan(created);
 }
 
 /** Paginated list of posted course plans (public + caller's own, or caller's own via mineOnly). */
@@ -648,7 +669,7 @@ export async function getPostedCoursePlans(
     .select(db.fn.countAll<number>().as('count'))
     .executeTakeFirstOrThrow();
 
-  return { plans, total: Number(countResult.count) };
+  return { plans: plans.map(normalizePostedCoursePlan), total: Number(countResult.count) };
 }
 
 /** Get a single posted course plan by ID. */
@@ -656,11 +677,13 @@ export async function getPostedCoursePlanById(
   db: Kysely<ForumDatabase>,
   planId: number
 ): Promise<PostedCoursePlan | undefined> {
-  return await db
+  const plan = await db
     .selectFrom('posted_course_plans')
     .selectAll()
     .where('plan_id', '=', planId)
     .executeTakeFirst();
+
+  return plan ? normalizePostedCoursePlan(plan) : undefined;
 }
 
 /** Delete a posted course plan. Cascades review deletion via target_id references. */
