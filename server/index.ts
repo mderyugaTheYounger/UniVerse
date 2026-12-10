@@ -1,10 +1,12 @@
 import express from 'express';
+import type { CookieOptions, ErrorRequestHandler, RequestHandler } from 'express';
+import type { Kysely } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
-import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../src/auth/campusEmail.js';
+import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../src/auth/campusEmail.ts';
 import { newAccountTermsAcceptance, TERMS_VERSION, TermsAcceptanceRequiredError } from '../src/auth/terms.ts';
 import {
   createUserDB,
@@ -13,9 +15,12 @@ import {
   getUserWithProfile,
   up as migrateUserDB,
 } from '../src/database/userDB.ts';
+import type { UserWithProfile } from '../src/database/userDB.ts';
+import { errorFields } from './lib/errors.ts';
+import type { SessionUser } from './express.d.ts';
 import { createS3Router } from './s3Routes.ts';
 import { deleteObject, isS3Configured } from '../src/s3.ts';
-import { createCourseRouter } from './courseRoutes.js';
+import { createCourseRouter } from './courseRoutes.ts';
 import {
   createRoommateDB,
   getRoommatePreferenceByUserId,
@@ -25,19 +30,19 @@ import { createCourseDB, up as migrateCourseDB } from '../src/database/courseDB.
 import { createCoursePlanDB, up as migrateCoursePlanDB } from '../src/database/coursePlanDB.ts';
 import { createMapTackDB, up as migrateMapTackDB } from '../src/database/mapTackDB.ts';
 import { createForumDB, up as migrateForumDB } from '../src/database/forumDB.ts';
-import { createReviewsRouter } from './routes/reviews.js';
-import { createForumRouter } from './routes/forum.js';
-import { createMapPlaceLoader, createMapTacksRouter } from './routes/mapTacks.js';
-import { createRoommatesRouter } from './routes/roommates.js';
-import { createUsersRouter } from './routes/users.js';
-import { applySecurity } from './security.js';
+import { createReviewsRouter } from './routes/reviews.ts';
+import { createForumRouter } from './routes/forum.ts';
+import { createMapPlaceLoader, createMapTacksRouter } from './routes/mapTacks.ts';
+import { createRoommatesRouter } from './routes/roommates.ts';
+import { createUsersRouter } from './routes/users.ts';
+import { applySecurity } from './security.ts';
 import {
   SESSION_COOKIE_NAME,
   createSessionRevocations,
   createSessionHandlers,
   readSessionToken,
-} from './lib/session.js';
-import { allowMemoryFallback, openDatabase, requireStore } from './storage.js';
+} from './lib/session.ts';
+import { allowMemoryFallback, openDatabase, requireStore } from './storage.ts';
 
 dotenv.config();
 
@@ -74,7 +79,7 @@ const PORT = process.env.PORT || 5001;
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
 const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const SESSION_COOKIE_OPTIONS = {
+const SESSION_COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
   secure: process.env.NODE_ENV === 'production',
@@ -85,7 +90,22 @@ applySecurity(app);
 app.use(cookieParser());
 
 // In-memory stores, used only without a database (see ./storage.js)
-const inMemoryUsers = new Map();
+/** A user kept in memory when no user database is configured. */
+interface MemoryUser {
+  user_id: number;
+  university_id: number;
+  email: string;
+  display_name: string;
+  avatar_url: string | null;
+  google_id: string | null;
+  auth_provider: string;
+  terms_version?: string;
+  terms_accepted_at?: Date;
+  created_at: string;
+  profile: { bio: string | null; interests: string | null; graduation_year: number | null };
+}
+
+const inMemoryUsers = new Map<number, MemoryUser>();
 let nextUserId = 100;
 
 // Connect and migrate each configured database before accepting requests
@@ -160,7 +180,7 @@ if (mapTackDb) {
 /**
  * Health check endpoint
  */
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'UniVerse Auth Server',
@@ -232,7 +252,7 @@ app.post('/api/auth/google', async (req, res) => {
     }
 
     // 3. User Resolution / Database Upsert
-    let userRecord = null;
+    let userRecord: UserWithProfile | MemoryUser;
 
     if (db) {
       // Never invent an in-memory account here: its id would collide with a real one.
@@ -248,7 +268,7 @@ app.post('/api/auth/google', async (req, res) => {
         if (dbErr instanceof GoogleAccountConflictError ||
             dbErr instanceof TermsAcceptanceRequiredError) throw dbErr;
         console.error('[UniVerse Server] Sign-in database error:', dbErr);
-        if (dbErr.code === '23505') {
+        if (errorFields(dbErr).code === '23505') {
           return res.status(409).json({ error: 'This account could not be linked. Please try again.' });
         }
         return res.status(503).json({ error: 'Sign-in is temporarily unavailable. Please try again.' });
@@ -265,7 +285,7 @@ app.post('/api/auth/google', async (req, res) => {
         }
         existing.google_id ??= googleId;
         existing.avatar_url = avatarUrl || existing.avatar_url;
-        existing.display_name = existing.display_name || displayName;
+        existing.display_name = existing.display_name || (displayName ?? '');
         userRecord = existing;
       } else {
         const termsAcceptance = newAccountTermsAcceptance(acceptedTermsVersion);
@@ -341,21 +361,23 @@ app.post('/api/auth/logout', logout);
  * Middleware: populate req.user when a valid session token is present, but
  * never reject. Public routes that still need the caller use this.
  */
-function optionalAuth(req, _res, next) {
+const optionalAuth: RequestHandler = (req, _res, next) => {
   const token = readSessionToken(req);
   if (!token) return next();
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (!err) req.user = user;
+    if (!err && user && typeof user === 'object') req.user = user as SessionUser;
     next();
   });
-}
+};
 
 /**
  * GET /api/auth/me
  * Restores session from stored JWT
  */
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
-  const userId = req.user.userId;
+  // authenticateToken guarantees a session user.
+  const sessionUser = req.user as SessionUser;
+  const userId = sessionUser.userId;
 
   if (db) {
     // A failed query is forwarded to the error handler (500)
@@ -372,18 +394,17 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
   // In-memory development mode
   const inMem = inMemoryUsers.get(userId);
   if (inMem) {
-    const user = { ...inMem, id: inMem.user_id, fullName: inMem.display_name };
-    delete user.terms_version;
-    delete user.terms_accepted_at;
-    return res.json({ user });
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- terms fields are omitted from the response
+    const { terms_version, terms_accepted_at, ...rest } = inMem;
+    return res.json({ user: { ...rest, id: inMem.user_id, fullName: inMem.display_name } });
   }
   return res.json({
     user: {
-      user_id: req.user.userId,
-      id: req.user.userId,
-      email: req.user.email,
-      display_name: req.user.displayName,
-      fullName: req.user.displayName,
+      user_id: sessionUser.userId,
+      id: sessionUser.userId,
+      email: sessionUser.email,
+      display_name: sessionUser.displayName,
+      fullName: sessionUser.displayName,
     },
   });
 });
@@ -463,21 +484,23 @@ if (db) {
 }
 
 // Unexpected errors in async route handlers (Express 5 forwards rejections here)
-// eslint-disable-next-line no-unused-vars -- Express identifies error handlers by their 4 arguments
-app.use((err, req, res, _next) => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Express identifies error handlers by their 4 arguments
+const handleUnexpectedError: ErrorRequestHandler = (err, _req, res, _next) => {
+  const fields = errorFields(err);
   // Bad requests rejected by the body parser (too large, malformed JSON)
-  const status = err?.status ?? err?.statusCode;
-  if (status >= 400 && status < 500) {
+  const status = fields.status ?? fields.statusCode;
+  if (status !== undefined && status >= 400 && status < 500) {
     const error = status === 413 ? 'Request body is too large.' : 'Invalid request.';
     return res.status(status).json({ error });
   }
   console.error('[UniVerse Server] Unhandled error:', err);
   // Unique constraint violation
-  if (err?.code === '23505') {
+  if (fields.code === '23505') {
     return res.status(409).json({ error: 'That already exists.' });
   }
   res.status(500).json({ error: 'Internal server error.' });
-});
+};
+app.use(handleUnexpectedError);
 
 const server = app.listen(PORT, () => {
   console.log(`[UniVerse Server] Express backend running on http://localhost:${PORT}`);
@@ -485,10 +508,12 @@ const server = app.listen(PORT, () => {
 });
 
 // Graceful shutdown: close HTTP server, then destroy all active DB pools.
-const dbPools = [db, forumDb, roommateDb, courseDb, coursePlanDb, mapTackDb].filter(Boolean);
+const dbPools = [db, forumDb, roommateDb, courseDb, coursePlanDb, mapTackDb].filter(
+  (pool): pool is NonNullable<typeof pool> => pool !== null,
+) as Kysely<unknown>[];
 let shuttingDown = false;
 
-function shutdown(signal) {
+function shutdown(signal: NodeJS.Signals) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[UniVerse Server] Received ${signal}; starting graceful shutdown...`);

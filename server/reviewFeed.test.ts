@@ -1,7 +1,7 @@
 /**
  * server/reviewFeed.test.ts
  *
- * Tests for GET /api/reviews/recent (server/routes/reviews.js): the read-only
+ * Tests for GET /api/reviews/recent (server/routes/reviews.ts): the read-only
  * review feed behind the Forum page.
  */
 
@@ -11,8 +11,10 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import type { Request, Response } from 'express';
 import type { Kysely } from 'kysely';
-import { createReviewsRouter } from './routes/reviews.js';
-import { inMemoryReviews } from './routes/reviewStore.js';
+import { createReviewsRouter } from './routes/reviews.ts';
+import { inMemoryReviews } from './routes/reviewStore.ts';
+import type { MemoryReview } from './routes/reviewStore.ts';
+import type { ForumDatabase, ReviewTargetType } from '../src/database/forumDB.ts';
 
 const noAuth = (_req: Request, res: Response) => res.status(401).json({ error: 'Authentication required.' });
 
@@ -24,16 +26,7 @@ const PLACES = [
 
 type LoadMapPlaces = (() => Promise<{ id: string; category: string }[]>) | null;
 
-interface ReviewRow {
-  review_id: number;
-  user_id: number;
-  target_type: string;
-  target_id: string;
-  rating: number;
-  title: string | null;
-  comment: string;
-  created_at: string;
-}
+type ReviewRow = MemoryReview;
 
 type Filter = [column: string, op: string, value: unknown];
 
@@ -45,7 +38,7 @@ interface QueryCapture {
 }
 
 /** The mock stands in for a Kysely instance and exposes what it was asked. */
-type MockReviewDb = Kysely<never> & { captures: Record<string, QueryCapture> };
+type MockReviewDb = Kysely<ForumDatabase> & { captures: Record<string, QueryCapture> };
 
 async function startTestServer(
   { forumDb = null, loadMapPlaces = async () => PLACES }: { forumDb?: MockReviewDb | null; loadMapPlaces?: LoadMapPlaces } = {},
@@ -119,7 +112,7 @@ function createMockReviewDb(reviews: ReviewRow[]): MockReviewDb {
   return mock as unknown as MockReviewDb;
 }
 
-const review = (id: number, target_type: string, target_id: string, created_at: string): ReviewRow => ({
+const review = (id: number, target_type: ReviewTargetType, target_id: string, created_at: string): ReviewRow => ({
   review_id: id,
   user_id: 1,
   target_type,
@@ -127,7 +120,9 @@ const review = (id: number, target_type: string, target_id: string, created_at: 
   rating: 4,
   title: null,
   comment: `comment ${id}`,
+  is_anonymous: false,
   created_at,
+  updated_at: created_at,
 });
 
 function setMemoryReviews(rows: ReviewRow[]) {

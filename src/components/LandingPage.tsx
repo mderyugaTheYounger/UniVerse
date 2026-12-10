@@ -1,5 +1,19 @@
 import { useState } from 'react';
 import LegalLinks from './LegalLinks';
+import type { AppUser } from '../types/user';
+
+interface LandingPageProps {
+  currentUser?: AppUser | null;
+  isSeekingRoommate?: boolean;
+  onNavigateToSignIn?: () => void;
+  onNavigateToSignUp?: () => void;
+  onNavigateToProfile?: () => void;
+  onNavigateToCatalog?: () => void;
+  onNavigateToRoommates?: () => void;
+  onNavigateToMap?: () => void;
+  onNavigateToForum?: () => void;
+  onLogout?: () => void;
+}
 
 const PRIVACY_ACKNOWLEDGMENT_KEY = 'universe_privacy_ack';
 
@@ -14,7 +28,7 @@ export default function LandingPage({
   onNavigateToMap,
   onNavigateToForum,
   onLogout
-}) {
+}: LandingPageProps) {
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => {
     try {
       return localStorage.getItem(PRIVACY_ACKNOWLEDGMENT_KEY) !== '1';
@@ -82,7 +96,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToMap && onNavigateToMap();
+                          onNavigateToMap?.();
                         }}
                       >
                         Housing &amp; Safety Map
@@ -93,7 +107,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToCatalog && onNavigateToCatalog();
+                          onNavigateToCatalog?.();
                         }}
                       >
                         Course Catalog
@@ -104,7 +118,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToForum && onNavigateToForum();
+                          onNavigateToForum?.();
                         }}
                       >
                         Forum
@@ -128,7 +142,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToProfile();
+                          onNavigateToProfile?.();
                         }}
                       >
                         View / Edit Profile
@@ -139,7 +153,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onLogout();
+                          onLogout?.();
                         }}
                       >
                         Sign Out
@@ -153,7 +167,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToMap && onNavigateToMap();
+                          onNavigateToMap?.();
                         }}
                       >
                         Housing &amp; Safety Map
@@ -164,7 +178,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToCatalog && onNavigateToCatalog();
+                          onNavigateToCatalog?.();
                         }}
                       >
                         Course Catalog
@@ -175,7 +189,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToForum && onNavigateToForum();
+                          onNavigateToForum?.();
                         }}
                       >
                         Forum
@@ -199,7 +213,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToSignIn();
+                          onNavigateToSignIn?.();
                         }}
                       >
                         Sign In
@@ -210,7 +224,7 @@ export default function LandingPage({
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
-                          onNavigateToSignUp();
+                          onNavigateToSignUp?.();
                         }}
                       >
                         Sign Up

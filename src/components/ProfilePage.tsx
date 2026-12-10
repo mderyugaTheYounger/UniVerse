@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import './ProfilePage.css';
 import ProfilePictureEditor from './ProfilePictureEditor';
 import { apiFetch } from '../api/http';
@@ -30,6 +31,25 @@ import {
   AVAILABLE_CAMPUS_AREAS,
   AVAILABLE_AMENITIES,
 } from '../types/profile';
+import type { BaseUserProfile, RoommatePreferences, UserContact, UserProfile } from '../types/profile';
+import type { ServerRoommatePreference } from '../utils/profileSync';
+import type { AppUser } from '../types/user';
+
+/** Thrown values carrying an HTTP status (ApiError, or the Error built in persistUserProfileToServer). */
+type StatusError = { status?: number; message?: string } | null | undefined;
+
+interface ProfilePageProps {
+  currentUser?: AppUser | null;
+  isSeekingRoommate?: boolean;
+  onLogout?: () => void;
+  onAccountDeleted?: () => void;
+  onNavigateToLanding?: () => void;
+  onNavigateToCatalog?: () => void;
+  onNavigateToRoommates?: () => void;
+  onNavigateToMap?: () => void;
+  onNavigateToForum?: () => void;
+  onNavigateToSignIn?: () => void;
+}
 
 /**
  * ProfilePage Component
@@ -37,7 +57,7 @@ import {
  * Provides student profile management with strict separation between universal
  * academic attributes (BaseUserProfile) and dynamic roommate preferences (RoommatePreferences).
  */
-function withAuthoritativeEmail(loaded, user) {
+function withAuthoritativeEmail(loaded: UserProfile, user: AppUser | null | undefined): UserProfile {
   if (!user?.email) return loaded;
   return {
     ...loaded,
@@ -58,7 +78,7 @@ export default function ProfilePage({
   onNavigateToMap,
   onNavigateToForum,
   onNavigateToSignIn,
-}) {
+}: ProfilePageProps) {
   // Initialize state cleanly from user-scoped localStorage cache as initial/fallback state
   const [profile, setProfile] = useState(() =>
     withAuthoritativeEmail(loadUserProfile(currentUser), currentUser)
@@ -72,7 +92,7 @@ export default function ProfilePage({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [privacyError, setPrivacyError] = useState('');
   const [prevUser, setPrevUser] = useState(currentUser);
-  const dirtyFieldsRef = useRef(new Set());
+  const dirtyFieldsRef = useRef(new Set<string>());
   const requestSeqRef = useRef(0);
 
   // Sync if currentUser context updates from auth session without effect cascade
@@ -96,10 +116,11 @@ export default function ProfilePage({
       try {
         const [userRes, prefData] = await Promise.all([
           apiFetch('/api/users/me/profile'),
-          fetchMyRoommatePreference().catch((err) => {
-            if (err?.status === 401 || err?.status === 403) throw err;
+          fetchMyRoommatePreference().catch((e: unknown) => {
+            const err = e as StatusError;
+            if (err?.status === 401 || err?.status === 403) throw e;
             return null;
-          }),
+          }) as Promise<{ preference?: ServerRoommatePreference } | null>,
         ]);
 
         if (cancelled || reqId !== requestSeqRef.current) return;
@@ -116,7 +137,7 @@ export default function ProfilePage({
         const serverPref = prefData?.preference;
         if (!serverUser || cancelled || reqId !== requestSeqRef.current) return;
 
-        let profileToMigrate = null;
+        let profileToMigrate: UserProfile | null = null;
         setProfile((prev) => {
           const merged = mergeServerProfile({
             localProfile: prev,
@@ -143,7 +164,8 @@ export default function ProfilePage({
             // Non-fatal: local data remains preserved in state and user-scoped localStorage
           });
         }
-      } catch (err) {
+      } catch (e) {
+        const err = e as StatusError;
         if (cancelled || reqId !== requestSeqRef.current) return;
         if (err?.status === 401 || err?.status === 403) {
           setSaveError('Your session has expired. Please sign in again.');
@@ -159,7 +181,7 @@ export default function ProfilePage({
   }, [currentUser]);
 
   // Handlers for Universal Base Attributes
-  const handleBaseChange = (field, value) => {
+  const handleBaseChange = <K extends keyof BaseUserProfile>(field: K, value: BaseUserProfile[K]) => {
     dirtyFieldsRef.current.add(`base.${field}`);
     setProfile((prev) => ({
       ...prev,
@@ -170,7 +192,7 @@ export default function ProfilePage({
     }));
   };
 
-  const handleContactChange = (field, value) => {
+  const handleContactChange = <K extends keyof UserContact>(field: K, value: UserContact[K]) => {
     dirtyFieldsRef.current.add(`base.contact.${field}`);
     setProfile((prev) => ({
       ...prev,
@@ -185,7 +207,7 @@ export default function ProfilePage({
   };
 
   // Handlers for Roommate Preferences
-  const handleRoommateToggle = (e) => {
+  const handleRoommateToggle = (e: ChangeEvent<HTMLInputElement>) => {
     const isSeeking = e.target.checked;
     dirtyFieldsRef.current.add('preferences.isSeekingRoommate');
     const updated = withAuthoritativeEmail(
@@ -202,7 +224,8 @@ export default function ProfilePage({
     // Persist immediately to user-scoped localStorage and dispatch profileUpdated event for instant navbar sync
     saveUserProfile(updated, currentUser?.user_id ?? currentUser?.id);
     if (currentUser) {
-      saveMyRoommatePreference(buildRoommateSyncPayload(updated)).catch((err) => {
+      saveMyRoommatePreference(buildRoommateSyncPayload(updated)).catch((e: unknown) => {
+        const err = e as StatusError;
         setRoommateSyncError(
           `Roommate sync failed: ${err?.message || 'Unable to sync roommate status.'}`
         );
@@ -210,7 +233,7 @@ export default function ProfilePage({
     }
   };
 
-  const handlePreferenceChange = (field, value) => {
+  const handlePreferenceChange = <K extends keyof RoommatePreferences>(field: K, value: RoommatePreferences[K]) => {
     dirtyFieldsRef.current.add(`preferences.${field}`);
     setProfile((prev) => ({
       ...prev,
@@ -221,7 +244,7 @@ export default function ProfilePage({
     }));
   };
 
-  const handleAreaToggle = (area) => {
+  const handleAreaToggle = (area: string) => {
     dirtyFieldsRef.current.add('preferences.preferredAreas');
     setProfile((prev) => {
       const currentAreas = prev.preferences.preferredAreas || [];
@@ -238,7 +261,7 @@ export default function ProfilePage({
     });
   };
 
-  const handleAmenityToggle = (amenity) => {
+  const handleAmenityToggle = (amenity: string) => {
     dirtyFieldsRef.current.add('preferences.amenities');
     setProfile((prev) => {
       const currentAmenities = prev.preferences.amenities || [];
@@ -266,9 +289,9 @@ export default function ProfilePage({
     });
     if (!userRes.ok) {
       const body = await userRes.json().catch(() => ({}));
-      const err = new Error(body?.error || `Failed to save profile (${userRes.status}).`);
-      err.status = userRes.status;
-      throw err;
+      throw Object.assign(new Error(body?.error || `Failed to save profile (${userRes.status}).`), {
+        status: userRes.status,
+      });
     }
     return userRes.json();
   };
@@ -280,7 +303,8 @@ export default function ProfilePage({
     try {
       await saveMyRoommatePreference(buildRoommateSyncPayload(profile));
       setShowSaveSuccess(true);
-    } catch (err) {
+    } catch (e) {
+      const err = e as StatusError;
       if (err?.status === 401 || err?.status === 403) {
         setSaveError('Your session has expired. Please sign in again.');
       } else {
@@ -294,7 +318,7 @@ export default function ProfilePage({
   };
 
   // Save profile to both backend endpoints separately and preserve unsynced roommate changes on failure
-  const handleSaveProfile = async (e) => {
+  const handleSaveProfile = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaveError('');
     setRoommateSyncError('');
@@ -696,7 +720,7 @@ export default function ProfilePage({
                 <select
                   id="degreeLevel"
                   value={profile.base.degreeLevel}
-                  onChange={(e) => handleBaseChange('degreeLevel', e.target.value)}
+                  onChange={(e) => handleBaseChange('degreeLevel', e.target.value as BaseUserProfile['degreeLevel'])}
                 >
                   {DEGREE_LEVEL_OPTIONS.map((lvl) => (
                     <option key={lvl} value={lvl}>
@@ -744,7 +768,7 @@ export default function ProfilePage({
                 <select
                   id="contactPreferred"
                   value={profile.base.contact.preferred}
-                  onChange={(e) => handleContactChange('preferred', e.target.value)}
+                  onChange={(e) => handleContactChange('preferred', e.target.value as UserContact['preferred'])}
                 >
                   {CONTACT_PREFERENCE_OPTIONS.map((pref) => (
                     <option key={pref} value={pref}>
@@ -846,7 +870,7 @@ export default function ProfilePage({
                             name="cleanliness"
                             value={opt}
                             checked={profile.preferences.cleanliness === opt}
-                            onChange={(e) => handlePreferenceChange('cleanliness', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('cleanliness', e.target.value as RoommatePreferences['cleanliness'])}
                           />
                           {opt}
                         </label>
@@ -870,7 +894,7 @@ export default function ProfilePage({
                             name="sleepSchedule"
                             value={opt}
                             checked={profile.preferences.sleepSchedule === opt}
-                            onChange={(e) => handlePreferenceChange('sleepSchedule', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('sleepSchedule', e.target.value as RoommatePreferences['sleepSchedule'])}
                           />
                           {opt}
                         </label>
@@ -894,7 +918,7 @@ export default function ProfilePage({
                             name="studyHabit"
                             value={opt}
                             checked={profile.preferences.studyHabit === opt}
-                            onChange={(e) => handlePreferenceChange('studyHabit', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('studyHabit', e.target.value as RoommatePreferences['studyHabit'])}
                           />
                           {opt}
                         </label>
@@ -918,7 +942,7 @@ export default function ProfilePage({
                             name="socialHabit"
                             value={opt}
                             checked={profile.preferences.socialHabit === opt}
-                            onChange={(e) => handlePreferenceChange('socialHabit', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('socialHabit', e.target.value as RoommatePreferences['socialHabit'])}
                           />
                           {opt}
                         </label>
@@ -942,7 +966,7 @@ export default function ProfilePage({
                             name="smoking"
                             value={opt}
                             checked={profile.preferences.smoking === opt}
-                            onChange={(e) => handlePreferenceChange('smoking', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('smoking', e.target.value as RoommatePreferences['smoking'])}
                           />
                           {opt}
                         </label>
@@ -966,7 +990,7 @@ export default function ProfilePage({
                             name="overnightGuests"
                             value={opt}
                             checked={profile.preferences.overnightGuests === opt}
-                            onChange={(e) => handlePreferenceChange('overnightGuests', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('overnightGuests', e.target.value as RoommatePreferences['overnightGuests'])}
                           />
                           {opt}
                         </label>
@@ -990,7 +1014,7 @@ export default function ProfilePage({
                             name="petPolicy"
                             value={opt}
                             checked={profile.preferences.petPolicy === opt}
-                            onChange={(e) => handlePreferenceChange('petPolicy', e.target.value)}
+                            onChange={(e) => handlePreferenceChange('petPolicy', e.target.value as RoommatePreferences['petPolicy'])}
                           />
                           {opt}
                         </label>

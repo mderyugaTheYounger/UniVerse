@@ -1,5 +1,5 @@
 /**
- * server/routes/reviews.js
+ * server/routes/reviews.ts
  *
  * Canonical review routes (STORY-20). Replaces the duplicate generic handlers
  * that used to live inline in server/index.js, so map, course, major, minor,
@@ -19,7 +19,9 @@
  */
 
 import { Router } from 'express';
-import { getCurrentUserId } from '../lib/getCurrentUserId.js';
+import type { RequestHandler, Response } from 'express';
+import type { Kysely } from 'kysely';
+import { getCurrentUserId } from '../lib/getCurrentUserId.ts';
 import {
   createReview,
   getReviewsByTarget,
@@ -31,18 +33,65 @@ import {
   updateReview,
   deleteReview,
 } from '../../src/database/forumDB.ts';
+import type {
+  ForumDatabase,
+  NewReview,
+  ReviewTargetType,
+  ReviewUpdate,
+} from '../../src/database/forumDB.ts';
 import { getDisplayNamesByIds } from '../../src/database/userDB.ts';
+import type { UserDatabase } from '../../src/database/userDB.ts';
+import { errorFields, errorMessage } from '../lib/errors.ts';
 import {
   inMemoryReviews,
   inMemoryCoursePlans as sharedInMemoryCoursePlans,
   nextReviewId,
-} from './reviewStore.js';
+} from './reviewStore.ts';
+import type { MemoryCoursePlan, MemoryReview } from './reviewStore.ts';
 
 // ---------------------------------------------------------------------------
 // Validation helpers
 // ---------------------------------------------------------------------------
 
-const TARGET_TYPES = ['map_tack', 'course', 'major', 'minor', 'course_plan'];
+const TARGET_TYPES: ReviewTargetType[] = ['map_tack', 'course', 'major', 'minor', 'course_plan'];
+
+function isTargetType(value: unknown): value is ReviewTargetType {
+  return typeof value === 'string' && (TARGET_TYPES as string[]).includes(value);
+}
+
+/** Review fields accepted from a request body after validation. */
+interface ReviewData {
+  target_type?: ReviewTargetType;
+  target_id?: string;
+  rating?: number;
+  title?: string | null;
+  comment?: string;
+  is_anonymous?: boolean;
+}
+
+type ReviewValidation = { ok: true; data: ReviewData } | { ok: false; message: string };
+
+/** The review fields withReviewerNames reads, shared by DB rows and in-memory reviews. */
+interface NameableReview {
+  user_id: number | null;
+  is_anonymous?: boolean;
+  reviewerName?: string;
+}
+
+interface MapPlaceSummary {
+  id: string | number;
+  category: string;
+}
+
+export interface ReviewsRouterDeps {
+  forumDb: Kysely<ForumDatabase> | null;
+  userDb: Kysely<UserDatabase> | null;
+  authenticateToken: RequestHandler;
+  optionalAuth?: RequestHandler;
+  mapTackOnly?: boolean;
+  loadMapPlaces?: (() => Promise<MapPlaceSummary[]>) | null;
+  inMemoryCoursePlans?: MemoryCoursePlan[];
+}
 const MAX_TARGET_ID_LEN = 64;
 const MAX_TITLE_LEN = 150;
 const MAX_COMMENT_LEN = 2000;
@@ -50,13 +99,13 @@ const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
 
 /** Map place categories the feed can split map_tack reviews into. */
-const PLACE_GROUPS = {
+const PLACE_GROUPS: Record<string, (place: MapPlaceSummary) => boolean> = {
   housing: (place) => place.category === 'housing',
   food: (place) => place.category === 'food' || place.category === 'hub',
 };
 
 /** Clamps a list endpoint's pagination to limit 1..100 and offset >= 0. */
-function clampPagination(limit, offset) {
+function clampPagination(limit: unknown, offset: unknown) {
   const rawLimit = Number(limit);
   const rawOffset = Number(offset);
   return {
@@ -71,7 +120,7 @@ function clampPagination(limit, offset) {
  * Expands the feed's `type` query param into a list of public target types.
  * Returns `{ error }` for anything else (course_plan is never public).
  */
-function parseFeedTypes(raw) {
+function parseFeedTypes(raw: unknown): ReviewTargetType[] | { error: string } {
   if (raw === undefined || raw === '' || raw === 'all') return PUBLIC_REVIEW_TARGET_TYPES;
 
   const requested = String(raw)
@@ -79,18 +128,15 @@ function parseFeedTypes(raw) {
     .map((value) => value.trim())
     .filter(Boolean);
 
-  const unknown = requested.filter((type) => !PUBLIC_REVIEW_TARGET_TYPES.includes(type));
+  const unknown = requested.filter((type) => !(PUBLIC_REVIEW_TARGET_TYPES as string[]).includes(type));
   if (unknown.length > 0 || requested.length === 0) {
     return { error: `type must be one of: all, ${PUBLIC_REVIEW_TARGET_TYPES.join(', ')}.` };
   }
-  return requested;
+  return requested as ReviewTargetType[];
 }
 
-/**
- * Reads a target field accepting either camelCase or snake_case.
- * @returns {string | undefined} the raw value, or undefined when absent.
- */
-function readTargetField(body, camel, snake) {
+/** Reads a target field accepting either camelCase or snake_case; undefined when absent. */
+function readTargetField(body: Record<string, unknown> | undefined, camel: string, snake: string): unknown {
   if (body?.[snake] !== undefined) return body[snake];
   return body?.[camel];
 }
@@ -98,18 +144,18 @@ function readTargetField(body, camel, snake) {
 /**
  * Validates and normalises review fields from a request body.
  * Accepts both `targetType`/`targetId` and `target_type`/`target_id`.
- * @param {object} body
- * @param {{ requireTarget?: boolean, mapTackOnly?: boolean }} [opts]
- * @returns {{ ok: true, data: object } | { ok: false, message: string }}
  */
-function validateReviewBody(body, { requireTarget = false, mapTackOnly = false } = {}) {
+function validateReviewBody(
+  body: Record<string, unknown> | undefined,
+  { requireTarget = false, mapTackOnly = false } = {},
+): ReviewValidation {
   const rawType = readTargetField(body, 'targetType', 'target_type');
   const rawId = readTargetField(body, 'targetId', 'target_id');
   const { rating, title, comment } = body ?? {};
   const rawAnonymous = body?.is_anonymous !== undefined ? body.is_anonymous : body?.isAnonymous;
 
   const hasTarget = rawType !== undefined || rawId !== undefined;
-  const data = {};
+  const data: ReviewData = {};
 
   // A create (requireTarget) must carry a target; a PUT may omit it.
   if (requireTarget || hasTarget) {
@@ -120,7 +166,7 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
     if (effectiveType === undefined) {
       return { ok: false, message: 'target_type is required.' };
     }
-    if (!TARGET_TYPES.includes(effectiveType)) {
+    if (!isTargetType(effectiveType)) {
       return { ok: false, message: `target_type must be one of: ${TARGET_TYPES.join(', ')}` };
     }
     if (rawId === undefined || rawId === null || String(rawId).trim().length === 0) {
@@ -135,7 +181,7 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
   }
 
   if (rating !== undefined) {
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 5) {
       return { ok: false, message: 'rating must be an integer between 1 and 5.' };
     }
     data.rating = rating;
@@ -181,17 +227,6 @@ function validateReviewBody(body, { requireTarget = false, mapTackOnly = false }
 // Receives the live DB handles (may be null when Postgres is not configured).
 // ---------------------------------------------------------------------------
 
-/**
- * @param {{
- *   forumDb: import('kysely').Kysely<any>|null,
- *   userDb: import('kysely').Kysely<any>|null,
- *   authenticateToken: import('express').RequestHandler,
- *   optionalAuth?: import('express').RequestHandler,
- *   mapTackOnly?: boolean,
- *   loadMapPlaces?: (() => Promise<{ id: string, category: string }[]>) | null,
- *   inMemoryCoursePlans?: object[]
- * }} deps
- */
 export function createReviewsRouter({
   forumDb,
   userDb,
@@ -200,27 +235,26 @@ export function createReviewsRouter({
   mapTackOnly = false,
   loadMapPlaces = null,
   inMemoryCoursePlans = sharedInMemoryCoursePlans,
-}) {
+}: ReviewsRouterDeps) {
   const router = Router();
 
   /**
    * Enriches reviews with a reviewerName and viewer-relative ownership.
    * Anonymous reviews never expose a name or user_id, but still report is_own
    * so the author can edit or delete their own anonymous review.
-   * @param {object[]} reviews
-   * @param {number|null} viewerUserId signed-in viewer, or null when anonymous
+   * viewerUserId is the signed-in viewer, or null when anonymous.
    */
-  async function withReviewerNames(reviews, viewerUserId = null) {
+  async function withReviewerNames<R extends NameableReview>(reviews: R[], viewerUserId: number | null = null) {
     if (!reviews.length) return [];
     const userIds = [
-      ...new Set(reviews.filter((r) => !r.is_anonymous).map((r) => r.user_id).filter((id) => typeof id === 'number')),
+      ...new Set(reviews.filter((r) => !r.is_anonymous).map((r) => r.user_id).filter((id): id is number => typeof id === 'number')),
     ];
-    let nameMap = new Map();
+    let nameMap = new Map<number, string>();
     if (userDb && userIds.length > 0) {
       try {
         nameMap = await getDisplayNamesByIds(userDb, userIds);
       } catch (nameErr) {
-        console.warn('[reviews] getDisplayNamesByIds failed, falling back to "Student":', nameErr.message);
+        console.warn('[reviews] getDisplayNamesByIds failed, falling back to "Student":', errorMessage(nameErr));
       }
     }
     // Prefer the DB display name, then any name stamped at write time (memory
@@ -231,12 +265,12 @@ export function createReviewsRouter({
       is_own: viewerUserId !== null && r.user_id === viewerUserId,
       reviewerName: r.is_anonymous
         ? 'Student'
-        : (nameMap.get(r.user_id) ?? r.reviewerName ?? 'Student'),
+        : ((r.user_id !== null ? nameMap.get(r.user_id) : undefined) ?? r.reviewerName ?? 'Student'),
     }));
   }
 
   /** Rejects target types other than map_tack on the alias mount. */
-  function rejectNonMapTack(res, targetType) {
+  function rejectNonMapTack(res: Response, targetType: string): boolean {
     if (mapTackOnly && targetType !== 'map_tack') {
       res.status(400).json({ error: "This endpoint only serves targetType 'map_tack'." });
       return true;
@@ -251,7 +285,13 @@ export function createReviewsRouter({
    * - Missing plans or private plans viewed by non-owners -> 404.
    * - Plan author attempting to review their own plan -> 403.
    */
-  async function checkCoursePlanAccess(res, targetType, targetId, viewerUserId, { forWrite = false } = {}) {
+  async function checkCoursePlanAccess(
+    res: Response,
+    targetType: string | undefined,
+    targetId: string | undefined,
+    viewerUserId: number | null,
+    { forWrite = false } = {},
+  ): Promise<boolean> {
     if (targetType !== 'course_plan') return true;
     const planId = Number(targetId);
     if (!Number.isInteger(planId) || planId <= 0) {
@@ -282,7 +322,7 @@ export function createReviewsRouter({
     if (!rawType || !rawId) {
       return res.status(400).json({ error: 'target_type and target_id query params are required.' });
     }
-    if (!TARGET_TYPES.includes(rawType)) {
+    if (!isTargetType(rawType)) {
       return res.status(400).json({ error: `target_type must be one of: ${TARGET_TYPES.join(', ')}` });
     }
     if (rejectNonMapTack(res, rawType)) return;
@@ -330,7 +370,7 @@ export function createReviewsRouter({
     if (!rawType || !rawId) {
       return res.status(400).json({ error: 'target_type and target_id query params are required.' });
     }
-    if (!TARGET_TYPES.includes(rawType)) {
+    if (!isTargetType(rawType)) {
       return res.status(400).json({ error: `target_type must be one of: ${TARGET_TYPES.join(', ')}` });
     }
     if (rejectNonMapTack(res, rawType)) return;
@@ -364,15 +404,16 @@ export function createReviewsRouter({
   if (!mapTackOnly) {
     router.get('/recent', async (req, res) => {
       const types = parseFeedTypes(req.query.type);
-      if (types.error) {
+      if (!Array.isArray(types)) {
         return res.status(400).json({ error: types.error });
       }
       const { limit, offset } = clampPagination(req.query.limit, req.query.offset);
 
-      let targetIds;
+      let targetIds: string[] | undefined;
       const place = req.query.place;
       if (place !== undefined && place !== '' && place !== 'all') {
-        const matchesGroup = PLACE_GROUPS[place];
+        const matchesGroup =
+          typeof place === 'string' && Object.hasOwn(PLACE_GROUPS, place) ? PLACE_GROUPS[place] : undefined;
         if (!matchesGroup) {
           return res.status(400).json({ error: `place must be one of: all, ${Object.keys(PLACE_GROUPS).join(', ')}.` });
         }
@@ -386,7 +427,7 @@ export function createReviewsRouter({
           const places = await loadMapPlaces();
           targetIds = places.filter(matchesGroup).map((p) => String(p.id));
         } catch (err) {
-          console.warn('[reviews] loadMapPlaces failed:', err.message);
+          console.warn('[reviews] loadMapPlaces failed:', errorMessage(err));
           return res.status(503).json({ error: 'Map places are temporarily unavailable.' });
         }
       }
@@ -425,7 +466,8 @@ export function createReviewsRouter({
       return res.status(400).json({ error: validation.message });
     }
 
-    const payload = { user_id: userId, ...validation.data };
+    // requireTarget guarantees target_type/target_id; the reviews table enforces rating and comment.
+    const payload = { user_id: userId, ...validation.data } as NewReview;
 
     if (!(await checkCoursePlanAccess(res, payload.target_type, payload.target_id, userId, { forWrite: true }))) {
       return;
@@ -437,7 +479,8 @@ export function createReviewsRouter({
         const [enriched] = await withReviewerNames([review], userId);
         return res.status(201).json({ success: true, review: enriched });
       } catch (err) {
-        if (err.code === '23505' || err.message?.includes('uq_user_target_review')) {
+        const { code, message } = errorFields(err);
+        if (code === '23505' || message?.includes('uq_user_target_review')) {
           return res.status(409).json({ error: 'You have already reviewed this item.' });
         }
         throw err;
@@ -460,7 +503,7 @@ export function createReviewsRouter({
       review_id: nextReviewId(),
       created_at: now,
       updated_at: now,
-    };
+    } as MemoryReview;
     inMemoryReviews.push(review);
     const [enriched] = await withReviewerNames([review], userId);
     return res.status(201).json({ success: true, review: enriched });
@@ -495,17 +538,18 @@ export function createReviewsRouter({
         }
         if (rejectNonMapTack(res, existing.target_type)) return;
 
-        const updateFields = {};
+        const updateFields: ReviewUpdate = {};
         if (rating !== undefined) updateFields.rating = rating;
         if (title !== undefined) updateFields.title = title;
         if (comment !== undefined) updateFields.comment = comment;
         if (is_anonymous !== undefined) updateFields.is_anonymous = is_anonymous;
 
         const review = await updateReview(forumDb, reviewId, updateFields);
+        if (!review) return res.status(404).json({ error: 'Review not found.' });
         const [enriched] = await withReviewerNames([review], userId);
         return res.json({ success: true, review: enriched });
       } catch (err) {
-        console.warn('[reviews] PUT DB error:', err.message);
+        console.warn('[reviews] PUT DB error:', errorMessage(err));
         return res.status(500).json({ error: 'Failed to update review.' });
       }
     }
@@ -550,7 +594,7 @@ export function createReviewsRouter({
         await deleteReview(forumDb, reviewId);
         return res.json({ success: true, deleted_id: reviewId });
       } catch (err) {
-        console.warn('[reviews] DELETE DB error:', err.message);
+        console.warn('[reviews] DELETE DB error:', errorMessage(err));
         return res.status(500).json({ error: 'Failed to delete review.' });
       }
     }

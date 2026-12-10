@@ -1,6 +1,10 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { buildGraph, routeEdges, semOrder, NODE_W, NODE_H, GRAPH_PAD } from './prereqGraph';
+import type { GraphNode, PlanPlacement, Prerequisite } from './prereqGraph';
 import CourseReviewsPanel from './CourseReviewsPanel';
+import type { ReviewedCourse } from './CourseReviewsPanel';
+import type { AppUser } from '../types/user';
 import './PrereqTreeViewer.css';
 
 // ============================================================================
@@ -8,7 +12,26 @@ import './PrereqTreeViewer.css';
 // ============================================================================
 
 /** Semester color palette — WCAG AA contrast on white/dark card backgrounds. */
-const SEMESTER_COLORS = {
+interface SemesterColor {
+  bg: string;
+  border: string;
+  text: string;
+  label: string;
+}
+
+/** A course as the tree draws it. */
+type TreeCourse = ReviewedCourse & { title: string; description?: string | null; credit_hours?: number };
+
+interface PrereqTreeViewerProps {
+  planEntries: PlanPlacement[];
+  courseMap: Record<string, TreeCourse>;
+  /** When omitted, the viewer fetches /api/courses/prerequisites itself. */
+  prerequisites?: Prerequisite[];
+  currentUser?: AppUser | null;
+  onNavigateToSignIn?: () => void;
+}
+
+const SEMESTER_COLORS: Record<string, SemesterColor> = {
   unassigned: { bg: '#6B6B68', border: '#4A4A47', text: '#FFFFFF', label: 'Unassigned' },
   sem1:  { bg: '#005035', border: '#003822', text: '#FFFFFF', label: 'Year 1 — Fall'   },
   sem2:  { bg: '#1A6B4A', border: '#005035', text: '#FFFFFF', label: 'Year 1 — Spring' },
@@ -42,7 +65,7 @@ const SEMESTER_COLORS = {
 // ============================================================================
 // Legend component
 // ============================================================================
-function Legend({ semKeys }) {
+function Legend({ semKeys }: { semKeys: string[] }) {
   const unique = [...new Set(semKeys)].sort((a, b) => semOrder(a) - semOrder(b));
   return (
     <div className="prereq-tree-legend">
@@ -90,12 +113,12 @@ export default function PrereqTreeViewer({
   prerequisites,
   currentUser,
   onNavigateToSignIn,
-}) {
-  const svgRef = useRef(null);
-  const [hoveredId, setHoveredId]     = useState(null);
-  const [selectedId, setSelectedId]   = useState(null);
+}: PrereqTreeViewerProps) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hoveredId, setHoveredId]     = useState<string | null>(null);
+  const [selectedId, setSelectedId]   = useState<string | null>(null);
   const [transform, setTransform]     = useState({ x: GRAPH_PAD, y: GRAPH_PAD, scale: 1 });
-  const [fetchedPrereqs, setFetchedPrereqs] = useState([]);
+  const [fetchedPrereqs, setFetchedPrereqs] = useState<Prerequisite[]>([]);
   const isPanning                     = useRef(false);
   const panStart                      = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
 
@@ -128,33 +151,33 @@ export default function PrereqTreeViewer({
 
   // Build lookup maps
   const nodeById = useMemo(() => {
-    const m = {};
+    const m: Record<string, GraphNode<TreeCourse>> = {};
     nodes.forEach((n) => { m[n.id] = n; });
     return m;
   }, [nodes]);
 
   // ---- Pan / zoom handlers ----
-  const handleMouseDown = useCallback((e) => {
+  const handleMouseDown = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    if (e.target.closest('.prereq-node')) return; // don't pan when clicking a node
+    if (e.target instanceof Element && e.target.closest('.prereq-node')) return; // don't pan when clicking a node
     isPanning.current = true;
     panStart.current = { x: e.clientX, y: e.clientY, tx: transform.x, ty: transform.y };
     e.currentTarget.style.cursor = 'grabbing';
   }, [transform]);
 
-  const handleMouseMove = useCallback((e) => {
+  const handleMouseMove = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
     if (!isPanning.current) return;
     const dx = e.clientX - panStart.current.x;
     const dy = e.clientY - panStart.current.y;
     setTransform((t) => ({ ...t, x: panStart.current.tx + dx, y: panStart.current.ty + dy }));
   }, []);
 
-  const handleMouseUp = useCallback((e) => {
+  const handleMouseUp = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
     isPanning.current = false;
     if (e.currentTarget) e.currentTarget.style.cursor = 'grab';
   }, []);
 
-  const handleWheel = useCallback((e) => {
+  const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.1 : 0.909;
     setTransform((t) => {
@@ -178,8 +201,8 @@ export default function PrereqTreeViewer({
 
   /** IDs connected to focusId via edges (prereqs or dependents). */
   const connectedIds = useMemo(() => {
-    if (!focusId) return new Set();
-    const ids = new Set([focusId]);
+    if (!focusId) return new Set<string>();
+    const ids = new Set<string>([focusId]);
     edges.forEach(({ from, to }) => {
       if (from === focusId || to === focusId) {
         ids.add(from);
@@ -189,8 +212,8 @@ export default function PrereqTreeViewer({
     return ids;
   }, [focusId, edges]);
 
-  const dimNode = (id) => focusId && !connectedIds.has(id);
-  const dimEdge = (from, to) => focusId && (!connectedIds.has(from) || !connectedIds.has(to));
+  const dimNode = (id: string) => focusId && !connectedIds.has(id);
+  const dimEdge = (from: string, to: string) => focusId && (!connectedIds.has(from) || !connectedIds.has(to));
 
   // ---- Empty / loading states ----
   if (planEntries.length === 0) {

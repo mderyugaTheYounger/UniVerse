@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import express from 'express';
+import type { Express, RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import {
   Kysely,
@@ -8,28 +11,42 @@ import {
   PostgresIntrospector,
   PostgresQueryCompiler,
 } from 'kysely';
-import { createCourseRouter } from './courseRoutes.js';
-import { createMapTacksRouter } from './routes/mapTacks.js';
-import { buildGraph, routeEdges, NODE_W, NODE_H } from '../src/components/prereqGraph.js';
+import type { DatabaseConnection } from 'kysely';
+import type { CourseDatabase } from '../src/database/courseDB.ts';
+import type { CoursePlanDatabase } from '../src/database/coursePlanDB.ts';
+import type { MapTackDatabase } from '../src/database/mapTackDB.ts';
+import type { SessionUser } from './express.d.ts';
+import { createCourseRouter } from './courseRoutes.ts';
+import { createMapTacksRouter } from './routes/mapTacks.ts';
+import { buildGraph, routeEdges, NODE_W, NODE_H } from '../src/components/prereqGraph.ts';
 import {
   mockCourses,
   mockMajors,
   mockMinors,
   mockPrerequisites,
   mockMajorRequirements,
-} from '../src/data/mockCourseData.js';
+} from '../src/data/mockCourseData.ts';
 import { deterministicUuid, seedCourseCatalog } from '../src/database/seed.ts';
 
 const TEST_JWT_SECRET = 'story-17-test-secret';
 
-function createMockKysely(executeQuery) {
-  return new Kysely({
+type Row = Record<string, unknown>;
+interface MockQuery {
+  sql: string;
+  parameters: readonly unknown[];
+}
+type MockExecute = (query: MockQuery) => Promise<{ rows: Row[]; numAffectedRows?: bigint }>;
+
+/** A Kysely instance whose queries are answered by `executeQuery` instead of Postgres. */
+function createMockKysely<DB>(executeQuery: MockExecute): Kysely<DB> {
+  return new Kysely<DB>({
     dialect: {
       createAdapter: () => new PostgresAdapter(),
       createDriver: () => ({
         init: async () => {},
         acquireConnection: async () => ({
-          executeQuery,
+          // The mock answers every query with plain rows; Kysely's generic row type is irrelevant here.
+          executeQuery: executeQuery as unknown as DatabaseConnection['executeQuery'],
           streamQuery: async function* () {},
         }),
         beginTransaction: async () => {},
@@ -44,7 +61,7 @@ function createMockKysely(executeQuery) {
   });
 }
 
-function createJwtAuthMiddleware() {
+function createJwtAuthMiddleware(): RequestHandler {
   return (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
@@ -53,24 +70,24 @@ function createJwtAuthMiddleware() {
     }
     jwt.verify(token, TEST_JWT_SECRET, (err, user) => {
       if (err) return res.status(403).json({ error: 'Invalid token.' });
-      req.user = user;
+      req.user = user as SessionUser;
       next();
     });
   };
 }
 
-async function startServer(routerMount) {
+async function startServer(routerMount: (app: Express) => void) {
   const app = express();
   app.use(express.json());
   routerMount(app);
 
-  const server = await new Promise((resolve) => {
+  const server = await new Promise<Server>((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
-  const { port } = server.address();
+  const { port } = server.address() as AddressInfo;
   return {
     baseUrl: `http://127.0.0.1:${port}`,
-    close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
+    close: () => new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   };
 }
 
@@ -78,7 +95,7 @@ test('GET /api/courses/prerequisites returns edges in mock and DB modes and 500 
   const uuidA = deterministicUuid('course', 'c-102');
   const uuidB = deterministicUuid('course', 'c-101');
 
-  const courseDb = createMockKysely(async ({ sql }) => {
+  const courseDb = createMockKysely<CourseDatabase>(async ({ sql }) => {
     if (sql.includes('from "prerequisites"')) {
       return { rows: [{ course_id: uuidA, required_course_id: uuidB }] };
     }
@@ -104,7 +121,7 @@ test('GET /api/courses/prerequisites returns edges in mock and DB modes and 500 
   const badCourseRes = await fetch(`${srv.baseUrl}/api/courses/not-a-uuid/prerequisites`);
   assert.equal(badCourseRes.status, 400);
 
-  const failingDb = createMockKysely(async () => {
+  const failingDb = createMockKysely<CourseDatabase>(async () => {
     throw new Error('simulated course_db outage');
   });
   const failSrv = await startServer((app) =>
@@ -123,11 +140,11 @@ test('GET /api/courses/prerequisites returns edges in mock and DB modes and 500 
 });
 
 test('/api/plan persists via coursePlanDb and never falls back to memory on DB error', async (t) => {
-  const stored = [];
+  const stored: Row[] = [];
   let seq = 1;
   const courseUuid = deterministicUuid('course', 'c-101');
 
-  const coursePlanDb = createMockKysely(async ({ sql, parameters }) => {
+  const coursePlanDb = createMockKysely<CoursePlanDatabase>(async ({ sql, parameters }) => {
     if (sql.startsWith('select') && sql.includes('"user_id" = $1') && sql.includes('"course_id" = $2')) {
       const [userId, courseId] = parameters;
       return { rows: stored.filter((r) => r.user_id === userId && r.course_id === courseId) };
@@ -174,7 +191,8 @@ test('/api/plan persists via coursePlanDb and never falls back to memory on DB e
   const srv = await startServer((app) =>
     app.use(
       createCourseRouter({
-        courseDb: {},
+        // Any non-null handle: this test only exercises /api/plan.
+        courseDb: {} as unknown as Kysely<CourseDatabase>,
         coursePlanDb,
         authenticateToken: createJwtAuthMiddleware(),
         allowMemoryFallback: true,
@@ -223,7 +241,7 @@ test('/api/plan persists via coursePlanDb and never falls back to memory on DB e
   });
   assert.equal(deleteRes.status, 200);
 
-  const failingPlanDb = createMockKysely(async () => {
+  const failingPlanDb = createMockKysely<CoursePlanDatabase>(async () => {
     throw new Error('simulated course_plan_db outage');
   });
   const failSrv = await startServer((app) =>
@@ -244,7 +262,7 @@ test('/api/plan persists via coursePlanDb and never falls back to memory on DB e
 });
 
 test('/api/map-tacks queries mapTackDb, supports fallback when null, and returns 500 on DB error', async (t) => {
-  const mockDb = createMockKysely(async () => ({
+  const mockDb = createMockKysely<MapTackDatabase>(async () => ({
     rows: [
       {
         tack_id: 1,
@@ -299,7 +317,7 @@ test('/api/map-tacks queries mapTackDb, supports fallback when null, and returns
   assert.equal(goldRes.status, 200);
   const goldJson = await goldRes.json();
   assert.ok(goldJson.places.length > 0);
-  assert.ok(goldJson.places.every((p) => p.tier === 'Gold Standard' && p.distanceMiles <= 1));
+  assert.ok(goldJson.places.every((p: { tier?: string; distanceMiles: number }) => p.tier === 'Gold Standard' && p.distanceMiles <= 1));
 
   const strictSrv = await startServer((app) =>
     app.use('/api/map-tacks', createMapTacksRouter({ mapTackDb: null, allowMemoryFallback: false }))
@@ -308,7 +326,7 @@ test('/api/map-tacks queries mapTackDb, supports fallback when null, and returns
   const strictRes = await fetch(`${strictSrv.baseUrl}/api/map-tacks`);
   assert.equal(strictRes.status, 503);
 
-  const failingDb = createMockKysely(async () => {
+  const failingDb = createMockKysely<MapTackDatabase>(async () => {
     throw new Error('simulated map_tack_db outage');
   });
   const failSrv = await startServer((app) =>
@@ -349,7 +367,7 @@ test('buildGraph handles synthetic prerequisite cycles without infinite recursio
 });
 
 test('routeEdges avoids node blocks, avoids overlapping parallel segments, and adds jump bumps at crossings', () => {
-  const courseMap = {};
+  const courseMap: Record<string, { course_id: string; alpha_code: string; numeric_code: string; title: string }> = {};
   const ids = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
   for (const id of ids) {
     courseMap[id] = { course_id: id, alpha_code: 'ITSC', numeric_code: id.toUpperCase(), title: id };
@@ -374,8 +392,8 @@ test('routeEdges avoids node blocks, avoids overlapping parallel segments, and a
   const routes = routeEdges(graph.nodes, graph.edges);
   assert.equal(routes.length, graph.edges.length);
 
-  const horizSegs = [];
-  const vertSegs = [];
+  const horizSegs: { key: string; from: string; y: number; minX: number; maxX: number }[] = [];
+  const vertSegs: { key: string; from: string; x: number; minY: number; maxY: number }[] = [];
 
   for (const r of routes) {
     for (let i = 0; i < r.points.length - 1; i++) {
@@ -451,7 +469,7 @@ test('routeEdges avoids node blocks, avoids overlapping parallel segments, and a
   );
 
   // Should contain at least one semicircular bump arc (" A ") for crossings
-  assert.ok(routes.some((r) => / A /.test(r.d)), 'Expected bump arc (" A ") at crossing');
+  assert.ok(routes.some((r) => / A /.test(r.d ?? '')), 'Expected bump arc (" A ") at crossing');
 });
 
 test('routeEdges handles full CS Major Core prerequisites cleanly without block or edge overlaps', () => {
@@ -489,8 +507,8 @@ test('routeEdges handles full CS Major Core prerequisites cleanly without block 
 });
 
 test('seedCourseCatalog deletes retired majors and minors not in mock data', async () => {
-  const executed = [];
-  const db = createMockKysely(async ({ sql, parameters }) => {
+  const executed: MockQuery[] = [];
+  const db = createMockKysely<CourseDatabase>(async ({ sql, parameters }) => {
     executed.push({ sql, parameters });
     if (/insert into "courses"/i.test(sql)) {
       return { rows: [{ course_id: parameters[0] }] };

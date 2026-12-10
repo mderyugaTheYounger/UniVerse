@@ -2,13 +2,17 @@
  * ForumPage – a single place to read every review left on courses and campus
  * places, instead of finding them inside the catalog and the map.
  *
- * Mirrors: GET /api/reviews/recent (server/routes/reviewFeed.js)
+ * Mirrors: GET /api/reviews/recent (server/routes/reviews.ts)
  * Read-only: writing a review still happens on the course or place it belongs to.
  */
 
 import { useState, useEffect } from 'react';
 import { apiJson } from '../api/http';
+import type { ApiError } from '../api/http';
 import { FORUM_TABS, loadTargetLabels, describeTarget, recentReviewsUrl } from '../api/forumTargets';
+import type { TargetLabels } from '../api/forumTargets';
+import type { Review } from '../types/review';
+import type { AppUser } from '../types/user';
 import { StarDisplay } from './shared/ReviewWidgets';
 import { formatDate } from './shared/reviewUtils';
 import ForumCoursePlansSection from './ForumCoursePlansSection';
@@ -17,13 +21,25 @@ import './ForumPage.css';
 
 const PAGE_SIZE = 10;
 
-const EMPTY_MESSAGES = {
+const EMPTY_MESSAGES: Record<string, string> = {
   all: 'No reviews have been posted yet.',
   housing: 'No housing has been reviewed yet.',
   food: 'No food places have been reviewed yet.',
   majors: 'No majors or minors have been reviewed yet.',
   courses: 'No courses have been reviewed yet.',
 };
+
+interface ForumPageProps {
+  currentUser?: AppUser | null;
+  isSeekingRoommate?: boolean;
+  onNavigateToLanding?: () => void;
+  onNavigateToCatalog?: () => void;
+  onNavigateToRoommates?: () => void;
+  onNavigateToMap?: () => void;
+  onNavigateToProfile?: () => void;
+  onNavigateToSignIn?: () => void;
+  onLogout?: () => void;
+}
 
 export default function ForumPage({
   currentUser,
@@ -35,14 +51,14 @@ export default function ForumPage({
   onNavigateToProfile,
   onNavigateToSignIn,
   onLogout,
-}) {
+}: ForumPageProps) {
   const [activeTab, setActiveTab] = useState('all');
   const [offset, setOffset] = useState(0);
-  const [reviews, setReviews] = useState([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [errorNotice, setErrorNotice] = useState(null);
-  const [labels, setLabels] = useState(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const [labels, setLabels] = useState<TargetLabels | null>(null);
   const [plansTotal, setPlansTotal] = useState(0);
 
   const isPlansTab = activeTab === 'course_plans';
@@ -70,11 +86,13 @@ export default function ForumPage({
         setTotal(Number(data.total) || 0);
         setErrorNotice(null);
       })
-      .catch((err) => {
+      .catch((e: unknown) => {
         if (cancelled) return;
+        const err = e as Partial<ApiError> | undefined;
+        const body = err?.body as { error?: string } | null | undefined;
         setReviews([]);
         setTotal(0);
-        setErrorNotice(err.body?.error || err.message || 'Could not load reviews.');
+        setErrorNotice(body?.error || err?.message || 'Could not load reviews.');
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -85,14 +103,14 @@ export default function ForumPage({
     };
   }, [tab, offset, isPlansTab]);
 
-  const selectTab = (id) => {
+  const selectTab = (id: string) => {
     if (id === activeTab) return;
     if (id !== 'course_plans') setIsLoading(true);
     setActiveTab(id);
     setOffset(0);
   };
 
-  const goToOffset = (next) => {
+  const goToOffset = (next: number) => {
     setIsLoading(true);
     setOffset(Math.max(0, next));
   };

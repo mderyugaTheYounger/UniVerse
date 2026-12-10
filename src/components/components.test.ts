@@ -6,16 +6,16 @@ import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
 test('landing, login, course catalog, profile guest gate, and legal pages render accessible structure', async (t) => {
-  const vite = await createServer({ configFile: './vite.config.js', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  const vite = await createServer({ configFile: './vite.config.ts', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   t.after(() => vite.close());
   const [landingModule, loginModule, catalogModule, forumModule, roommateModule, profileModule, legalModule] = await Promise.all([
-    vite.ssrLoadModule('/src/components/LandingPage.jsx'),
-    vite.ssrLoadModule('/src/components/LoginPage.jsx'),
-    vite.ssrLoadModule('/src/components/CourseCatalogPage.jsx'),
-    vite.ssrLoadModule('/src/components/ForumPage.jsx'),
+    vite.ssrLoadModule('/src/components/LandingPage.tsx'),
+    vite.ssrLoadModule('/src/components/LoginPage.tsx'),
+    vite.ssrLoadModule('/src/components/CourseCatalogPage.tsx'),
+    vite.ssrLoadModule('/src/components/ForumPage.tsx'),
     vite.ssrLoadModule('/src/components/RoommateFinderPage.tsx'),
-    vite.ssrLoadModule('/src/components/ProfilePage.jsx'),
-    vite.ssrLoadModule('/src/components/LegalLinks.jsx'),
+    vite.ssrLoadModule('/src/components/ProfilePage.tsx'),
+    vite.ssrLoadModule('/src/components/LegalLinks.tsx'),
   ]);
   const LandingPage = landingModule.default;
   const LoginPage = loginModule.default;
@@ -80,12 +80,13 @@ test('landing, login, course catalog, profile guest gate, and legal pages render
   assert.match(privacy, /Privacy Policy/);
   assert.match(privacy, /Back to UniVerse Home/);
 
-  const store = new Map();
+  const store = new Map<string, string>();
+  // Minimal in-memory localStorage: ProfilePage reads the cached profile during render.
   globalThis.localStorage = {
-    getItem: (k) => store.get(k) ?? null,
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-  };
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, String(v)),
+    removeItem: (k: string) => store.delete(k),
+  } as unknown as Storage;
   store.set(
     'universe_user_profile_42',
     JSON.stringify({ base: { displayName: 'Student', campusEmail: 'stale@uncc.edu' }, preferences: {} })
@@ -96,7 +97,7 @@ test('landing, login, course catalog, profile guest gate, and legal pages render
       onNavigateToSignIn: () => {},
     })
   );
-  delete globalThis.localStorage;
+  delete (globalThis as { localStorage?: Storage }).localStorage;
   assert.match(signedInProfile, /value="fresh@charlotte\.edu"/);
   assert.doesNotMatch(signedInProfile, /stale@uncc\.edu/);
 });

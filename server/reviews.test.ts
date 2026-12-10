@@ -1,5 +1,5 @@
 /**
- * server/reviews.test.js
+ * server/reviews.test.ts
  *
  * STORY-20: the consolidated reviews router serves every target type, accepts
  * camelCase and snake_case target fields, returns reviewerName on GET/POST/PUT,
@@ -8,10 +8,35 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import express from 'express';
-import { createReviewsRouter } from './routes/reviews.js';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { Kysely } from 'kysely';
+import { createReviewsRouter } from './routes/reviews.ts';
+import type { MemoryCoursePlan } from './routes/reviewStore.ts';
+import type { ForumDatabase } from '../src/database/forumDB.ts';
+import type { UserDatabase } from '../src/database/userDB.ts';
 
-function createAuthMiddleware() {
+/** The review fields these tests read from JSON responses. */
+interface ReviewJson {
+  comment: string;
+  reviewerName?: string;
+  user_id?: number | null;
+  is_own?: boolean;
+}
+
+/** Fills the fields an in-memory posted plan needs; tests pass only what they check. */
+function memPlan(fields: Pick<MemoryCoursePlan, 'plan_id' | 'user_id' | 'is_public' | 'title'>): MemoryCoursePlan {
+  const now = new Date().toISOString();
+  return { description: null, major_id: null, plan_data: [], created_at: now, updated_at: now, ...fields };
+}
+
+function closeServer(server: Server) {
+  return new Promise<void>((resolve) => server.close(() => resolve()));
+}
+
+function createAuthMiddleware(): RequestHandler {
   return (req, res, next) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -38,10 +63,10 @@ const fakeUserDb = {
       },
     };
   },
-};
+} as unknown as Kysely<UserDatabase>;
 
 // Sets req.user for the viewer when a bearer token is present, else continues.
-function optionalAuth(req, _res, next) {
+function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   const token = (req.headers.authorization || '').replace(/^Bearer /, '');
   const match = token.match(/^user-(\d+)$/);
   if (match) req.user = { userId: Number(match[1]) };
@@ -56,14 +81,14 @@ async function startTestServer() {
   app.use('/api/map-reviews', createReviewsRouter({ ...deps, mapTackOnly: true }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
-  const { port } = server.address();
+  const { port } = server.address() as AddressInfo;
   return {
     baseUrl: `http://127.0.0.1:${port}`,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () => closeServer(server),
   };
 }
 
-const auth = (userId) => ({ Authorization: `Bearer user-${userId}`, 'Content-Type': 'application/json' });
+const auth = (userId: number) => ({ Authorization: `Bearer user-${userId}`, 'Content-Type': 'application/json' });
 
 test('POST /api/reviews accepts snake_case and returns reviewerName', async () => {
   const { baseUrl, close } = await startTestServer();
@@ -269,7 +294,7 @@ test('anonymous reviews hide identity but keep is_own for the author', async () 
       headers: auth(2),
     });
     const otherBody = await otherView.json();
-    const theirs = otherBody.reviews.find((r) => r.comment === 'Posting anonymously');
+    const theirs = otherBody.reviews.find((r: ReviewJson) => r.comment === 'Posting anonymously');
     assert.equal(theirs.reviewerName, 'Student');
     assert.equal(theirs.user_id, null);
     assert.equal(theirs.is_own, false);
@@ -279,7 +304,7 @@ test('anonymous reviews hide identity but keep is_own for the author', async () 
       headers: auth(1),
     });
     const ownBody = await ownView.json();
-    assert.equal(ownBody.reviews.find((r) => r.comment === 'Posting anonymously').is_own, true);
+    assert.equal(ownBody.reviews.find((r: ReviewJson) => r.comment === 'Posting anonymously').is_own, true);
   } finally {
     await close();
   }
@@ -307,22 +332,23 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
     { plan_id: 10, user_id: 1, title: 'Public Plan', is_public: true },
     { plan_id: 11, user_id: 1, title: 'Private Plan', is_public: false },
   ];
-  const reviews = [];
+  type Row = Record<string, unknown>;
+  const reviews: Row[] = [];
   let seq = 1;
   const mockForumDb = {
     fn: { countAll: () => ({ as: () => ({}) }), avg: () => ({ as: () => ({}) }) },
-    selectFrom(table) {
-      const filters = [];
+    selectFrom(table: string) {
+      const filters: [string, unknown][] = [];
       let aggregate = false;
       const q = {
         selectAll: () => q,
-        select(arg) {
+        select(arg: unknown) {
           if (typeof arg === 'function' || Array.isArray(arg) || (arg && typeof arg === 'object')) {
             aggregate = true;
           }
           return q;
         },
-        where(col, _op, val) {
+        where(col: string, _op: string, val: unknown) {
           filters.push([col, val]);
           return q;
         },
@@ -330,10 +356,10 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
         limit: () => q,
         offset: () => q,
         async execute() {
-          const rows = table === 'posted_course_plans' ? plans : reviews;
+          const rows: Row[] = table === 'posted_course_plans' ? plans : reviews;
           return rows.filter((r) => filters.every(([c, v]) => r[c] === v));
         },
-        async executeTakeFirst() {
+        async executeTakeFirst(): Promise<Row | undefined> {
           return (await q.execute())[0];
         },
         async executeTakeFirstOrThrow() {
@@ -346,14 +372,14 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
     },
     insertInto() {
       return {
-        values(row) {
+        values(row: Row) {
           const created = { ...row, review_id: seq++, created_at: new Date(), updated_at: new Date() };
           reviews.push(created);
           return { returningAll: () => ({ executeTakeFirstOrThrow: async () => created }) };
         },
       };
     },
-  };
+  } as unknown as Kysely<ForumDatabase>;
 
   const app = express();
   app.use(express.json());
@@ -365,7 +391,7 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
   }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
-  const { port } = server.address();
+  const { port } = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
@@ -412,15 +438,15 @@ test('course_plan reviews reject nonexistent or non-owner private plans when for
     });
     assert.equal(pubPost.status, 201);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await closeServer(server);
   }
 });
 
 test('in-memory course_plan reviews enforce private visibility across GET, GET /summary, and POST and block self-reviews', async () => {
-  const { inMemoryCoursePlans } = await import('./routes/reviewStore.js');
+  const { inMemoryCoursePlans } = await import('./routes/reviewStore.ts');
   inMemoryCoursePlans.push(
-    { plan_id: 910, user_id: 1, is_public: true, title: 'Mem Public' },
-    { plan_id: 911, user_id: 1, is_public: false, title: 'Mem Private' }
+    memPlan({ plan_id: 910, user_id: 1, is_public: true, title: 'Mem Public' }),
+    memPlan({ plan_id: 911, user_id: 1, is_public: false, title: 'Mem Private' })
   );
   const { baseUrl, close } = await startTestServer();
   try {

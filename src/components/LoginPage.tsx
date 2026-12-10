@@ -4,10 +4,20 @@ import { CAMPUS_EMAIL_REQUIRED, isCampusEmail } from '../auth/campusEmail';
 import { apiFetch } from '../api/http';
 import { TERMS_VERSION } from '../auth/terms.ts';
 import LegalLinks from './LegalLinks';
+import type { AppUser } from '../types/user';
+
+type AuthMode = 'login' | 'register';
+
+interface LoginPageProps {
+  initialMode?: AuthMode;
+  onNavigateToLanding?: () => void;
+  onSwitchMode?: (mode: AuthMode) => void;
+  onAuthSuccess?: (user: AppUser) => void;
+}
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
 
-function readCredentialEmail(credential) {
+function readCredentialEmail(credential: string): unknown {
   try {
     // Read the unverified claim for UI feedback. The server verifies the token.
     const payload = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -18,14 +28,14 @@ function readCredentialEmail(credential) {
   }
 }
 
-export default function LoginPage({ initialMode = 'login', onNavigateToLanding, onSwitchMode, onAuthSuccess }) {
+export default function LoginPage({ initialMode = 'login', onNavigateToLanding, onSwitchMode, onAuthSuccess }: LoginPageProps) {
   // 'login' (Sign In) or 'register' (Sign Up)
-  const [internalMode, setInternalMode] = useState(null);
+  const [internalMode, setInternalMode] = useState<AuthMode | null>(null);
   const isRegistering = internalMode !== null ? internalMode === 'register' : initialMode === 'register';
 
   const [oauthError, setOauthError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [pendingCredential, setPendingCredential] = useState(null);
+  const [pendingCredential, setPendingCredential] = useState<string | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [allowOneTap, setAllowOneTap] = useState(true);
 
@@ -35,7 +45,7 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
     setOauthError('');
   };
 
-  const handleToggleMode = (registering) => {
+  const handleToggleMode = (registering: boolean) => {
     setInternalMode(registering ? 'register' : 'login');
     resetTerms();
     if (onSwitchMode) {
@@ -43,7 +53,11 @@ export default function LoginPage({ initialMode = 'login', onNavigateToLanding, 
     }
   };
 
-  const signInWithGoogle = async (credential, acceptedTermsVersion) => {
+  const signInWithGoogle = async (credential: string | undefined, acceptedTermsVersion?: string) => {
+    if (!credential) {
+      setOauthError('Unable to sign in with Google. Please try again.');
+      return;
+    }
     try {
       setIsLoading(true);
       setOauthError('');

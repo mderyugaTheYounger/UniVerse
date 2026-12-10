@@ -14,7 +14,7 @@ import {
   mockMajorRequirements,
   mockMinorRequirements,
   mockPrerequisites,
-} from '../data/mockCourseData.js';
+} from '../data/mockCourseData.ts';
 import {
   mockHousing,
   mockFoodHubs,

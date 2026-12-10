@@ -14,6 +14,9 @@ import {
   getVisiblePlanError,
   isPlanUnavailableError,
 } from '../utils/coursePlanPost';
+import type { AppUser } from '../types/user';
+import type { MajorSummary } from '../types/coursePlan';
+import type { Prerequisite } from './prereqGraph';
 
 // ============================================================================
 // Skeleton API Layer
@@ -34,25 +37,87 @@ import {
 //   DELETE /api/plan/:entry_id                          → { success: true }
 // ============================================================================
 
-/** @typedef {{ alpha_code: string, department_name: string }} Department */
-/** @typedef {{ course_id: string, alpha_code: string, numeric_code: string, title: string, description: string|null, credit_hours: number }} Course */
+interface Department {
+  alpha_code: string;
+  department_name: string;
+}
+
+interface Course {
+  course_id: string;
+  alpha_code: string;
+  numeric_code: string;
+  title: string;
+  description: string | null;
+  credit_hours: number;
+}
+
+interface Major extends MajorSummary {
+  description?: string | null;
+}
+
+interface Minor {
+  minor_id: string;
+  alpha_code: string;
+  title: string;
+  description?: string | null;
+}
+
+interface MajorWithCourses {
+  major: Major;
+  courses: Course[];
+}
+
+interface MinorWithCourses {
+  minor: Minor;
+  courses: Course[];
+}
+
+/**
+ * A saved plan entry. Optimistic entries carry a 'tmp-…' string id until the
+ * server responds; `_course` is a local denormalized ref for display.
+ */
+interface PlanEntry {
+  entry_id: number | string;
+  user_id: number;
+  course_id: string;
+  plan_year: number;
+  plan_semester: string;
+  notes: string | null;
+  _course?: Course;
+}
+
+interface CourseFilters {
+  department?: string;
+  level?: string;
+  credits?: string;
+  q?: string;
+}
+
+type CatalogTab = 'courses' | 'majors' | 'minors' | 'plans';
+type MovePlanEntry = (entryId: PlanEntry['entry_id'], planYear: number, planSemester: string) => void;
+type RemovePlanEntry = (entryId: PlanEntry['entry_id']) => void;
+
+/** The user's id under either field name the app uses. */
+function userIdOf(user: AppUser): number | undefined {
+  return user.user_id ?? user.id;
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : '';
+}
 
 /**
  * Fetches departments from the CourseDB API.
- * @returns {Promise<Department[]>}
  */
-async function apiFetchDepartments() {
+async function apiFetchDepartments(): Promise<Department[]> {
   return await apiJson('/api/departments');
 }
 
 /**
  * Fetches courses from the CourseDB API, applying server-side filters.
  * Mirrors: db.selectFrom('courses').where(...) in courseDB.ts
- *
- * @param {{ department?: string, level?: string, credits?: string, q?: string }} params
- * @returns {Promise<Course[]>}
  */
-async function apiFetchCourses(params = {}) {
+async function apiFetchCourses(params: CourseFilters = {}): Promise<Course[]> {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '' && v !== 'ALL') {
@@ -66,11 +131,8 @@ async function apiFetchCourses(params = {}) {
 /**
  * Fetches prerequisite courses for a given course_id.
  * Mirrors: prerequisites table join in courseDB.ts
- *
- * @param {string} courseId
- * @returns {Promise<Course[]>}
  */
-async function apiFetchPrerequisites(courseId) {
+async function apiFetchPrerequisites(courseId: string): Promise<Course[]> {
   try {
     return await apiJson(`/api/courses/${encodeURIComponent(courseId)}/prerequisites`);
   } catch (err) {
@@ -81,9 +143,8 @@ async function apiFetchPrerequisites(courseId) {
 
 /**
  * Fetches all prerequisite edges ({ course_id, required_course_id }) in one batch.
- * @returns {Promise<Array<{ course_id: string, required_course_id: string }>>}
  */
-async function apiFetchAllPrerequisites() {
+async function apiFetchAllPrerequisites(): Promise<Prerequisite[]> {
   try {
     const data = await apiJson('/api/courses/prerequisites');
     return Array.isArray(data) ? data : [];
@@ -96,40 +157,35 @@ async function apiFetchAllPrerequisites() {
 /**
  * Fetches majors with their required courses from the CourseDB API.
  * Mirrors: major_requirements join in courseDB.ts
- * @returns {Promise<Array<{ major: object, courses: Course[] }>>}
  */
-async function apiFetchMajorsWithCourses() {
-  const majors = await apiJson('/api/majors?include=courses');
+async function apiFetchMajorsWithCourses(): Promise<MajorWithCourses[]> {
+  const majors: (Major & { courses: Course[] })[] = await apiJson('/api/majors?include=courses');
   return majors.map(({ courses, ...major }) => ({ major, courses }));
 }
 
 /**
  * Fetches minors with their required courses from the CourseDB API.
- * @returns {Promise<Array<{ minor: object, courses: Course[] }>>}
  */
-async function apiFetchMinorsWithCourses() {
-  const minors = await apiJson('/api/minors?include=courses');
+async function apiFetchMinorsWithCourses(): Promise<MinorWithCourses[]> {
+  const minors: (Minor & { courses: Course[] })[] = await apiJson('/api/minors?include=courses');
   return minors.map(({ courses, ...minor }) => ({ minor, courses }));
 }
 
 /**
  * Fetches saved course plan entries for the authenticated user.
  * Mirrors: course_plan_entries table in coursePlanDB.ts
- *
- * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry[]>}
  */
-async function apiFetchPlan() {
+async function apiFetchPlan(): Promise<PlanEntry[]> {
   return await apiJson('/api/plan');
 }
 
 /**
  * Saves a course plan entry (adds course to a semester slot or the unassigned bucket).
  * Mirrors: INSERT INTO course_plan_entries in coursePlanDB.ts
- *
- * @param {{ course_id: string, plan_year: number, plan_semester: string, notes?: string|null }} entry
- * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
-async function apiSavePlanEntry(entry) {
+async function apiSavePlanEntry(
+  entry: Pick<PlanEntry, 'course_id' | 'plan_year' | 'plan_semester' | 'notes'>,
+): Promise<PlanEntry> {
   return await apiJson('/api/plan', {
     method: 'POST',
     body: JSON.stringify(entry),
@@ -138,11 +194,10 @@ async function apiSavePlanEntry(entry) {
 
 /**
  * Saves multiple courses to the user's plan in a single request, skipping duplicates.
- *
- * @param {string[]} courseIds
- * @returns {Promise<{ entries: import('../database/coursePlanDB').CoursePlanEntry[], addedCount: number, skippedCount: number }>}
  */
-async function apiSavePlanEntriesBulk(courseIds) {
+async function apiSavePlanEntriesBulk(
+  courseIds: string[],
+): Promise<{ entries?: PlanEntry[]; addedCount?: number; skippedCount?: number } | null> {
   return await apiJson('/api/plan/bulk', {
     method: 'POST',
     body: JSON.stringify({ course_ids: courseIds }),
@@ -152,12 +207,11 @@ async function apiSavePlanEntriesBulk(courseIds) {
 /**
  * Moves a course plan entry to a different year/semester slot (or back to unassigned).
  * Mirrors: UPDATE course_plan_entries SET plan_year, plan_semester in coursePlanDB.ts
- *
- * @param {number} entryId
- * @param {{ plan_year: number, plan_semester: string }} update
- * @returns {Promise<import('../database/coursePlanDB').CoursePlanEntry>}
  */
-async function apiMovePlanEntry(entryId, update) {
+async function apiMovePlanEntry(
+  entryId: PlanEntry['entry_id'],
+  update: Pick<PlanEntry, 'plan_year' | 'plan_semester'>,
+): Promise<PlanEntry> {
   return await apiJson(`/api/plan/${encodeURIComponent(entryId)}`, {
     method: 'PUT',
     body: JSON.stringify(update),
@@ -167,11 +221,8 @@ async function apiMovePlanEntry(entryId, update) {
 /**
  * Removes a course plan entry entirely.
  * Mirrors: DELETE FROM course_plan_entries in coursePlanDB.ts
- *
- * @param {number} entryId
- * @returns {Promise<void>}
  */
-async function apiDeletePlanEntry(entryId) {
+async function apiDeletePlanEntry(entryId: PlanEntry['entry_id']): Promise<void> {
   await apiJson(`/api/plan/${encodeURIComponent(entryId)}`, {
     method: 'DELETE',
   });
@@ -180,7 +231,7 @@ async function apiDeletePlanEntry(entryId) {
 // ============================================================================
 // Custom hook: debounce
 // ============================================================================
-function useDebounce(value, delay) {
+function useDebounce<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), delay);
@@ -192,7 +243,7 @@ function useDebounce(value, delay) {
 // ============================================================================
 // Sub-component: SkeletonRows — loading placeholder rows
 // ============================================================================
-function SkeletonRows({ count = 6 }) {
+function SkeletonRows({ count = 6 }: { count?: number }) {
   return (
     <>
       {Array.from({ length: count }).map((_, i) => (
@@ -211,11 +262,19 @@ function SkeletonRows({ count = 6 }) {
 // ============================================================================
 // Sub-component: CourseListRow — single expandable course row
 // ============================================================================
-function CourseListRow({ course, isInPlan, onAddToPlan, currentUser, onNavigateToSignIn }) {
+interface CourseListRowProps {
+  course: Course;
+  isInPlan: boolean;
+  onAddToPlan: (course: Course) => void;
+  currentUser?: AppUser | null;
+  onNavigateToSignIn?: () => void;
+}
+
+function CourseListRow({ course, isInPlan, onAddToPlan, currentUser, onNavigateToSignIn }: CourseListRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const [prereqs, setPrereqs] = useState(null); // null = not yet fetched
+  const [prereqs, setPrereqs] = useState<Course[] | null>(null); // null = not yet fetched
   const [loadingPrereqs, setLoadingPrereqs] = useState(false);
-  const detailRef = useRef(null);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   const handleExpand = useCallback(async () => {
     const next = !expanded;
@@ -335,6 +394,18 @@ function CourseListHeader() {
 // ============================================================================
 // Main Page Component
 // ============================================================================
+interface CourseCatalogPageProps {
+  currentUser?: AppUser | null;
+  isSeekingRoommate?: boolean;
+  onNavigateToLanding?: () => void;
+  onNavigateToMap?: () => void;
+  onNavigateToRoommates?: () => void;
+  onNavigateToProfile?: () => void;
+  onNavigateToSignIn?: () => void;
+  onNavigateToForum?: () => void;
+  onLogout?: () => void;
+}
+
 export default function CourseCatalogPage({
   currentUser,
   isSeekingRoommate,
@@ -345,9 +416,9 @@ export default function CourseCatalogPage({
   onNavigateToSignIn,
   onNavigateToForum,
   onLogout,
-}) {
+}: CourseCatalogPageProps) {
   // ---- Tab state ----
-  const [activeTab, setActiveTab] = useState('courses');
+  const [activeTab, setActiveTab] = useState<CatalogTab>('courses');
 
   // ---- Course filter state ----
   const [searchQuery, setSearchQuery] = useState('');
@@ -357,19 +428,19 @@ export default function CourseCatalogPage({
   const debouncedQuery = useDebounce(searchQuery, 280);
 
   // ---- API data state ----
-  const [departments, setDepartments] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [allCatalogCourses, setAllCatalogCourses] = useState([]);
-  const [prerequisiteEdges, setPrerequisiteEdges] = useState([]);
-  const [majorsData, setMajorsData] = useState([]);
-  const [minorsData, setMinorsData] = useState([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [allCatalogCourses, setAllCatalogCourses] = useState<Course[]>([]);
+  const [prerequisiteEdges, setPrerequisiteEdges] = useState<Prerequisite[]>([]);
+  const [majorsData, setMajorsData] = useState<MajorWithCourses[]>([]);
+  const [minorsData, setMinorsData] = useState<MinorWithCourses[]>([]);
   const [loadingDepts, setLoadingDepts] = useState(false);
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [loadingMajors, setLoadingMajors] = useState(false);
   const [loadingMinors, setLoadingMinors] = useState(false);
-  const [courseError, setCourseError] = useState(null);
-  const [majorsError, setMajorsError] = useState(null);
-  const [minorsError, setMinorsError] = useState(null);
+  const [courseError, setCourseError] = useState<string | null>(null);
+  const [majorsError, setMajorsError] = useState<string | null>(null);
+  const [minorsError, setMinorsError] = useState<string | null>(null);
   const [courseRefreshKey, setCourseRefreshKey] = useState(0);
   const [majorsRefreshKey, setMajorsRefreshKey] = useState(0);
   const [minorsRefreshKey, setMinorsRefreshKey] = useState(0);
@@ -377,20 +448,20 @@ export default function CourseCatalogPage({
   // ---- Saved Plan state ----
   // planEntries shape: { entry_id, course_id, plan_year, plan_semester, notes }
   // plan_year=0 / plan_semester='unassigned' represents the unassigned bucket.
-  const [planEntries, setPlanEntries] = useState([]);
+  const [planEntries, setPlanEntries] = useState<PlanEntry[]>([]);
   const [planYears, setPlanYears] = useState(4);       // user can extend beyond 4
   const [planLoading, setPlanLoading] = useState(false);
-  const [planError, setPlanError] = useState(null);
-  const [planUnavailableError, setPlanUnavailableError] = useState(null);
-  const [planNotice, setPlanNotice] = useState(null);
-  const [bulkAddingKey, setBulkAddingKey] = useState(null);
-  const [loginPromptTarget, setLoginPromptTarget] = useState(null); // item awaiting auth
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [planUnavailableError, setPlanUnavailableError] = useState<string | null>(null);
+  const [planNotice, setPlanNotice] = useState<string | null>(null);
+  const [bulkAddingKey, setBulkAddingKey] = useState<string | null>(null);
+  const [loginPromptTarget, setLoginPromptTarget] = useState<{ label: string } | null>(null); // item awaiting auth
 
   // Courses lookup map for plan display (merge API list + mock fallback).
   // Keep this separate from planEntries so loading the plan cannot retrigger
   // the plan request whenever an entry is merged into state.
   const catalogCourseMap = useMemo(() => {
-    const map = {};
+    const map: Record<string, Course> = {};
     mockCourses.forEach((c) => { map[c.course_id] = c; });
     allCatalogCourses.forEach((c) => { map[c.course_id] = c; });
     return map;
@@ -439,7 +510,7 @@ export default function CourseCatalogPage({
         });
         if (!cancelled) setCourses(nextCourses);
       } catch (err) {
-        if (!cancelled) setCourseError(err.message);
+        if (!cancelled) setCourseError(messageOf(err));
       } finally {
         if (!cancelled) setLoadingCourses(false);
       }
@@ -460,7 +531,7 @@ export default function CourseCatalogPage({
         const data = await apiFetchMajorsWithCourses();
         if (!cancelled) setMajorsData(data);
       } catch (err) {
-        if (!cancelled) setMajorsError(err.message || 'Could not load majors.');
+        if (!cancelled) setMajorsError(messageOf(err) || 'Could not load majors.');
       } finally {
         if (!cancelled) setLoadingMajors(false);
       }
@@ -481,7 +552,7 @@ export default function CourseCatalogPage({
         const data = await apiFetchMinorsWithCourses();
         if (!cancelled) setMinorsData(data);
       } catch (err) {
-        if (!cancelled) setMinorsError(err.message || 'Could not load minors.');
+        if (!cancelled) setMinorsError(messageOf(err) || 'Could not load minors.');
       } finally {
         if (!cancelled) setLoadingMinors(false);
       }
@@ -508,7 +579,7 @@ export default function CourseCatalogPage({
       try {
         const serverEntries = await apiFetchPlan();
         if (cancelled || !Array.isArray(serverEntries)) return;
-        const activeUserId = currentUser.user_id ?? currentUser.id;
+        const activeUserId = userIdOf(currentUser);
         setPlanEntries((prev) => {
           const serverMap = new Map(serverEntries.map((e) => [e.course_id, e]));
           const pendingLocal = prev.filter(
@@ -532,9 +603,9 @@ export default function CourseCatalogPage({
         if (!cancelled) {
           console.warn('Failed to load plan entries:', err);
           if (isPlanUnavailableError(err)) {
-            setPlanUnavailableError(err.message || 'Course plan database is not configured.');
+            setPlanUnavailableError(messageOf(err) || 'Course plan database is not configured.');
           } else {
-            setPlanError(err.message || 'Could not load your saved course plan.');
+            setPlanError(messageOf(err) || 'Could not load your saved course plan.');
           }
         }
       } finally {
@@ -560,7 +631,7 @@ export default function CourseCatalogPage({
    * while keeping the user on their current tab.
    */
   const handleAddToPlan = useCallback(
-    (course) => {
+    (course: Course) => {
       if (!currentUser) {
         setLoginPromptTarget({
           label: `${course.alpha_code} ${course.numeric_code}: ${course.title}`,
@@ -568,7 +639,8 @@ export default function CourseCatalogPage({
         return;
       }
 
-      const userId = currentUser.user_id ?? currentUser.id;
+      const userId = userIdOf(currentUser);
+      if (userId === undefined) return;
 
       // Check for duplicate for the active user
       if (planEntries.some((e) => e.course_id === course.course_id && e.user_id === userId)) {
@@ -577,7 +649,7 @@ export default function CourseCatalogPage({
       setPlanError(null);
       setPlanNotice(null);
 
-      const optimistic = {
+      const optimistic: PlanEntry = {
         entry_id: `tmp-${Date.now()}-${course.course_id}`,
         user_id: userId,
         course_id: course.course_id,
@@ -613,7 +685,7 @@ export default function CourseCatalogPage({
         .catch((err) => {
           console.error('Failed to save plan entry to API:', err);
           setPlanEntries((prev) => prev.filter((e) => e.entry_id !== optimistic.entry_id));
-          setPlanError(err.message || `Could not add ${course.alpha_code} ${course.numeric_code} to your plan.`);
+          setPlanError(messageOf(err) || `Could not add ${course.alpha_code} ${course.numeric_code} to your plan.`);
         });
     },
     [currentUser, planEntries]
@@ -624,7 +696,7 @@ export default function CourseCatalogPage({
    * without leaving the current tab.
    */
   const handleAddAllToPlan = useCallback(
-    async (coursesList, groupLabel, groupKey) => {
+    async (coursesList: Course[], groupLabel: string, groupKey: string) => {
       if (!Array.isArray(coursesList) || coursesList.length === 0) return;
 
       if (!currentUser) {
@@ -634,12 +706,12 @@ export default function CourseCatalogPage({
         return;
       }
 
-      const userId = currentUser.user_id ?? currentUser.id;
+      const userId = userIdOf(currentUser);
       const existingIds = new Set(
         planEntries.filter((e) => e.user_id === userId).map((e) => e.course_id)
       );
-      const uniqueMissing = [];
-      const seenIds = new Set();
+      const uniqueMissing: Course[] = [];
+      const seenIds = new Set<string>();
       for (const course of coursesList) {
         if (!course?.course_id || existingIds.has(course.course_id) || seenIds.has(course.course_id)) {
           continue;
@@ -667,7 +739,7 @@ export default function CourseCatalogPage({
           const next = [...prev];
           const indexByCourseId = new Map(next.map((e, idx) => [e.course_id, idx]));
           for (const entry of returnedEntries) {
-            const enriched = {
+            const enriched: PlanEntry = {
               ...entry,
               _course: missingById.get(entry.course_id) ?? catalogCourseMap[entry.course_id],
             };
@@ -697,7 +769,7 @@ export default function CourseCatalogPage({
         }
       } catch (err) {
         console.error('Failed to bulk-add plan entries:', err);
-        setPlanError(err.message || `Could not add courses from ${groupLabel} to your plan.`);
+        setPlanError(messageOf(err) || `Could not add courses from ${groupLabel} to your plan.`);
       } finally {
         setBulkAddingKey(null);
       }
@@ -709,10 +781,10 @@ export default function CourseCatalogPage({
    * Move a plan entry to a different year/semester (or back to unassigned).
    */
   const handleMovePlanEntry = useCallback(
-    (entryId, plan_year, plan_semester) => {
+    (entryId: PlanEntry['entry_id'], plan_year: number, plan_semester: string) => {
       if (!currentUser || String(entryId).startsWith('tmp-')) return;
       setPlanError(null);
-      let previousEntry = null;
+      let previousEntry: PlanEntry | null = null;
       setPlanEntries((prev) =>
         prev.map((e) => {
           if (e.entry_id === entryId) {
@@ -725,11 +797,12 @@ export default function CourseCatalogPage({
       apiMovePlanEntry(entryId, { plan_year, plan_semester }).catch((err) => {
         console.error('Failed to move plan entry:', err);
         if (previousEntry) {
+          const restored: PlanEntry = previousEntry;
           setPlanEntries((prev) =>
-            prev.map((e) => (e.entry_id === entryId ? previousEntry : e))
+            prev.map((e) => (e.entry_id === entryId ? restored : e))
           );
         }
-        setPlanError(err.message || 'Could not update course semester.');
+        setPlanError(messageOf(err) || 'Could not update course semester.');
       });
     },
     [currentUser]
@@ -739,10 +812,10 @@ export default function CourseCatalogPage({
    * Remove a course from the plan entirely.
    */
   const handleRemovePlanEntry = useCallback(
-    (entryId) => {
+    (entryId: PlanEntry['entry_id']) => {
       if (!currentUser || String(entryId).startsWith('tmp-')) return;
       setPlanError(null);
-      let removedEntry = null;
+      let removedEntry: PlanEntry | null = null;
       let removedIndex = -1;
       setPlanEntries((prev) => {
         removedIndex = prev.findIndex((e) => e.entry_id === entryId);
@@ -752,20 +825,21 @@ export default function CourseCatalogPage({
       apiDeletePlanEntry(entryId).catch((err) => {
         console.error('Failed to delete plan entry:', err);
         if (removedEntry) {
+          const restored: PlanEntry = removedEntry;
           setPlanEntries((prev) => {
             if (prev.some((e) => e.entry_id === entryId)) return prev;
             const copy = [...prev];
-            copy.splice(Math.min(removedIndex, copy.length), 0, removedEntry);
+            copy.splice(Math.min(removedIndex, copy.length), 0, restored);
             return copy;
           });
         }
-        setPlanError(err.message || 'Could not remove course from your plan.');
+        setPlanError(messageOf(err) || 'Could not remove course from your plan.');
       });
     },
     [currentUser]
   );
 
-  const activeUserId = currentUser ? (currentUser.user_id ?? currentUser.id) : null;
+  const activeUserId = currentUser ? (userIdOf(currentUser) ?? null) : null;
   const visiblePlanEntries = useMemo(
     () => (activeUserId === null ? [] : planEntries.filter((e) => e.user_id === activeUserId)),
     [activeUserId, planEntries]
@@ -796,7 +870,7 @@ export default function CourseCatalogPage({
 
   // Courses lookup map for plan display (merge API list + mock fallback + plan entry refs)
   const courseMap = useMemo(() => {
-    const map = { ...catalogCourseMap };
+    const map: Record<string, Course> = { ...catalogCourseMap };
     planEntries.forEach((e) => {
       if (e._course && e._course.course_id) {
         map[e._course.course_id] = e._course;
@@ -806,7 +880,7 @@ export default function CourseCatalogPage({
   }, [catalogCourseMap, planEntries]);
 
   const prereqCoursesById = useMemo(() => {
-    const grouped = {};
+    const grouped: Record<string, Course[]> = {};
     for (const edge of prerequisiteEdges) {
       const reqCourse = courseMap[edge.required_course_id];
       if (!reqCourse) continue;
@@ -1364,7 +1438,16 @@ export default function CourseCatalogPage({
 // ============================================================================
 // Sub-component: MinorRow — expandable minor entry
 // ============================================================================
-function MinorRow({ minor, reqCourses, totalCredits, planCourseIds, isBulkAdding, onAddAllToPlan }) {
+interface MinorRowProps {
+  minor: Minor;
+  reqCourses: Course[];
+  totalCredits: number;
+  planCourseIds: Set<string>;
+  isBulkAdding: boolean;
+  onAddAllToPlan: () => void;
+}
+
+function MinorRow({ minor, reqCourses, totalCredits, planCourseIds, isBulkAdding, onAddAllToPlan }: MinorRowProps) {
   const [expanded, setExpanded] = useState(false);
   const missingCount = reqCourses.filter((c) => !planCourseIds.has(c.course_id)).length;
   const allAdded = reqCourses.length > 0 && missingCount === 0;
@@ -1432,7 +1515,15 @@ function MinorRow({ minor, reqCourses, totalCredits, planCourseIds, isBulkAdding
 // Sub-component: LoginPromptModal
 // Shown when a guest tries to add a course to their plan.
 // ============================================================================
-function LoginPromptModal({ targetLabel, onSignIn, onDismiss }) {
+function LoginPromptModal({
+  targetLabel,
+  onSignIn,
+  onDismiss,
+}: {
+  targetLabel: string;
+  onSignIn: () => void;
+  onDismiss: () => void;
+}) {
   const dialogRef = useAccessibleDialog(true, onDismiss);
   return (
     <div
@@ -1484,8 +1575,18 @@ function LoginPromptModal({ targetLabel, onSignIn, onDismiss }) {
 // Displays full course details and student reviews when a course is clicked
 // inside the Saved Plans planning window.
 // ============================================================================
-function CourseDetailModal({ course, currentUser, onNavigateToSignIn, onDismiss }) {
-  const [prereqs, setPrereqs] = useState(null);
+function CourseDetailModal({
+  course,
+  currentUser,
+  onNavigateToSignIn,
+  onDismiss,
+}: {
+  course: Course;
+  currentUser?: AppUser | null;
+  onNavigateToSignIn?: () => void;
+  onDismiss: () => void;
+}) {
+  const [prereqs, setPrereqs] = useState<Course[] | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -1498,7 +1599,7 @@ function CourseDetailModal({ course, currentUser, onNavigateToSignIn, onDismiss 
   }, [course.course_id]);
 
   useEffect(() => {
-    const handleKeyDown = (e) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onDismiss();
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -1589,7 +1690,16 @@ function CourseDetailModal({ course, currentUser, onNavigateToSignIn, onDismiss 
 // ============================================================================
 const SEMESTERS = ['fall', 'spring', 'summer'];
 
-function PlanCourseChip({ entry, course, onMove, onRemove, onSelectCourse, planYears }) {
+interface PlanCourseChipProps {
+  entry: PlanEntry;
+  course: Course | undefined;
+  onMove: MovePlanEntry;
+  onRemove: RemovePlanEntry;
+  onSelectCourse?: (course: Course) => void;
+  planYears: number;
+}
+
+function PlanCourseChip({ entry, course, onMove, onRemove, onSelectCourse, planYears }: PlanCourseChipProps) {
   const [showMover, setShowMover] = useState(false);
   const isPendingSave = String(entry.entry_id).startsWith('tmp-');
   const displayCode = course ? `${course.alpha_code} ${course.numeric_code}` : 'Course';
@@ -1677,6 +1787,21 @@ function PlanCourseChip({ entry, course, onMove, onRemove, onSelectCourse, planY
 // Sub-component: SavedPlansView
 // The main Saved Plans tab content.
 // ============================================================================
+interface SavedPlansViewProps {
+  currentUser?: AppUser | null;
+  planEntries: PlanEntry[];
+  planYears: number;
+  setPlanYears: (years: number) => void;
+  planLoading: boolean;
+  courseMap: Record<string, Course>;
+  majors: Major[];
+  prerequisiteEdges: Prerequisite[];
+  onMove: MovePlanEntry;
+  onRemove: RemovePlanEntry;
+  onNavigateToSignIn?: () => void;
+  onNavigateToForum?: () => void;
+}
+
 function SavedPlansView({
   currentUser,
   planEntries,
@@ -1690,8 +1815,8 @@ function SavedPlansView({
   onRemove,
   onNavigateToSignIn,
   onNavigateToForum,
-}) {
-  const [selectedCourse, setSelectedCourse] = useState(null);
+}: SavedPlansViewProps) {
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [planYearsDraft, setPlanYearsDraft] = useState(String(planYears));
 
