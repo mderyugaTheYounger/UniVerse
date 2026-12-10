@@ -426,6 +426,7 @@ main > aside[aria-label="Privacy notice"] > button:hover {
 #hero button {
   background: var(--niner-gold);
   color: var(--dark);
+  text-decoration: none;
   border: none;
   font-size: 15px;
   font-weight: 700;
@@ -437,6 +438,7 @@ main > aside[aria-label="Privacy notice"] > button:hover {
 #hero button:hover {
   background: #bfad79;
   color: var(--dark);
+  text-decoration: underline;
 }
 
 /* CC BY-SA 4.0 Attribution caption — bottom-right corner of hero */
